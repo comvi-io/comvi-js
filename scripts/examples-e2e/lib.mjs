@@ -32,6 +32,7 @@ export const STEPS = [
   "h",
   "i",
   "j",
+  "j2",
   "k",
   "k2",
   "k3",
@@ -49,6 +50,8 @@ export const STEPS = [
   "v",
   "v2",
   "w",
+  "w2",
+  "w3",
   "x",
   "y",
   "z",
@@ -69,7 +72,25 @@ export const CDN_CONTROL_STEPS = ["t", "t2", "u", "v", "v2"];
  */
 export const RECIPE_KINDS = ["sveltekit", "solidstart"];
 
-export const RECIPE_STEPS = ["a", "a2", "b", "c", "d", "e", "e2", "f"];
+export const RECIPE_STEPS = [
+  "a",
+  "a2",
+  "b",
+  "c",
+  "d",
+  "d2",
+  "e",
+  "e2",
+  "g",
+  "h",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "dev",
+  "f",
+];
 
 export const RECIPE_LEGEND = {
   a: "SSR: plain-HTTP /, /uk, /de, /ar, /about and /uk/about are translated, with <html lang dir>; with JavaScript off the text is on screen",
@@ -77,8 +98,17 @@ export const RECIPE_LEGEND = {
   b: "hydration: /uk is only ever Ukrainian from first paint on, then the counter answers clicks",
   c: "after hydration, client navigation / → /about → / → /uk → /uk/about → /ar/about → /ar → /de → / and Back twice, in one document: text, lang and dir follow",
   d: "an unknown first or second segment (/xx, /xx/about, /en-US, /uk/xx) answers 404; /about, /en and /en/about are English",
+  d2: "/ with the uk cookie answers 307 to /uk, and 200 in English to a request from the site itself (sec-fetch-site: same-origin), with Vary: Cookie, Accept-Language; /uk/about?q=1 keeps ?q=1 in the switcher's links and has an alternate link per locale; /uk/missing answers 404 in Ukrainian; on /uk//evil.example/x every switcher link stays on the site",
   e: "on the PRESSURE build, 100 concurrent requests across en, uk, de and ar each render their own locale",
   e2: "negative control: the SHARED build (one instance for every request) renders each locale right one at a time, then the burst renders some responses in another request's locale",
+  g: "on the FAILED build (uk fails on the server only): /uk renders the en fallback, its payload carries uk as a failure (null), and the hydrated page asks the loader for nothing",
+  h: "on the FAILED build: /uk → /uk/about → /about asks for nothing; back to /uk/about the explicit setLocale() retries uk once in the browser, which renders Ukrainian",
+  h2: "on the FAILED build: / → /uk with the browser's uk load held, then back to / before it lands: the page stays English",
+  h3: "on the FAILED build: / → /uk with the browser's uk load failing stays English; /uk/about asks for nothing, then /about → /uk/about retries uk once and renders Ukrainian",
+  h4: "on the FAILED build, SvelteKit: / → /uk with the browser's uk load failing stays English; the uk link again reruns the layout's load, which retries uk once and renders Ukrainian (SolidStart skips: no route param changes)",
+  h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
+  h6: "on the FAILED build, SvelteKit: /de → / → /de, where the server's de catalog has lost a key since the first request: the later payload replaces the browser's de catalog, so that sentence renders the en fallback, and nothing is asked (SolidStart skips: its server hands catalogs over with the first document only)",
+  dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) a request for /uk answers 200 with Ukrainian text, and the server prints the core's development report of its English fallback",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
 
@@ -90,17 +120,18 @@ export const stepsFor = (kind) => (isRecipe(kind) ? RECIPE_STEPS : STEPS);
 /** What each step asserts, printed under the table so a column id is never a riddle. */
 export const STEP_LEGEND = {
   a: "initial render shows real text, no raw keys",
-  a2: "the instance is published on window.__COMVI__, where the browser extension finds it, with the editor loader the extension calls",
+  a2: "the instance is published on window.__COMVI__, where the browser extension finds it, as { v, i, x } with the protocol-2 handle",
   b: "switcher en → uk → de changes the greeting",
   c: "plural 0/1/2/5 in en, uk (one/few/many) and de",
   d: "<T> renders a real <a href> with translated text",
-  e: "catalogs load lazily, one per visited locale",
+  e: "catalogs load lazily, one per visited locale (next: each locale's page carries its own and en)",
   f: "SSR: plain-HTTP /uk already translated, then hydrates",
   g: "no console.error or uncaught error in g's own pass (every step also fails on its own)",
   g2: "--cdn: the same in the dead-CDN phase, past a narrow allowlist of network messages",
   h: "a second page is translated and the locale survives navigation and Back",
   i: "locale in the URL: /de renders German, switching navigates, Back restores",
   j: "a locale's catalog is requested only when first needed, then renders",
+  j2: "a switch whose catalog cannot load (CDN and bundle both refused) keeps the page in en and shows the error with a retry button; --cdn: the retry, once the network is back, renders uk (bundled: Chromium does not fetch a failed import() again)",
   k: "--cdn: every catalog came from the mock CDN, nothing 404'd",
   k2: "--cdn: CDN unreachable → the bundled `fallback` imports serve the catalogs",
   k3: "--cdn: the CDN's uk bundle lacks a key → the en value renders, not the key",
@@ -114,10 +145,12 @@ export const STEP_LEGEND = {
   s: "F-15: defaultLocale uk, /uk renders the en value of an en-only key, SSR and hydrated",
   t: "--cdn SSR race: /uk and /de held in flight together, uk released first; each HTML and its hydration in its own locale",
   t2: "--cdn SSR race: the same, de released first",
-  u: "--cdn client race: en → uk → de with uk's catalog answered LAST (vue, nuxt: their binding queues switches, so de is requested only after uk); the UI stays de",
+  u: "--cdn client race: en → uk → de with uk's catalog answered LAST (the 0.8 core aborts uk's request when de is chosen; next: the stale RSC answer is discarded); the UI stays de",
   v: "--cdn: uk's catalog request hangs → after the loader's timeout the bundled uk renders",
   v2: "--cdn: uk's catalog is corrupt JSON → the bundled uk renders",
   w: "namespace: the first page never requests `account`; the second page loads `en:account` once and renders it",
+  w2: "namespace (0.8, lot 4c): after the second page closes, a switch on the first page does not load `account`; back on the second page it loads for the new locale (0.7 bindings: skipped)",
+  w3: "namespace: a second page whose `account` catalog cannot load shows the error with a retry button in place of its rows; --cdn: the retry, once the network is back, renders them",
   x: "namespace: every DOM state of the second page during en → uk → de is one whole language, `account` included; its en-only key renders en",
   y: "SSR: plain-HTTP /uk/about already carries the `account` text, then hydrates without changing it or refetching the catalog",
   z: "--cdn: CDN unreachable → the bundled `locale:account` fallback imports serve the namespace",
@@ -189,7 +222,7 @@ const SEGMENT = /^[A-Za-z0-9_-]+$/;
 /**
  * The platform CDN layout, inverted: which catalog a request path asks for.
  *
- * `@comvi/plugin-fetch-loader`'s `buildCdnUrl` writes
+ * `cdn()` of `@comvi/core/cdn` (as 0.7's `buildCdnUrl` did) writes
  *   - `{cdnUrl}/{locale}.json` for the default namespace, and
  *   - `{cdnUrl}/{namespace}/{locale}.json` for every other one,
  * so this reads those two shapes back, relative to the mock's own `base`
@@ -520,6 +553,53 @@ export function serverCommand(kind, { dir, port, host = "127.0.0.1", env = {} })
 }
 
 /**
+ * How a reader starts the example's DEV server (`npm run dev`), per kind. SvelteKit and
+ * SolidStart: Vite processes the binding (resolved with the `development` condition) while
+ * `@comvi/core` stays external (resolved without it), a pairing no built app has.
+ */
+export function devCommand(kind, { dir, port, host = "127.0.0.1" }) {
+  if (kind !== "sveltekit" && kind !== "solidstart")
+    throw new Error(`no dev command for kind "${kind}"`);
+  return {
+    command: path.join(dir, "node_modules", ".bin", "vite"),
+    args: ["dev", "--host", host, "--port", String(port), "--strictPort"],
+    env: {},
+  };
+}
+
+/**
+ * The page the dev-server step requests, a sentence its Ukrainian render contains, and the
+ * development report its server render prints: `fallback.only_en` has no Ukrainian text. Only the
+ * core's development build prints it, so a dev server that loads the production core is silent.
+ */
+export const DEV_SSR = {
+  path: "/uk",
+  text: "Привіт, Ada!",
+  report: '"fallback.only_en" has no translation in "uk" (namespace "default"); rendered from "en"',
+};
+
+/** The dev-server step's verdict on the answer to `DEV_SSR.path` and the server's output. */
+export function devSsrVerdict(status, body, log = "") {
+  if (status !== 200) {
+    const said = body.replace(/\s+/g, " ").slice(0, 200);
+    return { status: "fail", message: `GET ${DEV_SSR.path} answered ${status}: ${said}` };
+  }
+  if (!body.includes(DEV_SSR.text)) {
+    return {
+      status: "fail",
+      message: `GET ${DEV_SSR.path} answered 200 without "${DEV_SSR.text}"`,
+    };
+  }
+  if (!log.includes(DEV_SSR.report)) {
+    return {
+      status: "fail",
+      message: `the dev server printed no development report for GET ${DEV_SSR.path} (${DEV_SSR.report}): it loaded the production build of @comvi/core`,
+    };
+  }
+  return { status: "pass" };
+}
+
+/**
  * The "Connect to Comvi" switch, per kind: the variable each example reads to
  * compose `cdnLoader` instead of its import map. Vite and Next inline theirs
  * at BUILD time; Nuxt reads runtime config, so the runner sets it for the
@@ -550,6 +630,55 @@ export function nuxtCatalogChunks(manifest) {
     out[match[1] ? `${match[2]}:${match[1]}` : match[2]] = `/_nuxt/${chunk.file}`;
   }
   return out;
+}
+
+/**
+ * Nuxt's client manifest in a built example. pnpm leaves the build in `.nuxt/`; an npm
+ * install puts it under `node_modules/.cache/nuxt/.nuxt/` (Nuxt's `buildDir` when a
+ * `node_modules` exists and no `.nuxt` does), so both are looked at, `.nuxt` first.
+ */
+export function nuxtClientManifest(dir) {
+  const file = path.join("dist", "server", "client.manifest.mjs");
+  const candidates = [".nuxt", path.join("node_modules", ".cache", "nuxt", ".nuxt")].map((base) =>
+    path.join(dir, base, file),
+  );
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found)
+    throw new Error(`no client.manifest.mjs in ${dir}: looked at ${candidates.join(", ")}`);
+  return found;
+}
+
+/**
+ * The opt-in client components of `@comvi/next/navigation/extras`: a build ships one only where
+ * the app imports it. The example imports none of them.
+ */
+export const NEXT_OPT_INS = ["client/MapCookieRule", "routing/LocaleParams"];
+
+/**
+ * The opt-ins a Next build made client references (so shipped them to the browser), read off
+ * every `*_client-reference-manifest.js` under `.next/server/app` of `appDir`: webpack's walk
+ * of the client references visits every re-export of a server barrel the app imports, so an
+ * opt-in that `@comvi/next/navigation` re-exported would ship unrendered. Sorted, each once.
+ */
+export function nextOptInReferences(appDir) {
+  const found = new Set();
+  const visit = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (entry.name.endsWith("_client-reference-manifest.js")) {
+        const text = fs.readFileSync(file, "utf8");
+        for (const name of NEXT_OPT_INS)
+          // the installed package (`@comvi/next/dist/…`) or the workspace's (`packages/next/dist/…`)
+          if (
+            new RegExp(`(?:@comvi|packages)/next/dist/(?:esm/)?${name}(?:\\.dev)?\\.js`).test(text)
+          )
+            found.add(name);
+      }
+    }
+  };
+  visit(path.join(appDir, ".next", "server", "app"));
+  return [...found].sort();
 }
 
 /**
@@ -806,13 +935,20 @@ export function allPassed(results) {
  *   - without --cdn: k, k2, k3, g2, z and the CDN-steering steps (t, t2, u, v,
  *     v2) are about the mock CDN.
  *   - with --cdn: s is not run (the F-15 variant runs in the bundled mode).
- *   - sveltekit, solidstart: nothing. They read bundled catalogs only, and a
- *     `--cdn` run leaves them out instead of skipping them.
+ *   - sveltekit, solidstart: they read bundled catalogs only, and a `--cdn`
+ *     run leaves them out instead of skipping them. solidstart skips h4: a link
+ *     to the URL on screen changes no route param, so its layout does not run;
+ *     h6: its server hands catalogs over with the first document only.
  */
 export function allowedSkips({ kind, cdn }) {
   const allowed = new Set();
+  if (kind === "solidstart") for (const step of ["h4", "h6"]) allowed.add(step);
   if (isRecipe(kind)) return allowed;
   if (kind === "vite") for (const step of ["f", "i", "o", "s", "t", "t2", "y"]) allowed.add(step);
+  // next: the browser loads no catalog, the server renders them; nuxt: a switch is a
+  // navigation to the locale's URL, not a setLocale() the page waits on.
+  if (kind === "next") for (const step of ["j2", "w3"]) allowed.add(step);
+  if (kind === "nuxt") allowed.add("j2");
   if (cdn) allowed.add("s");
   else for (const step of ["k", "k2", "k3", "g2", "z", ...CDN_CONTROL_STEPS]) allowed.add(step);
   return allowed;
@@ -899,13 +1035,111 @@ export const F15_VARIANT = {
     edits: [
       { file: "src/i18n/routing.ts", from: 'defaultLocale: "en"', to: 'defaultLocale: "uk"' },
     ],
-    requires: [{ file: "src/i18n/config.ts", text: 'fallbackLocale: "en"' }],
+    requires: [{ file: "src/i18n/routing.ts", text: 'fallbackLocale: "en"' }],
   },
   nuxt: {
     edits: [{ file: "nuxt.config.ts", from: 'defaultLocale: "en"', to: 'defaultLocale: "uk"' }],
     requires: [{ file: "nuxt.config.ts", text: 'fallbackLocale: "en"' }],
   },
 };
+
+/**
+ * The `--cdn` run of next: `/<locale>/live`, the features page rendered on every
+ * request (`force-dynamic`). The example prerenders its `[locale]` pages, so its
+ * running server loads no catalog for them, and the CDN-steering steps (r, x, t,
+ * t2, u, v, v2) need a server render that waits on the mock CDN. The route lives
+ * in the runner's copy only: the example a visitor opens has no test page.
+ */
+export const NEXT_LIVE_VARIANT = {
+  files: {
+    "src/app/[locale]/live/page.tsx":
+      'export { default, generateMetadata } from "../features/page";\n\n' +
+      'export const dynamic = "force-dynamic";\n',
+  },
+  edits: [],
+  requires: [{ file: "src/app/[locale]/features/page.tsx", text: "export default async function" }],
+};
+
+/**
+ * The nuxt run's `?name=`: the runner's copy starts the visitor's name from the query, so
+ * step q can send an HTML-shaped parameter to the SERVER render (and its state payload) and
+ * check it arrives as text. The example a visitor opens reads no query.
+ */
+export const NUXT_QUERY_NAME_VARIANT = {
+  edits: [
+    {
+      file: "src/composables/useVisitorName.ts",
+      from: '  return useState("name", () => "Ada");',
+      to:
+        "  const route = useRoute();\n" +
+        '  return useState("name", () => (typeof route.query.name === "string" ? route.query.name : "Ada"));',
+    },
+  ],
+};
+
+/**
+ * The `failed` build's record of how each browser `setLocale()` settled, in
+ * `window.__settled` (`uk:resolved`; `uk:failed` when it resolved with an
+ * `Error`): a plugin wraps the instance's method and hands the app a promise
+ * with the same outcome, so an unexpected rejection still surfaces as
+ * unhandled. A step waits on this record instead of on time.
+ */
+const settledPlugin = (pkg, anchor) => ({
+  file: "src/lib/i18n.ts",
+  from: anchor,
+  to:
+    `export const settled: import("${pkg}").Plugin = {\n` +
+    '  name: "e2e-settled",\n' +
+    "  setup(i18n) {\n" +
+    '    if (typeof window == "undefined") return;\n' +
+    "    const set = i18n.setLocale;\n" +
+    "    const note = (entry: string) => (globalThis as { __settled?: string[] }).__settled?.push(entry);\n" +
+    "    i18n.setLocale = (locale) =>\n" +
+    "      set(locale).then((failure) => {\n" +
+    '        note(`${locale}:${failure === undefined ? "resolved" : "failed"}`);\n' +
+    "        return failure;\n" +
+    "      });\n" +
+    "  },\n" +
+    "};\n\n" +
+    anchor,
+});
+
+/** The examples' loader as committed: the guides' loader over `src/locales`. */
+const LOADER =
+  "  loader: async (locale: string, ns: string) =>\n" +
+  '    (ns === "default"\n' +
+  "      ? await import(`../locales/${locale}.json`)\n" +
+  "      : await import(`../locales/${ns}/${locale}.json`)\n" +
+  "    ).default,\n";
+
+/** The same loader as a block, with `before` ahead of the import and `after` behind it. */
+const loaderEdit = ({ before = "", after = "" }) => ({
+  file: "src/lib/i18n.ts",
+  from: LOADER,
+  to:
+    "  loader: async (locale: string, ns: string) => {\n" +
+    before +
+    "    const catalog = (\n" +
+    '      ns === "default"\n' +
+    "        ? await import(`../locales/${locale}.json`)\n" +
+    "        : await import(`../locales/${ns}/${locale}.json`)\n" +
+    "    ).default;\n" +
+    after +
+    "    return catalog;\n" +
+    "  },\n",
+});
+
+/** The `failed` build's loader: uk fails on the server, the browser's calls are recorded. */
+const failedLoader = (onServer, after = "") =>
+  loaderEdit({
+    before:
+      `    if (${onServer} && locale === "uk") throw new Error("e2e: uk fails on the server");\n` +
+      "    (globalThis as { __requested?: string[] }).__requested?.push(`${locale}:${ns}`);\n" +
+      "    await (globalThis as { __hold?: Promise<unknown> }).__hold;\n" +
+      '    if ((globalThis as { __fail?: boolean }).__fail && locale === "uk") throw new Error("e2e: uk fails in the browser");\n',
+    after:
+      "    (globalThis as { __loaded?: string[] }).__loaded?.push(`${locale}:${ns}`);\n" + after,
+  });
 
 /**
  * The SSR recipes' concurrency variants, applied to the copy in this order
@@ -918,6 +1152,14 @@ export const F15_VARIANT = {
  *     SolidStart). With bundled catalogs and nothing else to wait for, a burst
  *     renders one request at a time, even a shared instance comes out right,
  *     and SolidStart has nothing to stream. Steps a (as a2) and e run here.
+ *   - `failed`: the example with its loader failing uk on the server only (and, in
+ *     SvelteKit, its server's de catalog losing `fallback.only_en` after the first load), and
+ *     the browser's loader calls recorded in `window.__requested` (and the
+ *     loads that returned in `window.__loaded`); a promise in `window.__hold`
+ *     holds every browser load until it settles, and `window.__fail` fails the
+ *     browser's uk load; `window.__settled` records how each browser
+ *     `setLocale()` settled (`settledPlugin`). Applied to the example as committed and undone before
+ *     `pressure`. Steps g–h6.
  *   - `shared`: `pressure`, with one module-level instance rendering every
  *     request, the mistake the recipes are built to avoid. Step e2 runs here
  *     and must find responses in another request's locale; if it does not,
@@ -926,26 +1168,47 @@ export const F15_VARIANT = {
  */
 export const RECIPE_VARIANTS = {
   sveltekit: {
+    failed: {
+      edits: [
+        failedLoader(
+          "import.meta.env.SSR",
+          "    const served = globalThis as { __deLoads?: number };\n" +
+            '    if (import.meta.env.SSR && locale === "de" && (served.__deLoads = (served.__deLoads ?? 0) + 1) > 1) {\n' +
+            "      const changed: Record<string, string> = { ...catalog };\n" +
+            '      delete changed["fallback.only_en"];\n' +
+            "      return changed;\n" +
+            "    }\n",
+        ),
+        settledPlugin("@comvi/svelte", "export const options = {\n"),
+        {
+          file: "src/routes/+layout.svelte",
+          from: '  import { options } from "../lib/i18n";',
+          to: '  import { options, settled } from "../lib/i18n";',
+        },
+        {
+          file: "src/routes/+layout.svelte",
+          from: "plugins: [persist()]",
+          to: "plugins: [persist(), settled]",
+        },
+      ],
+    },
     pressure: {
       edits: [
         {
           file: "src/routes/+layout.server.ts",
-          from: "  await i18n.init();\n",
-          to: "  await i18n.init();\n  await new Promise((resolve) => setTimeout(resolve, 10));\n",
+          from: "  await i18n.ready;\n",
+          to: "  await i18n.ready;\n  await new Promise((resolve) => setTimeout(resolve, 10));\n",
         },
       ],
     },
     shared: {
       files: {
         "src/lib/shared.ts": [
-          'import { createI18n, icuCompiler } from "@comvi/svelte";',
-          'import { catalogLoader, fallbackLocale } from "./i18n";',
+          'import { createI18n } from "@comvi/svelte";',
+          'import { options } from "./i18n";',
+          'import { fallbackLocale } from "./locales";',
           "",
-          "export const shared = createI18n({",
-          "  locale: fallbackLocale,",
-          "  fallbackLocale,",
-          "  compiler: icuCompiler,",
-          "}).use(catalogLoader());",
+          "export const shared = createI18n({ ...options, locale: fallbackLocale });",
           "",
         ].join("\n"),
       },
@@ -957,30 +1220,43 @@ export const RECIPE_VARIANTS = {
         },
         {
           file: "src/routes/+layout.server.ts",
-          from: "  const i18n = createI18n({ locale, fallbackLocale, compiler: icuCompiler }).use(catalogLoader());\n  await i18n.init();\n",
-          to: "  const i18n = shared;\n  await i18n.setLocale(locale);\n",
+          from: "  const i18n = createI18n({ ...options, locale: params.locale ?? fallbackLocale });\n",
+          to: "  const i18n = shared;\n  await i18n.setLocale(params.locale ?? fallbackLocale);\n",
+        },
+        // `<html lang>` from the URL, as each request's own: e2 judges the text, not the attribute.
+        {
+          file: "src/hooks.server.ts",
+          from: '.replace("%lang%", event.locals.i18n?.locale ?? fallbackLocale)',
+          to: '.replace("%lang%", event.params.locale ?? fallbackLocale)',
         },
         {
           file: "src/routes/+layout.svelte",
-          from: '  import type { LayoutData } from "./$types";',
-          to: '  import type { LayoutData } from "./$types";\n  import { shared } from "../lib/shared";',
+          from: '  import { options } from "../lib/i18n";',
+          to: '  import { options } from "../lib/i18n";\n  import { shared } from "../lib/shared";',
         },
         {
           file: "src/routes/+layout.svelte",
-          from: "  setI18nContext(i18n);",
-          to: "  setI18nContext(shared);",
+          from: "  setI18n(i18n);",
+          to: "  setI18n(shared);",
         },
       ],
     },
   },
   solidstart: {
-    pressure: {
+    failed: {
       edits: [
+        failedLoader("isServer"),
+        settledPlugin("@comvi/solid", "let browser: I18n | undefined;\n"),
         {
           file: "src/lib/i18n.ts",
-          from: "  await i18n.init();\n",
-          to: "  await i18n.init();\n  await new Promise((resolve) => setTimeout(resolve, 10));\n",
+          from: "plugins: [persist()]",
+          to: "plugins: [persist(), settled]",
         },
+      ],
+    },
+    pressure: {
+      edits: [
+        loaderEdit({ before: "    await new Promise((resolve) => setTimeout(resolve, 10));\n" }),
         {
           file: "src/routes/[[locale]]/index.tsx",
           from: 'import { createSignal } from "solid-js";',
@@ -1009,38 +1285,31 @@ export const RECIPE_VARIANTS = {
       ],
     },
     shared: {
-      files: {
-        "src/lib/shared.ts": [
-          'import { createI18n, icuCompiler } from "@comvi/solid";',
-          'import { catalogLoader, fallbackLocale } from "./i18n";',
-          "",
-          "export const shared = createI18n({",
-          "  locale: fallbackLocale,",
-          "  fallbackLocale,",
-          "  compiler: icuCompiler,",
-          "}).use(catalogLoader());",
-          "",
-        ].join("\n"),
-      },
       edits: [
         {
-          file: "src/routes/[[locale]].tsx",
-          from: 'import { catalogLoader, fallbackLocale, loadI18n, localePath, locales } from "~/lib/i18n";',
-          to:
-            'import { catalogLoader, fallbackLocale, loadI18n, localePath, locales } from "~/lib/i18n";\n' +
-            'import { shared } from "~/lib/shared";',
+          file: "src/lib/i18n.ts",
+          from: "let browser: I18n | undefined;",
+          to: "let browser: I18n | undefined;\nlet shared: I18n | undefined;",
+        },
+        {
+          file: "src/lib/i18n.ts",
+          from: "(getRequestEvent()!.locals.i18n ||= createI18n({ ...options, locale }))",
+          to: "(getRequestEvent()!.locals.i18n = shared ||= createI18n({ ...options, locale }))",
         },
         {
           file: "src/routes/[[locale]].tsx",
-          from: [
-            "        const i18n = createI18n({",
-            "          locale: ready.locale,",
-            "          fallbackLocale,",
-            "          compiler: icuCompiler,",
-            "          messages: ready.messages,",
-            "        }).use(catalogLoader());",
-          ].join("\n"),
-          to: "        const i18n = shared;\n        i18n.addMessages(ready.messages);",
+          from: 'import { createEffect, createSignal, For, Show, type ParentProps } from "solid-js";',
+          to: 'import { createEffect, createResource, createSignal, For, Show, type ParentProps } from "solid-js";',
+        },
+        {
+          file: "src/routes/[[locale]].tsx",
+          from: "  const i18n = i18nFor(params.locale ?? fallbackLocale);\n",
+          to:
+            "  const i18n = i18nFor(params.locale ?? fallbackLocale);\n" +
+            "  const [switched] = createResource(() => i18n.setLocale(params.locale ?? fallbackLocale), {\n" +
+            "    deferStream: true,\n" +
+            "  });\n" +
+            "  switched();\n",
         },
       ],
     },
@@ -1057,6 +1326,7 @@ export function applyVariant(dir, variant) {
     if (!source.includes(text)) throw new Error(`variant: ${file} no longer contains ${text}`);
   }
   for (const [file, content] of Object.entries(variant.files ?? {})) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   }
   for (const { file, from, to } of variant.edits) {

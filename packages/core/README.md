@@ -1,138 +1,246 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/core</h1>
 
-<p align="center">The framework-agnostic runtime behind Comvi i18n: the i18n instance, <code>t()</code>, and the capability pipe.</p>
+<p align="center">i18n for any JavaScript runtime with type-checked translation keys, plurals for every language, and formatting for the locale on screen.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/core"><img src="https://img.shields.io/npm/v/@comvi/core?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D"><img src="https://deno.bundlejs.com/badge?q=@comvi/core&amp;treeshake=%5B%7BcreateI18n%7D%5D" alt="Bundle size"></a>
+  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-5.32%20KB-blue" alt="5.32 KB min+gzip"></a>
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="No dependencies">
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/vanilla">Vanilla guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/vanilla">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/core">GitHub</a>
+</p>
 
-`@comvi/core` is the i18n instance every Comvi binding builds on. Use it directly for Web
-Components, static sites, server scripts, or anywhere a framework would be more than you need;
-with `@comvi/react`, `@comvi/vue`, `@comvi/next`, `@comvi/nuxt`, `@comvi/svelte` or `@comvi/solid`
-you already have it.
+With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@comvi/svelte`,
+`@comvi/solid`, `@comvi/next` or `@comvi/nuxt`.
+
+## Why use it
+
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  i18n.t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+  ```
+
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Prices and dates are formatted for the locale:** "$9.50" in English, "9,50 USD" in Ukrainian
+  ([Numbers, money and dates](#numbers-money-and-dates)).
+- **Small:** 5.32 KB min+gzip, no dependencies.
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
 ```bash
 npm install @comvi/core
-# Node 20 or newer. No peer dependencies.
 ```
 
-## Create the i18n instance
+## Quick start
 
-In `src/i18n.ts`:
+In an app without a framework (for example one made with
+`npm create vite@latest -- --template vanilla-ts`), add `src/i18n.ts` and replace `src/main.ts`
+with these two files:
 
-```ts title="src/i18n.ts" check=group=vanilla-2
+```ts title="src/i18n.ts" check=group=core-app
 import { createI18n } from "@comvi/core";
 
 export const i18n = createI18n({
   locale: "en",
-  fallbackLocale: "en",
-  messages: {
-    en: { greeting: "Hello, {name}!" },
-    uk: { greeting: "Привіт, {name}!" },
-  },
+  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
 });
-
-await i18n.init();
-
-i18n.t("greeting", { name: "Alice" }); // "Hello, Alice!"
 ```
 
-`init()` readies the i18n instance before the first `t()` and resolves to it. `t()` fills `{name}`
-from its second argument and always returns a string.
-
-## Switch the locale
-
-In `src/switch.ts`:
-
-```ts title="src/switch.ts" check=group=vanilla-2
+```ts title="src/main.ts" check=group=core-app
 import { i18n } from "./i18n";
 
-await i18n.setLocale("uk");
-console.log(i18n.t("greeting", { name: "Аліса" })); // "Привіт, Аліса!"
+const button = document.createElement("button");
+button.onclick = () => i18n.setLocale(i18n.locale === "en" ? "uk" : "en");
+document.querySelector("#app")!.append(button);
+
+function render() {
+  button.textContent = i18n.t("greeting", { name: "Alice" });
+}
+render();
+i18n.on(render);
 ```
 
-`await i18n.setLocale()` switches the locale; with a loader composed, it loads the active
-namespaces first. Assigning `i18n.locale` does the same without waiting.
+The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
+the language, and `i18n.on()` ran `render()` again.
 
-## Load from Comvi
+A larger app is in
+[examples/vanilla](https://github.com/comvi-io/comvi-js/tree/main/examples/vanilla).
+
+## Move the messages to JSON files
+
+Translators and translation tools work with files, so give each language one. A file with the
+messages of one language is called a _catalog_:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
+```
+
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
+
+Import them in `src/i18n.ts` in place of the inline object. Nothing else changes:
+
+```ts title="src/i18n.ts" check=group=core-json
+import { createI18n } from "@comvi/core";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
+
+export const i18n = createI18n({ locale: "en", messages: { en, uk } });
+```
+
+## Catch a wrong key before the app runs
+
+The Vite plugin reads the catalogs and writes a type declaration for them:
 
 ```bash
-npm install @comvi/plugin-fetch-loader
+npm install -D @comvi/vite-plugin
 ```
 
-Compose the loader on the instance, in `src/i18n.ts`:
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import { comviTypes } from "@comvi/vite-plugin";
 
-```ts title="src/i18n.ts" check=group=vanilla-cdn
-import { createI18n } from "@comvi/core";
-import { cdnLoader } from "@comvi/plugin-fetch-loader";
-
-export const i18n = createI18n({
-  locale: "en",
-  fallbackLocale: "en",
-}).use(cdnLoader({ cdnUrl: "https://cdn.comvi.io/<project-token>" }));
-
-await i18n.init();
+export default defineConfig({
+  plugins: [comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+});
 ```
 
-Compose `.use(cdnLoader({ cdnUrl }))` before `init()`: the first fetch happens inside
-`await init()`. The CDN URL comes from **Settings → Content Deploy** in the Comvi project; the
-walkthrough is [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), add `compiler: icuCompiler` from `@comvi/core/icu` as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
 
-## How it works
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=core-typed
+import '@comvi/core';
 
-The root entry is the base instance: text and `{param}` interpolation, the messages cache, events,
-default params and the `.use(installer)` pipe. Everything else is a subpath you import, and a
-capability you never import never enters your bundle.
+declare module '@comvi/core' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
 
-| You want                                      | You import                                             | You write                   |
-| --------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| ICU `plural`/`select`/`selectordinal`         | `icuCompiler` from `@comvi/core/icu`                   | `compiler: icuCompiler`     |
-| Async or remote loading                       | `loader` or `attachLoader` from `@comvi/core/loader`   | `.use(loader(map))`         |
-| Plugins, post-processors                      | `plugins` or `definePlugin` from `@comvi/core/plugins` | `.use(plugins())`           |
-| The Comvi browser extension to find the app   | `devtools` from `@comvi/core/devtools`                 | `.use(devtools())`          |
-| `<tag>` markup parsed by plain `t()`/`tRaw()` | `@comvi/core/tags`                                     | `import "@comvi/core/tags"` |
-| Rich text without `innerHTML`                 | `prepareTranslation` from `@comvi/core/rich-text`      | `prepareTranslation(…)`     |
+export {};
+```
 
-Without a framework's reactivity, events are how you learn that state changed: `i18n.on()` takes
-`initialized`, `destroyed`, `localeChanged`, `defaultNamespaceChanged`, `messagesCleared`,
-`loadingStateChanged`, `namespaceLoaded`, `missingKey`, `loadError` and `configChanged`, and returns
-an unsubscribe function. `destroy()` tears the instance down; a destroyed instance cannot be
-re-initialized. On a server, build a fresh instance per request. Never assign a translation to
-`innerHTML`; use `textContent`, or render the content tree `prepareTranslation` returns into nodes yourself.
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
 
-A `<script src>` global build exists too, as `ComviCore.I18n`. It bundles the ICU compiler, the
-loader, plugins and tag parsing, and registers the instance for the Comvi browser extension on
-its own; `exposeGlobal: false` turns that registration off.
+```ts title="src/greeting.ts" check=group=core-typed check=expect-error=TS2345
+import { i18n } from "./i18n";
+
+// A typo on purpose: "greting". The catalog has "greeting".
+export const greeting = i18n.t("greting", { name: "Alice" });
+```
+
+Your editor underlines it, and `npx tsc` reports it until you correct
+the key:
+
+```text
+src/greeting.ts:4:32 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
+
+A call that leaves out `name` is an error too. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
+
+## Plurals
+
+A message can choose its wording by a number. Add a `cart` message to each catalog, next to `greeting`:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. `i18n.t("cart", { count })` returns, for each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## Numbers, money and dates
+
+The functions of `@comvi/core/format` take the i18n instance first and format for its locale. Add
+`src/price.ts`, and import it in `src/main.ts` with `import "./price";`:
+
+```ts title="src/price.ts" check=group=core-app
+import { formatCurrency, formatDate } from "@comvi/core/format";
+import { i18n } from "./i18n";
+
+const price = document.createElement("p");
+document.querySelector("#app")!.append(price);
+
+function render() {
+  const amount = formatCurrency(i18n, 9.5, "USD");
+  const day = formatDate(i18n, new Date(2026, 11, 8), { month: "long", day: "numeric" });
+  price.textContent = `${amount} · ${day}`;
+}
+render();
+i18n.on(render);
+```
+
+The paragraph reads:
+
+| Locale    | Text                |
+| --------- | ------------------- |
+| English   | $9.50 · December 8  |
+| Ukrainian | 9,50 USD · 8 грудня |
+
+Numbers, date ranges, relative time and lists are in
+[Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting).
+
+## When the app grows
+
+| You want to                                                   | You use                                               | Guide                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | `detect()` and `persist()` from `@comvi/core/plugins` | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                                   | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option                           | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Put a link or bold text inside a translated sentence          | tag handlers passed to `t()`                          | [Insert values and markup](https://comvi.io/docs/i18n/tag-interpolation)       |
+| Render on the server                                          | `handover()` from `@comvi/core/ssr`                   | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
 
 ## Read next
 
-- [Vanilla guide](https://comvi.io/docs/i18n/vanilla): update the DOM from events, instance lifetime.
-- [Core API reference](https://comvi.io/docs/i18n/api/core): every instance member, the events and the capability subpaths.
-- [Loading translations](https://comvi.io/docs/i18n/loading-translations): `.use(loader(map))`, namespaces and caching.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): augment `TranslationKeys` on `@comvi/core` so `t()` autocompletes.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/core) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

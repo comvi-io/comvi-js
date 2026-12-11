@@ -1,0 +1,4 @@
+@comvi/core ICU           [ '0 items', '1 item', '2 items', '5 items' ]
+@comvi/react ICU          [ '0 items', '1 item', '2 items', '5 items' ]
+i18next suffix keys       [ '0 items', '1 item', '2 items', '5 items' ]
+i18next + i18next-icu     [ '0 items', '1 item', '2 items', '5 items' ]

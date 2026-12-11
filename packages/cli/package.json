@@ -2,7 +2,7 @@
   "name": "@comvi/cli",
   "version": "0.7.1",
   "type": "module",
-  "description": "CLI for Comvi i18n — type generation, translation sync, and project management",
+  "description": "CLI for Comvi i18n: typed keys from your JSON catalogs, catalog checks, and translation sync with a Comvi project",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {
@@ -10,7 +10,7 @@
     "url": "git+https://github.com/comvi-io/comvi-js.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://comvi.io",
+  "homepage": "https://comvi.io/docs/cli",
   "bugs": {
     "url": "https://github.com/comvi-io/comvi-js/issues"
   },
@@ -22,8 +22,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "comvi": "./bin/comvi.js",
-    "comvi-typegen": "./bin/comvi.js"
+    "comvi": "./bin/comvi.js"
   },
   "exports": {
     ".": {
@@ -49,8 +48,7 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
-    "commander": "^14.0.3",
-    "eventsource": "^4.1.0"
+    "commander": "^14.0.3"
   },
   "devDependencies": {
     "@comvi/test-utils": "workspace:*",

@@ -1,251 +1,229 @@
-// @vitest-environment node
-/** Exercises the `getServerSnapshot` paths that happy-dom does not hit. */
+/**
+ * Server rendering in Node (no DOM). Ported by meaning from 0.7 ssr.node.test.tsx: the
+ * server snapshot is the instance's state (`getServerSnapshot`), useI18n() on the server
+ * returns the locale and a working t(), `loading` follows the server state, a throwing tag
+ * handler is not contained on the server. 0.7's ssrLocale / ssrInitial* props are gone:
+ * the instance per request carries the locale, and <I18nHandover locale> renders a target.
+ *
+ * New in 1c (synthesis §4.4): the React 19 SSR smoke — rich text with void and nested
+ * tags renders with 0 React warnings (no missing key); two concurrent requests with
+ * different locales over SHARED catalogs do not bleed (R4-12).
+ */
+import { renderToReadableStream, renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { version } from "react";
+import { createI18n, I18nHandover, I18nProvider, T, useI18n, useLocale } from "../src";
+import { useFormat } from "../src/format";
+import { reactWarnings } from "./helpers";
 
-import { describe, it, expect } from "vitest";
-import React from "react";
-import { renderToString } from "react-dom/server";
+const html = (s: string) => s.replace(/<!-- -->/g, "");
 
-import { I18nProvider } from "../src/I18nProvider";
-import { useIsLoading, useLocale } from "../src/I18nProvider";
-import { useI18n } from "../src/useI18n";
-import { createI18n, T } from "../src";
+describe("SSR (renderToString)", () => {
+  it("runs on React 19", () => expect(version.split(".")[0]).toBe("19"));
 
-describe("@comvi/react SSR — getServerSnapshot paths (W4)", () => {
-  it("renderToString uses the configured locale via getServerSnapshot", () => {
-    const i18n = createI18n({
-      locale: "fr",
-      messages: { fr: { greeting: "Bonjour" }, en: { greeting: "Hello" } },
-    });
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false}>
-        <T i18nKey={"greeting" as never} />
-      </I18nProvider>,
-    );
-
-    expect(html.replaceAll("<!-- -->", "")).toBe("Bonjour");
+  it("renders the instance's locale and t() from the server snapshot", () => {
+    const i18n = createI18n({ locale: "de", messages: { de: { hi: "Hallo {n}" } } });
+    const Page = () => {
+      const { t, locale, dir } = useI18n();
+      return (
+        <p lang={locale} dir={dir}>
+          {t("hi", { n: "Ann" }) as string}
+        </p>
+      );
+    };
+    expect(
+      html(
+        renderToString(
+          <I18nProvider i18n={i18n}>
+            <Page />
+          </I18nProvider>,
+        ),
+      ),
+    ).toBe('<p lang="de" dir="ltr">Hallo Ann</p>');
   });
 
-  it("ssrLocale overrides the i18n.locale on the server snapshot path", () => {
+  it("renders the children on the server, never `loading` (lot 4b: the gate is a client's first paint)", () => {
+    // A hydration renders the children too, so the server must: what it renders while a
+    // catalog is still loading is the contract's text (the key), and the app preloads.
+    const pending = createI18n({ locale: "en", loader: () => new Promise(() => {}) });
+    const ready = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+    const ui = (i: typeof ready, suspense?: boolean) => (
+      <I18nProvider i18n={i} loading="wait" suspense={suspense}>
+        <T i18nKey="hi" />
+      </I18nProvider>
+    );
+    expect(renderToString(ui(pending))).toBe("hi");
+    expect(renderToString(ui(pending, true))).toBe("hi");
+    expect(renderToString(ui(ready))).toBe("Hi");
+  });
+
+  it("<I18nHandover locale> renders the target locale on the server and writes nothing", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" }, uk: { hi: "Привіт" } } });
+    const L = () => <>{useLocale()}</>;
+    const out = renderToString(
+      <I18nProvider i18n={i18n}>
+        <I18nHandover locale="uk">
+          <L />:<T i18nKey="hi" />
+        </I18nHandover>
+      </I18nProvider>,
+    );
+    expect(html(out)).toBe("uk:Привіт");
+    expect(i18n.locale).toBe("en");
+  });
+
+  it("rethrows a throwing tag handler on the server (no boundary)", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { m: "<x>a</x>" } } });
+    expect(() =>
+      renderToString(
+        <I18nProvider i18n={i18n}>
+          <T
+            i18nKey="m"
+            x={() => {
+              throw new Error("handler failed");
+            }}
+          />
+        </I18nProvider>,
+      ),
+    ).toThrow("handler failed");
+  });
+
+  it("React 19 smoke: rich text with void and nested tags, 0 warnings", async () => {
     const i18n = createI18n({
       locale: "en",
       messages: {
-        en: { greeting: "Hello" },
-        de: { greeting: "Hallo" },
+        en: { m: "<b>Hi <i>{name}</i> <icon/></b>, {count, plural, one {# item} other {# items}}" },
       },
     });
-
-    function Show() {
-      const locale = useLocale();
-      return <span data-locale={locale}>{locale}</span>;
-    }
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false} ssrLocale="de">
-        <Show />
-      </I18nProvider>,
-    );
-
-    expect(html).toContain('data-locale="de"');
-    expect(html).toContain(">de<");
-  });
-
-  it("ssrInitialIsLoading flows through useIsLoading on the server snapshot path", () => {
-    const i18n = createI18n({ locale: "en", messages: { en: { x: "x" } } });
-
-    function Show() {
-      const { isLoading, isInitializing } = useIsLoading();
-      return (
-        <span data-loading={String(isLoading)} data-init={String(isInitializing)}>
-          state
-        </span>
-      );
-    }
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false} ssrInitialIsLoading ssrInitialIsInitializing>
-        <Show />
-      </I18nProvider>,
-    );
-
-    expect(html).toContain('data-loading="true"');
-    expect(html).toContain('data-init="true"');
-  });
-
-  it("useI18n on the server snapshot path returns the configured locale + a valid t()", () => {
-    const i18n = createI18n({
-      locale: "en",
-      messages: { en: { greeting: "Hello" } },
-    });
-
-    function Show() {
-      const { locale, t } = useI18n();
-      return <span data-locale={locale}>{t("greeting" as never)}</span>;
-    }
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false}>
-        <Show />
-      </I18nProvider>,
-    );
-
-    expect(html.replaceAll("<!-- -->", "")).toBe('<span data-locale="en">Hello</span>');
-  });
-
-  it("falls back to the live host state when no ssrInitial* prop is given", () => {
-    const i18n = createI18n({ locale: "en", messages: { en: { x: "x" } } });
-
-    function Show() {
-      const { isLoading, isInitializing } = useIsLoading();
-      return (
-        <span data-loading={String(isLoading)} data-init={String(isInitializing)}>
-          state
-        </span>
-      );
-    }
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false}>
-        <Show />
-      </I18nProvider>,
-    );
-
-    expect(html).toContain('data-loading="false"');
-    expect(html).toContain('data-init="false"');
-  });
-});
-
-/**
- * Under a server-rendered provider the instance locale is the host's static
- * configured one, not the request's. Every locale-sensitive member of
- * `useI18n()` has to read the provider's locale instead — `hasTranslation`
- * included, since it gates whether callers even ask for a string.
- */
-describe("@comvi/react SSR — useI18n().hasTranslation follows the provider locale", () => {
-  it("answers for ssrLocale, not the instance locale", () => {
-    const i18n = createI18n({
-      locale: "en",
-      messages: { en: {}, fr: { greeting: "Bonjour" } },
-      exposeGlobal: false,
-    });
-    const Probe = () => <>{`has:${useI18n().hasTranslation("greeting")}`}</>;
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false} ssrLocale="fr">
-        <Probe />
-      </I18nProvider>,
-    );
-
-    expect(html).toContain("has:true");
-  });
-
-  it("reports false for a key the provider locale does not have", () => {
-    const i18n = createI18n({
-      locale: "en",
-      messages: { en: { greeting: "Hello" }, fr: {} },
-      exposeGlobal: false,
-    });
-    const Probe = () => <>{`has:${useI18n().hasTranslation("greeting")}`}</>;
-
-    const html = renderToString(
-      <I18nProvider i18n={i18n} autoInit={false} ssrLocale="fr">
-        <Probe />
-      </I18nProvider>,
-    );
-
-    expect(html).toContain("has:false");
-  });
-});
-
-/**
- * Regression guard for the client-only tag boundary added in `T.tsx`: React
- * error boundaries do not run during `renderToString`, so a component or
- * element tag handler that throws still tears the SERVER render down. The
- * client boundary must not create the impression that server renders degrade.
- */
-describe("@comvi/react SSR — a throwing tag handler is NOT contained on the server", () => {
-  it("renderToString rethrows the handler's error instead of rendering the children", () => {
-    const i18n = createI18n({
-      locale: "en",
-      messages: { en: { msg: "Click <link>here</link>" } },
-      exposeGlobal: false,
-    });
-    const Exploding = (): React.ReactElement => {
-      throw new Error("handler exploded");
-    };
-
-    const renderServerSide = () =>
-      renderToString(
-        <I18nProvider i18n={i18n} autoInit={false}>
-          <T i18nKey={"msg" as never} components={{ link: <Exploding /> }} />
+    const warnings = await reactWarnings(() => {
+      const out = renderToString(
+        <I18nProvider i18n={i18n}>
+          <T
+            i18nKey="m"
+            name="Ann"
+            count={2}
+            icon={() => <svg />}
+            b={(c: React.ReactNode) => <b>{c}</b>}
+            i={(c: React.ReactNode) => <i>{c}</i>}
+          />
+          {[1, 2].map((n) => (
+            <T
+              key={n}
+              i18nKey="m"
+              name={String(n)}
+              count={n}
+              icon={() => <svg />}
+              b={(c: React.ReactNode) => <b>{c}</b>}
+              i={(c: React.ReactNode) => <i>{c}</i>}
+            />
+          ))}
         </I18nProvider>,
       );
-
-    expect(renderServerSide).toThrow(new Error("handler exploded"));
-  });
-});
-
-/**
- * `ssrLocale` is the render locale's one name across bindings (`@comvi/vue`
- * and `@comvi/nuxt` use it too).
- */
-describe("@comvi/react SSR — ssrLocale", () => {
-  const withGreeting = () =>
-    createI18n({
-      locale: "en",
-      messages: { en: { greeting: "Hello" }, de: { greeting: "Hallo" } },
-      exposeGlobal: false,
+      expect(html(out)).toContain("<b>Hi <i>Ann</i> <svg></svg></b>, 2 items");
     });
+    expect(warnings).toEqual([]);
+  });
 
-  function Show() {
-    const { locale, t } = useI18n();
-    return <span data-locale={locale}>{t("greeting" as never)}</span>;
-  }
-
-  it("seeds the server snapshot locale and the translations rendered in it", () => {
-    const html = renderToString(
-      <I18nProvider i18n={withGreeting()} autoInit={false} ssrLocale="de">
-        <Show />
+  it("an element or an HTML string in a plain {x} renders as text on the server (04.11.2026)", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { m: "[{x}][{y}]" } } });
+    const out = renderToString(
+      <I18nProvider i18n={i18n}>
+        <T i18nKey="m" {...({ x: <kbd>K</kbd> } as object)} y="<img src=x>" />
       </I18nProvider>,
     );
+    expect(html(out)).toBe("[[object Object]][&lt;img src=x&gt;]");
+  });
 
-    expect(html).toContain('data-locale="de"');
-    expect(html.replaceAll("<!-- -->", "")).toContain("Hallo");
+  it("two concurrent requests in different locales over shared catalogs do not bleed (R4-12)", async () => {
+    const shared = { en: { hi: "Hello {n}" }, de: { hi: "Hallo {n}" } };
+    const request = async (locale: string, n: string) => {
+      const i18n = createI18n({ locale, messages: shared });
+      await new Promise((r) => setTimeout(r, locale === "en" ? 5 : 0));
+      return renderToString(
+        <I18nProvider i18n={i18n}>
+          <T i18nKey="hi" n={n} />
+        </I18nProvider>,
+      );
+    };
+    const [a, b] = await Promise.all([request("en", "A"), request("de", "B")]);
+    expect([a, b]).toEqual(["Hello A", "Hallo B"]);
   });
 });
 
-/**
- * W4/Q2 — the `fallback` gate reads the SAME `isInitializing` the contexts
- * carry, which on the server is whatever the SSR snapshot says. Default
- * `ssrInitialIsInitializing` is `false`, so a server render is never gated.
- */
-describe("@comvi/react SSR — fallback follows the server snapshot", () => {
-  const host = () =>
-    createI18n({ locale: "en", messages: { en: { greeting: "Hello" } }, exposeGlobal: false });
-
-  it("renders children, not the fallback, on the default server snapshot", () => {
-    const html = renderToString(
-      <I18nProvider i18n={host()} autoInit={false} fallback={<span>gate</span>}>
-        <T i18nKey={"greeting" as never} />
-      </I18nProvider>,
-    );
-
-    expect(html.replaceAll("<!-- -->", "")).toBe("Hello");
+describe("SSR: <I18nHandover locale> that is not a tag (lot 4d)", () => {
+  /** Child bodies that ran: the refusal comes before the children. */
+  let ran = 0;
+  const OnlyT = () => {
+    ran++;
+    return <p>{useI18n().t("a")}</p>;
+  };
+  const OnlyFormat = () => {
+    ran++;
+    return <p>{useFormat().number(1)}</p>;
+  };
+  const Plain = () => {
+    ran++;
+    return <p>x</p>;
+  };
+  const Locale = () => <p>{useLocale()}</p>;
+  const setup = () => {
+    ran = 0;
+    const i18n = createI18n({ locale: "en", messages: { en: { a: "A" } } });
+    return { i18n, set: vi.spyOn(i18n, "setLocale"), add: vi.spyOn(i18n, "add"), rev: i18n.rev() };
+  };
+  const page = (i18n: ReturnType<typeof createI18n>, bad: string, C: () => React.ReactNode) => (
+    <I18nProvider i18n={i18n}>
+      <I18nHandover locale={bad} catalogs={{ default: { de: { a: "A-de" } } }}>
+        <C />
+      </I18nHandover>
+    </I18nProvider>
+  );
+  describe.each(["!!", ""])("locale=%j", (bad) => {
+    describe.each([
+      ["only t()", OnlyT],
+      ["only useFormat()", OnlyFormat],
+      ["a plain child", Plain],
+    ] as const)("with %s", (_, C) => {
+      const refused = (e: unknown, s: ReturnType<typeof setup>) => {
+        expect(e).toBeInstanceOf(RangeError);
+        // The handover's own error, not a child's formatter: the core's says `[@comvi/core]`.
+        expect((e as Error).message).toBe(`[@comvi/react] invalid locale "${bad}"`);
+        expect(ran).toBe(0);
+        expect(s.set).not.toHaveBeenCalled();
+        expect(s.add).not.toHaveBeenCalled();
+        expect(s.i18n.rev()).toBe(s.rev);
+      };
+      it("renderToString throws a RangeError", () => {
+        const s = setup();
+        let e: unknown;
+        try {
+          renderToString(page(s.i18n, bad, C));
+        } catch (x) {
+          e = x;
+        }
+        refused(e, s);
+      });
+      it("a stream's shell rejects with a RangeError", async () => {
+        const s = setup();
+        const e = await renderToReadableStream(page(s.i18n, bad, C), { onError: () => {} }).catch(
+          (x: unknown) => x,
+        );
+        refused(e, s);
+      });
+    });
   });
 
-  it("renders the fallback when ssrInitialIsInitializing says the host is initializing", () => {
-    const html = renderToString(
-      <I18nProvider
-        i18n={host()}
-        autoInit={false}
-        ssrInitialIsInitializing
-        fallback={<span>gate</span>}
-      >
-        <T i18nKey={"greeting" as never} />
+  it("a valid locale with no catalog renders as before: the key, no error", () => {
+    const onError = vi.fn();
+    const i18n = createI18n({ locale: "en", messages: { en: { a: "A" } }, onError });
+    const out = renderToString(
+      <I18nProvider i18n={i18n}>
+        <I18nHandover locale="de">
+          <Locale />
+        </I18nHandover>
       </I18nProvider>,
     );
-
-    expect(html).toContain("<span>gate</span>");
-    expect(html).not.toContain("Hello");
+    expect(html(out)).toBe("<p>de</p>");
+    expect(i18n.locale).toBe("en");
+    expect(onError.mock.calls.filter(([e]) => e.code == "invalid_locale")).toEqual([]);
   });
 });

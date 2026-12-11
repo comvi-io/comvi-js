@@ -1,30 +1,68 @@
 # Cross-library size and ICU runtime comparison
 
 What the comparison pages on comvi.io cite when they put a Comvi figure next to a figure for
-another library. Everything here runs on **published npm packages** (Comvi included, pinned to
-0.6.0), with one bundler configuration for every row, so the numbers are comparable with each
-other. They are not comparable with figures produced elsewhere with a different bundler, fixture
-or gzip level, and a ratio between two minimal fixtures describes those fixtures, not every app.
+another library, with one bundler configuration for every row, so the numbers are comparable with
+each other. They are not comparable with figures produced elsewhere with a different bundler,
+fixture or gzip level, and a ratio between two minimal fixtures describes those fixtures, not every
+app.
+
+**The 0.8 figures comvi.io cites come from the published npm packages, measured in three
+self-contained npm packages next to this file**, each with one command that installs, measures three
+times, stops if the runs differ, checks the rendered text and writes `results-<UTC date>-comvi-<version>/`:
+
+- `libs/`: `@comvi/core` and `@comvi/react` vs i18next, i18next-icu and react-i18next (esbuild);
+- `vue/`: `@comvi/vue` vs vue-i18n and petite-vue-i18n (esbuild and Vite apps);
+- `nuxt-0.8/`: `@comvi/nuxt` vs `@nuxtjs/i18n` (Nuxt app builds, client JS over a bare app).
+
+**The cited run: 2026-12-10, `@comvi/*@0.8.0-rc.4` from npm** (the release candidate whose
+`packages/*/src` equals 0.8.0), Node 24.22.1, every competitor at the version pinned here:
+
+- `libs/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
+- `vue/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
+- `nuxt-0.8/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
+- `results-2026-12-10.json` / `.md` from `node measure.mjs` in this directory (the `/i18n` rows),
+  run three times with identical tables (`results-2026-12-10-run2.md`, `-run3.md`), resolved
+  packages in `environment-2026-12-10.txt`.
+
+To re-measure on another published version, pass it to each `run.sh` and set the `@comvi/*`
+versions in this directory's `package.json` before `pnpm install` and `node measure.mjs`
+(Node 24; `CHROME=<Chromium executable>` when Playwright's own browser is missing).
+
+The harness was ported to 0.8 on 2026-12-05 and first run on pre-publish tarballs; those results
+are not kept, because no page may cite a pre-publish figure. Competitors were pinned to their npm
+`latest` on 2026-12-05 (`libs/` and `vue/` on 2026-12-09).
 
 This directory is a standalone package, deliberately outside the pnpm workspace, so the competitor
 packages never enter the monorepo lockfile.
 
-**The size figures are from 2026-10-20, on 0.6.0 as published.** This directory installs every
-package from the registry at the version `package.json` pins, `@comvi/*` included, and the three
-lockfiles (here, `nuxt/apps/comvi-nuxt` and `nuxt/apps/comvi-nuxt-icu`) are committed. The
-2026-10-14 run had measured 0.6.0 before publication, from release tarballs built at `a74da136`;
-two changes landed after it (comvi-js #94 and #95). On the published packages ten Comvi rows moved
-by −3 to +4 gzip bytes and three more changed only in minified bytes. No row of another library
-moved.
+**The runtime figures (`bench.mjs`) were not re-run for 0.8**: they describe 0.6.0 only, and
+`bench.mjs` still imports 0.6 names. Nothing in the ICU-runtime sections below may be cited for 0.8.
 
-**The runtime figures are still the 2026-10-14 run**, the median of eight, on that pre-publish
-build. Comvi's runtime code changed after it only by a `try`/`finally` around one plural branch
-(#95), which the core's A/B perf gate measured as no change. A 2026-10-20 re-run on the same
-machine and Node 24.20.0 is kept as `bench-2026-10-20-run*.txt` and **cited nowhere**. It
-recorded 18 to 24 % lower throughput for `vue-i18n` in its four warm scenarios and 5.5 % lower in
-the catalog one, with the same resolved `vue-i18n` and `@intlify/*` 11.4.14, while the other cited
-rows ranged from 0.5 % faster to 6.1 % slower. Both runs pass `bench-table.mjs`. Until that
-difference is explained, the pages keep the 2026-10-14 runtime figures.
+### What changed from the 0.6 harness
+
+0.8 has one package per framework, ICU in the core's base (no `icuCompiler`, no `/icu` subpath, no
+simple compiler) and the CDN loader as `cdn()` from each root. Every Comvi fixture imports from its
+binding's root (`@comvi/core`, `@comvi/react`, `@comvi/vue`, `@comvi/svelte`, `@comvi/next`; the Nuxt rows reach the
+module's runtime files by path, as Nuxt does). Every Comvi row therefore carries the ICU plural
+engine; the Comvi rows next to a library with a plural engine render the same ICU plural text
+(`{count, plural, one {# item} other {# items}}`), and the core row next to bare `i18next` keeps
+the `{name}` message on both sides.
+
+Rows dropped because 0.8 has no counterpart:
+
+- every "without ICU" Comvi row, and the control "same plural text, simple compiler (no ICU)":
+  0.8 has no simple compiler;
+- `@comvi/next/client` (with and without ICU): the subpath is gone. Its successor is the 0.8
+  client graph (the server `<I18nProvider>`'s client boundary, `<I18nClientOptions>`, `useI18n()`),
+  the size gate's `fw-next-client-default`;
+- `@comvi/next` root composed (`createNextI18n`, removed) and `@comvi/next/server` provider (the
+  subpath is gone): replaced by the gate's `fw-next-server-default-loader` (`createGetI18n` from
+  the root under `react-server`);
+- `@comvi/nuxt` client runtime default, `@comvi/nuxt` everything composed (`@comvi/core/icu`,
+  `/loader` are gone): replaced by the gate's `fw-nuxt-client`; `@comvi/nuxt/i18n` is now the
+  gate's `fw-nuxt-i18n` (`defineI18nOptions` + `cdn()`);
+- `@comvi/plugin-fetch-loader` (`cdnLoader`): `cdn()` from the root replaces it;
+- the Nuxt app `comvi-nuxt-icu` (`comvi.icu: true`): the option is gone, ICU is always on.
 
 Deleting a lockfile loses a pinned transitive resolution, which matters for reproducing a
 measurement, so note where that record actually lives: `package.json` pins every competitor to an
@@ -44,6 +82,11 @@ NODE_ENV=production node bench.mjs    # refuses to run without NODE_ENV=producti
 `pnpm-workspace.yaml` carries the build-script approvals esbuild needs (`allowBuilds`); pnpm 12
 fails the install without them. The `overrides` key is where a pre-publish run points the
 `@comvi/*` packages at local tarballs; it is not committed.
+
+The committed `pnpm-lock.yaml` here resolves `@comvi/*` from the registry at `0.8.0-rc.4` (the
+2026-12-10 install, pnpm 10.34.8). The lockfile in `nuxt/apps/comvi-nuxt` still records the
+2026-12-05 pre-publish `file:` tarballs: that older Nuxt harness was not re-run for 0.8, whose
+Nuxt figures come from `nuxt-0.8/`.
 
 **The Node version is part of the measurement, and every result file names it.** esbuild emits the
 same minified bytes on any Node, but zlib does not gzip them to the same size on every Node major.
@@ -70,60 +113,73 @@ red on Node 26.9.0 (the locale-detector suite's `localStorage` setup) and green 
 
 ### The competitor control
 
-Before trusting a 0.5.0-to-0.6.0 delta, the competitor rows have to be shown not to have moved for
-any other reason. On 2026-10-14, with `i18next` pinned back to the baseline 26.4.3 and everything
-else as installed for the 0.6.0 run, **all eleven rows that contain no `@comvi/*` package
-reproduced their 2026-10-11 minified and gzip bytes exactly** on Node 24.20.0: `i18next` 14,032,
-`i18next` + `i18next-icu` 25,707, the same plural text without the plugin 14,037,
-`intl-messageformat` 9,894, `use-intl/core` 11,277, `i18next` + `react-i18next` 19,615,
-`use-intl` (react) 11,567, the React ICU loader stack 33,826, `vue-i18n` 18,693 and 13,764, and
-`next-intl` (client) 12,512. That also proves the `react` 19.1.0 → 19.3.0 and `vue`
-3.5.43 → 3.5.44 bumps change nothing, as expected of a package marked external. The only competitor
-figure that moves between the two dates is `i18next`, from 26.4.3 to 26.4.4.
+Every competitor moved to a newer version for the 0.8 run (`i18next` 26.4.4 → 27.2.11, the
+toolchain esbuild 0.28.0 → 0.28.2 and Node 24.20.0 → 24.22.1 too), so the control had to show
+which change moved which row. On 2026-12-05 the competitor fixtures were re-run with this run's
+esbuild 0.28.2 and Node 24.22.1 but the **0.6-era pins** (`i18next` 26.4.4, `vue-i18n` 11.4.14,
+`intl-messageformat` 12.1.3, …, the `package.json` of 2026-10-20): `control-0.6-pins-2026-12-05.md`.
+Every row whose packages are pinned directly reproduced its 2026-10-20 minified and gzip bytes
+exactly: `i18next` 14,070, `i18next` + `i18next-icu` 25,749, the same plural text without the
+plugin 14,075, `intl-messageformat` 9,894, `vue-i18n` 18,693 and 13,764. The toolchain did not
+drift; the competitor figures in this run differ from 0.6's only because the competitors' own
+versions changed. The rows that reach `intl-messageformat` or `use-sync-external-store` only
+transitively (`use-intl/core`, `use-intl` (react), `next-intl`, and the two `react-i18next`
+rows) moved by 16 to 303 B in the control, because that install had no lockfile and resolved newer transitive
+versions; each measured run records every resolved version in its `results-<date>.md`.
+
+The 0.6 control (2026-10-14, `i18next` 26.4.3 against 26.4.4) is in git history.
 
 ## Method: bundle size
 
 The esbuild settings are those of `scripts/size-check.mjs`, the gate that guards Comvi's own sizes:
-esbuild 0.28.0, `bundle`, `minify`, `format: esm`, `platform: browser`, `target: es2020`,
+esbuild 0.28.2 (0.28.0 for the 0.6 runs), `bundle`, `minify`, `format: esm`, `platform: browser`, `target: es2020`,
 `process.env.NODE_ENV` defined as `"production"` and `__DEV__` as `false`, the framework marked
 external in every framework row (`react`, `react-dom`, `next`, `vue`), the single output file
 measured minified and gzipped at level 9. One difference: the gate resolves `@comvi/*` imports
 through its own exports-map plugin, this harness passes the conditions
 `production, import, module, browser` to esbuild and lets it resolve the installed tarballs. On the
-gate's own fixtures the two agree to the byte on all but one (see the Comvi-only table below).
+gate's own fixtures the two agree to the byte (on 0.8, all four mirrored rows; see the Comvi-only table
+below). The two Next rows on the server side pass `react-server` first in the conditions, as Next's
+server and middleware layers do and as the gate's rows do (`measure.mjs` takes conditions per row).
 
 The metafile lists every package that landed in each bundle; the results table prints them with
 the resolved version, so a figure can be traced to what it contains.
 
 Each library fixture is the smallest app that does the same job: one message with one parameter,
 one `t()` call, plus whatever the library needs to make that call. The exceptions are named in the
-results table: `use-intl (react)` and `next-intl (client)` are retention fixtures that import the
-provider and the hook and reference them, with no message of their own, because those entries are
+results table: `use-intl (react)` is a retention fixture that imports the
+provider and the hook and references them, with no message of its own, because that entry is
 the framework glue and a `t()` call there would not change what the bundler keeps; the Comvi-only
-rows reuse the size gate's fixtures as they are (the server-provider and middleware fixtures also
-retain exports rather than call `t()`); the ICU Nuxt app's message has two parameters.
+rows reuse the size gate's fixtures as they are (the middleware and Nuxt client fixtures retain
+exports rather than call `t()`).
 
-| Group            | Comvi                                                                                                    | Other                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| core             | `@comvi/core`, simple compiler (interpolation only)                                                      | `i18next` (interpolation and suffix-key plurals in its own syntax)                                                                           |
-| core+icu         | `@comvi/core` + `compiler: icuCompiler`; and the same plural text on the simple compiler, as the control | `i18next` + `i18next-icu`; the same plural text without the plugin, as the control; `intl-messageformat` alone; `use-intl/core`              |
-| react            | `@comvi/react`, with and without ICU                                                                     | `i18next` + `react-i18next` (`initReactI18next`, `I18nextProvider`, `useTranslation`); `use-intl` (`IntlProvider`, `useTranslations`)        |
-| react+icu+loader | `@comvi/react` + ICU + `cdnLoader`                                                                       | `i18next` + `react-i18next` + `i18next-icu` + `i18next-http-backend`                                                                         |
-| vue              | `@comvi/vue`, with and without ICU                                                                       | `vue-i18n` 11, Composition API: a raw-string message with the runtime compiler, and a precompiled message function with the compiler dropped |
-| next-client      | `@comvi/next/client`, with and without ICU                                                               | `next-intl` client entry (`NextIntlClientProvider`, `useTranslations`)                                                                       |
+| Group            | Comvi (0.8, ICU in the base)                                                                          | Other                                                                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| core             | `@comvi/core`, `{name}` message                                                                       | `i18next` (interpolation and suffix-key plurals in its own syntax)                                                                           |
+| core+icu         | `@comvi/core`, the ICU plural text                                                                    | `i18next` + `i18next-icu`; the same plural text without the plugin, as the control; `intl-messageformat` alone; `use-intl/core`              |
+| react            | `@comvi/react` (`createI18n`, `I18nProvider`, `useI18n`), the ICU plural text                         | `i18next` + `react-i18next` (`initReactI18next`, `I18nextProvider`, `useTranslation`); `use-intl` (`IntlProvider`, `useTranslations`)        |
+| react+icu+loader | `@comvi/react` + `cdn()` from the same root, the ICU plural text                                      | `i18next` + `react-i18next` + `i18next-icu` + `i18next-http-backend`                                                                         |
+| vue              | `@comvi/vue` (`createI18n`, `useI18n`), the ICU plural text                                           | `vue-i18n` 11, Composition API: a raw-string message with the runtime compiler, and a precompiled message function with the compiler dropped |
+| svelte           | `@comvi/svelte` (`createI18n`, `setI18n`, `useI18n`), the ICU plural text                             | `svelte-i18n` 4 (`addMessages`, `init`, `get(format)`), the same ICU plural text                                                             |
+| next-client      | `@comvi/next` client graph: the server provider's client boundary, `<I18nClientOptions>`, `useI18n()` | `next-intl` client entry (`NextIntlClientProvider`, `useTranslations`)                                                                       |
 
 ### Caveats a reader should know
 
-- The core row compares two libraries that each do interpolation in their own syntax; i18next's
-  bare core also carries suffix-key plurals, Comvi's simple compiler does not. The rows with ICU on
-  the Comvi side are the plural-to-plural comparison; `use-intl`, `next-intl` and `vue-i18n` always
-  carry their plural engine, so their ICU compiler enabled is the Comvi row **with** ICU.
-- What ICU adds is measured on each side with the message text held constant: the plural message
-  on Comvi's simple compiler against the same message on `icuCompiler`, and the same message on
-  bare `i18next` against `i18next` + `i18next-icu`. Subtracting two fixtures with different texts
-  gives a slightly different number (1,236 B instead of 1,223 B for Comvi); the pages cite the
-  constant-text figure. `intl-messageformat` alone is listed as a fact about that package and
-  carries no ratio, because Comvi has no standalone equivalent to put next to it.
+- Since 0.8 every Comvi row carries the ICU plural engine. The core row puts that next to bare
+  `i18next`, which carries its own suffix-key plurals but no ICU; the core+icu rows are the
+  ICU-to-ICU comparison (`i18next` + `i18next-icu`, `use-intl/core`). `use-intl`, `next-intl` and
+  `vue-i18n` always carry their plural engine, so every Comvi framework row renders the ICU plural
+  text. `vue-i18n`'s own fixtures keep a `{name}` message: its compiler is in the bundle whatever
+  the message, and it speaks its own plural syntax, not ICU.
+- What ICU adds can no longer be measured on the Comvi side: 0.8 has no simple compiler to
+  subtract. On the other side it is still `i18next` + `i18next-icu` minus the same plural text on
+  bare `i18next`. `intl-messageformat` alone is listed as a fact about that package and carries no
+  ratio, because Comvi has no standalone equivalent to put next to it.
+- The two Next client rows do the same job since 2026-12-10: each renders the same ICU plural
+  message through its client provider and hook with `react-dom/server` (external on both sides),
+  and `check-next-render.mjs` runs both bundles and prints `<p>2 items</p>` for each
+  (`next-render-check-2026-12-10.log`). The Comvi row gets the catalog the server would hand
+  over; no locale routing is in either row.
 - `vue-i18n` is measured twice, with the feature flags a production Vite build would set
   (`__VUE_I18N_FULL_INSTALL__`, `__VUE_I18N_LEGACY_API__`, `__INTLIFY_PROD_DEVTOOLS__`,
   `__VUE_PROD_DEVTOOLS__` all `false`): once with the runtime message compiler kept, which is what
@@ -132,11 +188,24 @@ retain exports rather than call `t()`); the ICU Nuxt app's message has two param
   function in the shape `@intlify/unplugin-vue-i18n` emits (`fixtures/vue-i18n-precompiled.ts`;
   the function was executed in Node and renders `Hello, world!`). The smaller of the two is the
   fair floor for vue-i18n.
+- The Svelte pair is equal work only because both sides render the same ICU plural text with
+  `count` 2: `svelte-i18n` renders ICU through `intl-messageformat` (its own dependency, 10.7.18
+  in this run, not the 12.2.1 pinned for the core rows), so its fixture uses the ICU message and
+  not a `{name}` one. Both fixtures were executed and print `2 items`. `svelte` and `svelte/*` are
+  external on both rows. `@comvi/svelte` ships its `<T>` component and its reactive cell as
+  `.svelte` / `.svelte.js` sources that the app's own Svelte plugin compiles; `measure.mjs`
+  compiles them with `svelte/compiler` (pinned 5.60.2, `generate: "client"`, `dev: false`), as the
+  size gate's `svelteComponentPlugin` does. The compiled `<T>` is not tree-shaken: 2,171 of the
+  row's 14,868 minified bytes, though the fixture does not render it (the gate's Svelte rows carry
+  it too). `svelte-i18n` has no such file.
+- Solid has no pair. `@solid-primitives/i18n` (read at 2.2.1 and 3.0.1) is a dictionary and
+  template primitive of about 4.8 kB with no plural engine and no ICU, so no fixture could make it
+  do the work the Comvi row does; a size pair would not be equal work.
 - `use-intl/core` pulls in `react` through a shared chunk that imports `cloneElement` and
   `isValidElement` for rich-text formatting; `react` is marked external in that row so the number
   is the library, not React.
 - `next-intl` is measured on its client entry only. Its server entry and middleware are not in the
-  table, and neither are `@comvi/next/server` or `@comvi/next/middleware` in a paired row.
+  table, and the Comvi server and middleware rows are Comvi-only, with no paired row.
 - `@nuxtjs/i18n` cannot be bundled by esbuild outside Nuxt (it depends on Nuxt's virtual modules),
   so it is not in this table. See the Nuxt section for a comparison made with Nuxt's own build.
 - A minimal fixture is a floor. A real app pulls in more of every library, and the ratio between two
@@ -288,6 +357,60 @@ request or per isolate, which is the catalog row.
 
 ## Results
 
+### Size, min+gz bytes, measured 2026-12-10 on `@comvi/*@0.8.0-rc.4` from npm
+
+Node v24.22.1, esbuild 0.28.2, three runs with identical tables. Full table with the packages in
+each bundle: `results-2026-12-10.md`; raw data: `results-2026-12-10.json`. The compare pages
+(i18next, vue-i18n, @nuxtjs/i18n) cite `libs/`, `vue/` and `nuxt-0.8/`. The size block on
+comvi.io/i18n takes each pair from where it is measured on equal work: Vue from `vue/`
+(`comvi-vue` against `vue-i18n-precompiled-ast-plural`), React from `libs/` (`comvi-react` against
+`i18next-react-plural`), Nuxt from `nuxt-0.8/` (`comvi-nuxt-plural` against
+`nuxt-i18n-plural-lean`), and Next, Svelte and vanilla from this table (`next-client`, `svelte`,
+`core`). The table's `react` and `vue` competitor rows (18,756 and 15,569) are greeting fixtures
+and are not on the site.
+
+| Group                                                                        |                        Comvi 0.8 |                                                            Other | Ratio |
+| ---------------------------------------------------------------------------- | -------------------------------: | ---------------------------------------------------------------: | ----: |
+| core, `{name}` on both sides (Comvi carries ICU, i18next suffix-key plurals) |              `@comvi/core` 5,402 |                                         `i18next` 27.2.11 16,451 |  3.0× |
+| core, ICU plural on both sides                                               |              `@comvi/core` 5,412 |                           `i18next` + `i18next-icu` 2.7.1 29,313 |  5.4× |
+| core, ICU plural on both sides                                               |                            5,412 |                                    `use-intl/core` 4.15.1 11,832 |  2.2× |
+| what ICU adds to i18next, same message text, no ratio                        |                                — |  `i18next-icu` + `intl-messageformat`: +12,857 (29,313 − 16,456) |     — |
+| the ICU engine alone, no ratio                                               |                                — |               `intl-messageformat` 12.2.1 with its parser 10,066 |     — |
+| react (Comvi renders the ICU plural; i18next has no ICU)                     |             `@comvi/react` 6,190 |                        `i18next` + `react-i18next` 18.0.3 18,756 |  3.0× |
+| react, ICU on both sides                                                     |                            6,190 |                                         `use-intl` 4.15.1 12,124 |  2.0× |
+| react + ICU + loader                                                         |   `@comvi/react` + `cdn()` 6,697 |          `i18next` + `react-i18next` + ICU + http-backend 34,387 |  5.1× |
+| vue, plural engine on both sides                                             |               `@comvi/vue` 6,300 |                 `vue-i18n` 11.4.25, runtime compiler kept 20,561 |  3.3× |
+| vue, plural engine on both sides                                             |                            6,300 | `vue-i18n` 11.4.25, precompiled message, compiler dropped 15,569 |  2.5× |
+| svelte, ICU plural on both sides                                             |            `@comvi/svelte` 7,254 |                                       `svelte-i18n` 4.0.1 15,296 |  2.1× |
+| next client, ICU on both sides                                               | `@comvi/next` client graph 7,396 |                                 `next-intl` 4.16.3 client 13,184 |  1.8× |
+
+Every competitor row except `next-intl` (whose fixture changed, see the caveats) reproduces the
+2026-12-05 run to the byte; the Comvi rows moved with the 0.8 code between the pre-publish
+tarballs and rc.4, and the Next row also with its fixture.
+
+Comvi is smaller in every pair. The closest is the Next client row, 1.8×, where both rows render
+the same ICU plural (see the caveats).
+
+Against 0.6.0 (2026-10-20) the Comvi rows are not comparable one to one, because the fixtures
+changed with the API: every 0.8 row carries ICU, where the 0.6 rows chose. On the other side every
+competitor moved by its own version bump (control above): `i18next` 14,070 → 16,451
+(26.4.4 → 27.2.11), `vue-i18n` 18,693 → 20,561 and 13,764 → 15,569 (11.4.14 → 11.4.25). The
+`next-intl` row is not comparable with 0.6's: its fixture now renders a message.
+
+### Comvi-only rows, `@comvi/*@0.8.0-rc.4` from npm, min+gz bytes
+
+The size gate's fixtures, externals, defines and conditions, bundled from the npm packages
+(`results-2026-12-10.md`):
+
+| Row                                                                                |  Bytes |
+| ---------------------------------------------------------------------------------- | -----: |
+| `@comvi/next` server, `createGetI18n` + `handover` (fw-next-server-default-loader) |  6,638 |
+| `@comvi/next/middleware` (fw-next-middleware-edge)                                 |  6,097 |
+| `@comvi/nuxt` client graph (fw-nuxt-client)                                        | 15,366 |
+| `@comvi/nuxt/i18n`, `comvi.i18n.ts` (fw-nuxt-i18n)                                 |    751 |
+
+## Results, 0.6.0 (superseded, kept for the record)
+
 ### Size, min+gz bytes, measured 2026-10-20 on Comvi 0.6.0 from npm
 
 Node v24.20.0, esbuild 0.28.0. The full table with the packages inside each bundle is in
@@ -317,7 +440,7 @@ loader `devtools()` installs. `@comvi/next` root composed went **down** 50 bytes
 to 26.4.4; `intl-messageformat`, `use-intl`, `next-intl` and `vue-i18n` reproduced their 2026-10-11
 bytes exactly, which is the control that says the toolchain did not drift.
 
-### Comvi-only rows that the pages cite, 0.6.0, min+gz bytes
+### Comvi-only rows, 0.6.0, min+gz bytes
 
 The same fixtures and externals as the size gate, bundled from the published packages with the
 configuration above:
@@ -341,6 +464,8 @@ loader, which is why `fw-nuxt-i18n` grew 1,121 bytes over 0.5.0 and `fw-nuxt-ful
 while `fw-nuxt-client-default`, which does not compose it, grew 166.
 
 ### ICU runtime, 2026-10-14, the median of eight runs, on 0.6.0 before publication (`a74da136`)
+
+**0.6.0 only; not re-run for 0.8, not citable for 0.8.**
 
 Apple M1 Max, darwin arm64, Node v24.20.0, `NODE_ENV=production`, one-minute load average at the
 start of each run 3.09, 4.35, 4.42, 4.51, 5.09, 3.95, 3.86, 4.50. Warm rows in million calls per
@@ -436,22 +561,23 @@ now one message text on every side and the former "default `#`" row became equal
 
 ## Where the Comvi figures come from
 
-The Comvi rows reproduce `scripts/size-check.mjs` on the published 0.6.0 packages to the byte
-(`core-base` 5,607, `core-base-icu` 6,843, `fw-react-default` 7,606, `platform-path-react` 12,157,
-`fw-vue-default` 7,709, `fw-next-client-default` 8,209, `fw-next-root-composed` 10,105,
-`fw-next-middleware-edge` 2,045, `fw-nuxt-client-default` 8,729, `fw-nuxt-i18n` 9,646,
-`fw-nuxt-full-composite` 14,499 on 2026-10-20, 0.6.0 from npm, Node 24.20.0 on both sides). Run the gate on the
-same Node: on Node 26.9.0 its 25 rows run from 24 B smaller to 9 B larger, because gzip differs,
-and the two would look as if they disagreed. The `baseline` values in `scripts/size-budgets.json` record
-the size gate's own measurement of the released bytes; the rows above match the harness except
-`fw-next-server-provider` (2,052 in the gate, 1,980 here), whose external imports the two resolvers
-walk differently. Public pages cite the harness figure, the method they state.
+On the 2026-12-05 pre-publish tarballs the four Comvi-only rows reproduced `scripts/size-check.mjs`
+on the same commit to the byte; the 2026-12-10 run on npm was not cross-checked against the gate.
+The paired Comvi rows use this harness's own fixtures, which differ from the gate's (the gate's
+framework fixtures render a component, these log the instance and the hooks, like the competitor
+fixtures; `comvi-core-plural` has one message where the gate's `core-icu` has two). Public pages cite the
+harness figure, the method they state. Run the gate on the same Node major as the harness: gzip
+output differs between Node majors. The 0.6.0 cross-check (all rows but `fw-next-server-provider`
+to the byte) is in git history.
 
 ## Nuxt: measured with Nuxt's own build
 
 `@nuxtjs/i18n` depends on Nuxt's virtual modules and cannot be bundled by esbuild on its own, so
-the two Nuxt modules are compared with `nuxi build` instead. `nuxt/apps/` holds four one-string
-apps (`bare`, `nuxt-i18n`, `comvi-nuxt`, `comvi-nuxt-icu`); the first three render `Hello, world!`, the ICU app renders a plural, and in the three i18n apps the messages sit outside the measured JavaScript;
+the two Nuxt modules are compared with `nuxi build` instead. `nuxt/apps/` holds three one-string
+apps (`bare`, `nuxt-i18n`, `comvi-nuxt`; the 0.6 `comvi-nuxt-icu` app is gone with `comvi.icu`),
+all three render `Hello, world!`, and in the two i18n apps the messages sit outside the measured
+JavaScript. Both i18n apps carry their plural engine (`@comvi/core`'s ICU, `vue-i18n`'s message
+compiler), so the same `{name}` message on both sides is equal work;
 `nuxt/measure.mjs` sums every client JavaScript file under `.output/public/_nuxt/` (minified, gzip
 level 9, brotli 11) and reports the delta over the bare app, for the whole build and for the entry
 file alone (entry-file bytes exclude the other chunks and anything a browser may prefetch in the
@@ -461,22 +587,34 @@ background). The entry chunk is read from Nuxt's client manifest
 `nuxt/attribute.mjs` attributes minified bytes to packages from a source-mapped build.
 `nuxt/REPORT.md` is the full run with every config, command and version.
 
-**Delete `scripts/size-compare/node_modules` before building the Nuxt apps.** The apps sit inside
-this directory, so Node resolution walks up into the esbuild harness's own install, and Vite there
-bundles a _second_ copy of `vue-i18n` into the `@nuxtjs/i18n` app: 10,350 minified bytes of a
-duplicate, all of it charged to the competitor. The 2026-10-14 run hit this, the source-mapped
-build named the file five directories up, and every app was rebuilt with the harness install moved
-aside. Any app whose source map names a path with four or more `../` segments is contaminated and
-the build has to be repeated.
+**Build the Nuxt apps OUTSIDE the repository.** The apps sit inside it, so Node resolution walks up
+into every `node_modules` above them, and Vite bundles what it finds there. The 2026-10-14 run
+found a second copy of `vue-i18n` from this directory's own install (10,350 minified bytes charged
+to the competitor). The 2026-12-05 run, with that install moved aside, still found `destr`,
+`ofetch` and a second `ufo` from the worktree root's monorepo install, in both i18n apps (+1,181
+gzip bytes on the Comvi app, +1,236 on `@nuxtjs/i18n`); a checkout under `js-sdk/.worktrees/` also
+has `js-sdk/node_modules` above it. So copy the apps to a directory with no `node_modules` above
+it and build there. Any app whose source map names a path with four or more `../` segments is
+contaminated and the build has to be repeated; the check is the last line below.
 
 ```sh
-cd scripts/size-compare && mv node_modules ../size-compare-node_modules-parked
-cd nuxt/apps/<app> && pnpm install && pnpm nuxi build
-cd ../.. && node measure.mjs apps/bare apps/comvi-nuxt apps/comvi-nuxt-icu apps/nuxt-i18n
-cd .. && mv ../size-compare-node_modules-parked node_modules
+N=/tmp/size-compare-nuxt && mkdir -p $N    # nothing named node_modules in any parent
+for a in bare nuxt-i18n comvi-nuxt; do
+  rsync -a --exclude node_modules --exclude .output --exclude .nuxt scripts/size-compare/nuxt/apps/$a/ $N/$a/
+  cp -R $N/$a $N/sm-$a && perl -pi -e 's/defineNuxtConfig\(\{/defineNuxtConfig({\n  sourcemap: { client: true, server: false },/' $N/sm-$a/nuxt.config.ts
+done
+for d in $N/*; do (cd $d && pnpm install --no-frozen-lockfile && pnpm nuxi build); done
+cd $N && node <repo>/scripts/size-compare/nuxt/measure.mjs bare comvi-nuxt nuxt-i18n
+node <repo>/scripts/size-compare/nuxt/attribute.mjs sm-bare sm-nuxt-i18n sm-comvi-nuxt
+cat sm-*/.output/public/_nuxt/*.map | grep -o '"[^"]*node_modules/[^"]*"' | grep -c '"\(\.\./\)\{4,\}'   # must print 0
 ```
 
-### Results (Nuxt 4.6.1, @nuxtjs/i18n 10.6.0, @comvi/nuxt 0.6.0 from npm, 2026-10-20, Node 24.20.0)
+### Results on 0.8
+
+This older harness was not re-run for 0.8. The 0.8 Nuxt figures come from `nuxt-0.8/` (a plural
+message on both sides, three builds, render-checked): `nuxt-0.8/results-2026-12-10-comvi-0.8.0-rc.4/`.
+
+### Results, 0.6.0 (superseded): Nuxt 4.6.1, @nuxtjs/i18n 10.6.0, @comvi/nuxt 0.6.0 from npm, 2026-10-20, Node 24.20.0
 
 | App                                             | JS files |   min B | gzip B | Δ gzip vs bare | entry file gzip | Δ entry vs bare |
 | ----------------------------------------------- | -------: | ------: | -----: | -------------: | --------------: | --------------: |
@@ -499,6 +637,9 @@ app): `@nuxtjs/i18n` 21,479 + `@intlify/message-compiler` 16,905 + `@intlify/cor
 and `klona` for the locale cookie.
 
 ### Caveats
+
+These were checked on 0.6.0; on 0.8 only the rendered string, the HTML size and the source maps
+were re-checked.
 
 - Neither delta contains message bytes. `@nuxtjs/i18n` 10.6 fetches the catalog from a Nitro
   route at startup (`/_i18n/<hash>/en/messages.json`, one extra request, 36 B here; its former

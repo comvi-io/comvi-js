@@ -1,52 +1,63 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/react</h1>
 
-<p align="center">React bindings for Comvi i18n: provider, hooks, and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">i18n for React with type-checked translation keys, links inside translated sentences, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/react"><img src="https://img.shields.io/npm/v/@comvi/react?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D"><img src="https://deno.bundlejs.com/badge?q=@comvi/react&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22react%22%2C%22react-dom%22%2C%22react/jsx-runtime%22%5D%7D%7D" alt="Bundle size"></a>
+  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-6.06%20KB-blue" alt="6.06 KB min+gzip"></a>
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/react">React guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/react">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/react">GitHub</a>
+</p>
 
-`@comvi/react` binds the Comvi i18n instance to React: one provider at the root, `useI18n()` in
-components, and `<T>` for translations that contain markup. On Next.js, install
-[`@comvi/next`](https://comvi.io/docs/i18n/next) instead; it builds on this package.
+## Why use it
+
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+  ```
+
+- **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Small:** 6.06 KB min+gzip, React not counted.
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
 ```bash
-npm install @comvi/react
-# Peer: react ^18.0.0 || ^19.0.0
+npm install @comvi/react # peer: react 18 or 19
 ```
 
-## Setup
+## Quick start
 
-In `src/main.tsx`:
+In a React app (for example one made with `npm create vite@latest -- --template react-ts`),
+replace `src/main.tsx` and `src/App.tsx` with these two files:
 
-```tsx title="src/main.tsx" check=group=react-1
+```tsx title="src/main.tsx" check=group=react-app
 import { createRoot } from "react-dom/client";
 import { createI18n, I18nProvider } from "@comvi/react";
 import App from "./App";
 
 const i18n = createI18n({
   locale: "en",
-  fallbackLocale: "en",
-  messages: {
-    en: { greeting: "Hello, {name}!" },
-    uk: { greeting: "Привіт, {name}!" },
-  },
+  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
 });
-
 createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n}>
     <App />
@@ -54,101 +65,208 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-The i18n instance holds the catalog, the current locale and `t()`. `<I18nProvider>` initializes it
-on mount, so there is no `init()` call to write.
-
-## Use in components
-
-In a component, `src/App.tsx`:
-
-```tsx title="src/App.tsx" check=group=react-1
+```tsx title="src/App.tsx" check=group=react-app
 import { useI18n } from "@comvi/react";
 
 export default function App() {
   const { t, locale, setLocale } = useI18n();
-
   return (
-    <>
-      <h1>{t("greeting", { name: "Alice" })}</h1>
-      <select value={locale} onChange={(e) => setLocale(e.target.value)}>
-        <option value="en">English</option>
-        <option value="uk">Українська</option>
-      </select>
-    </>
+    <button onClick={() => setLocale(locale === "en" ? "uk" : "en")}>
+      {t("greeting", { name: "Alice" })}
+    </button>
   );
 }
 ```
 
-`t()` fills `{name}` from its second argument. `setLocale()` resolves once the new locale's
-translations are loaded and re-renders every component that called `useI18n()`.
-`useI18n('admin')` binds a namespace, so `t('dashboard')` reads `admin:dashboard`.
-Outside a component, `formatNumber`, `formatDate`, `formatCurrency` and `formatRelativeTime` come
-from `@comvi/react` too and take the instance first: `formatRelativeTime(i18n, -2, 'hour')`.
+The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
+the language, and everything rendered with `t()` followed.
 
-## Load from Comvi
+A larger app, with a router, is in
+[examples/react](https://github.com/comvi-io/comvi-js/tree/main/examples/react).
 
-```bash
-npm install @comvi/plugin-fetch-loader
+## Move the messages to JSON files
+
+Translators and translation tools work with files, so give each language one. A file with the
+messages of one language is called a _catalog_:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
 ```
 
-Compose the loader on the instance, in `src/main.tsx`:
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
 
-```tsx title="src/main.tsx" check=group=react-3
+Import them in `src/main.tsx` in place of the inline object. Nothing else changes:
+
+```tsx title="src/main.tsx" check=group=react-json
 import { createRoot } from "react-dom/client";
 import { createI18n, I18nProvider } from "@comvi/react";
-import { cdnLoader } from "@comvi/plugin-fetch-loader";
 import App from "./App";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
 
-const i18n = createI18n({
-  locale: "en",
-  fallbackLocale: "en",
-}).use(cdnLoader({ cdnUrl: "https://cdn.comvi.io/<project-token>" }));
-
+const i18n = createI18n({ locale: "en", messages: { en, uk } });
 createRoot(document.getElementById("root")!).render(
-  <I18nProvider i18n={i18n} fallback={<div className="spinner" />}>
+  <I18nProvider i18n={i18n}>
     <App />
   </I18nProvider>,
 );
 ```
 
-`.use(cdnLoader({ cdnUrl }))` fetches each locale from the CDN. Compose inside the `createI18n` expression,
-because the provider calls `init()` for you. `fallback` renders in place of the children until the i18n instance is initialized, so raw keys never paint; a server render counts as initialized unless `ssrInitialIsInitializing` is set. The CDN URL is on
-[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), add `compiler: icuCompiler` as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
+## Catch a wrong key before the app runs
 
-### How it works
+The Vite plugin reads the catalogs and writes a type declaration for them:
 
-`<I18nProvider>` subscribes to the i18n instance through `useSyncExternalStore` and re-renders every
-`useI18n()` consumer when the locale or the catalog changes. `useLocale()` and `useIsLoading()`
-subscribe to one slice of the state, so a namespace load does not re-render a component that only
-shows the locale. `useSetLocaleTransition()` wraps the switch in `useTransition`, so the old UI
-stays interactive while the new catalog loads. `<T i18nKey="…" components={{ link: "a" }}>` maps
-each tag a translator wrote to an HTML tag name, a React element or a function component, and
-renders its children when the key is missing; plain `t()` does not parse tags.
+```bash
+npm install -D @comvi/vite-plugin
+```
 
-The provider also takes `autoInit`, `onError`, `ssrLocale`, `targetLocale` and `messages`. Leave
-`fallback` off when a server render already produced real text. `targetLocale` renders the tree
-in the locale you are switching to until the instance's locale moves, so text commits together
-with the markup that comes with the switch. `messages` are catalogs that arrive with the render
-(a server payload): the children translate from them at once, and the provider adds them to the
-i18n instance when the render commits. Keep that object stable across renders; an inline literal
-is a new object every time, and each one re-renders every consumer. `@comvi/react` ships no SSR
-adapter; on Next.js use `@comvi/next`.
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { comviTypes } from "@comvi/vite-plugin";
+
+export default defineConfig({
+  plugins: [react(), comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+});
+```
+
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
+
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=react-typed
+import '@comvi/react';
+
+declare module '@comvi/react' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
+
+```tsx title="src/Greeting.tsx" check=group=react-typed check=expect-error=TS2345
+import { useI18n } from "@comvi/react";
+
+export function Greeting() {
+  const { t } = useI18n();
+  // A typo on purpose: "greting". The catalog has "greeting".
+  return <h1>{t("greting", { name: "Alice" })}</h1>;
+}
+```
+
+Your editor underlines it, and `npx tsc -b` reports it until you correct
+the key:
+
+```text
+src/Greeting.tsx:6:17 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
+
+A call that leaves out `name` is an error too. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
+
+## A link or bold text inside a sentence
+
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog, next to `greeting`:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
+```
+
+The `<T>` component renders such a message. `components` maps a tag to an element. A prop
+named after a tag is a function that renders that tag:
+
+```tsx title="src/Terms.tsx" check=group=react-app
+import { T } from "@comvi/react";
+
+export function Terms() {
+  return (
+    <T
+      i18nKey="terms"
+      components={{ b: "strong" }}
+      link={(children) => <a href="/terms">{children}</a>}
+    />
+  );
+}
+```
+
+In `App.tsx`, import `{ Terms }` from `./Terms` and put `<Terms />` in the returned JSX. It renders:
+
+```html
+Read the <a href="/terms">terms</a> <strong>in full</strong>.
+```
+
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In JSX, `{t("cart", { count })}` renders, for
+each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## When the app grows
+
+| You want to                                                   | You use                                                    | Guide                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins                     | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                                        | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option                                | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen    | `useFormat()` from `@comvi/react/format`                   | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                          | `renderToString` and `handover()`                          | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use Next.js                                                   | [`@comvi/next`](https://www.npmjs.com/package/@comvi/next) | [Next.js](https://comvi.io/docs/i18n/next)                                     |
 
 ## Read next
 
-- [React guide](https://comvi.io/docs/i18n/react): markup inside a translation, first paint, SSR.
-- [Loading translations](https://comvi.io/docs/i18n/loading-translations): `loader(map)`, namespaces and `useI18nLoader()`.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): generate `TranslationKeys` so `t()` and `<T>` check keys and params.
-- [React API reference](https://comvi.io/docs/i18n/api/react): every export, hook and provider prop.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/react) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

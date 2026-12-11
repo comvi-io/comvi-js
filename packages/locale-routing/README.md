@@ -1,19 +1,19 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">locale-routing (internal)</h1>
 
-<p align="center">The one copy of Comvi's locale-routing primitives. A private workspace package — it is never published.</p>
+<p align="center">The one copy of Comvi's locale-routing primitives. A private workspace package: it is never published.</p>
 
 ---
 
-> **Workspace-private.** `"private": true` in `package.json`, and in the `ignore`
-> list of `.changeset/config.json`. There is no npm package, no version to
-> install, and no compatibility promise: this directory exists so the routing
+> **Private to this repository.** `"private": true` in `package.json`, and in the `ignore`
+> list of `.changeset/config.json`. There is no npm package and no version to
+> install: this directory exists so the routing
 > rules live in ONE place instead of two.
 
 ## Who uses it, and how
@@ -29,26 +29,31 @@ Nuxt's copy is generated and committed:
 pnpm --filter @comvi/nuxt vendor
 ```
 
-That writes `packages/nuxt/src/runtime/_vendor/locale-routing.ts` from
-`src/index.ts`. Edit this package, run that command, commit both — the copy must
+That writes every module of `src/` into `packages/nuxt/src/runtime/_vendor/`
+(`src/index.ts` as `locale-routing.ts`). Edit this package, run that command, commit both: the copy must
 be in the published tarball and must exist on a fresh clone before
 `nuxt-module-build` runs. `packages/nuxt/tests/vendor-parity.test.ts` fails if
 the two ever disagree, and names the command in its failure message.
 
 ## What consumers use instead
 
-The public routing API for Next.js is three subpaths of `@comvi/next`:
-`@comvi/next/routing` (`defineRouting`, `hasLocale`, `createGetPathname`),
-`@comvi/next/navigation` (`Link`, `usePathname`, `useLocalizedRouter`) and
-`@comvi/next/middleware` (`createMiddleware`). For Nuxt it is the module's own
+The public routing API for Next.js is the `@comvi/next` root (`defineRouting`,
+`hasLocale`, `createGetPathname`, `getAlternates`), `@comvi/next/navigation` (`Link`,
+`usePathname`, `useLocalizedRouter`) and `@comvi/next/middleware` (`createMiddleware`;
+`@comvi/next/proxy` exports the same for Next.js 16). For Nuxt it is the module's own
 auto-imported composables: `useLocalePath`, `useLocaleRoute`,
-`useSwitchLocalePath`, `<NuxtLinkLocale>`.
+`useSwitchLocalePath`, `<NuxtLinkLocale>`. The routing limits a user meets are on
+the public limits page: [Limitations](https://comvi.io/docs/i18n/limitations#next-as-needed-default).
 
 ## Semantics this package pins
 
 - Locale matching is **segment-based**: `/ensemble` never matches locale `en`.
-- Trailing slashes are **preserved**: `/de/` → `/`, `/de/about/` → `/about/`.
-- Inputs are normalized to a leading slash; interior bytes are never rewritten.
+- The prefix parse keeps a trailing slash (`/de/` → `/`, `/de/about/` → `/about/`) and
+  normalizes to a leading slash; the URL generator (`finishUrl`) then applies
+  `trailingSlash` and the one path normalization (`cleanPath`: dot segments resolved, a
+  leading run of slashes collapsed).
+- A configuration is checked by one schema (`checkRoutingOptions`, `validatePathnames`); every
+  error has a code in `ROUTING_ERRORS`.
 
 Its own tests (`pnpm --filter @comvi/locale-routing test`) are where those rules
 are pinned; next's and nuxt's tests pin the adapters over them.

@@ -1,10 +1,12 @@
-import { Command } from "commander";
+import { reservedReason } from "@comvi/typegen";
+import { Command, Option } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { TranslationSync, type LocalTranslations } from "../core/TranslationSync";
 import {
   CatalogCheck,
   type CatalogCheckReport,
   type CatalogCheckSummary,
+  type CatalogCheckUnclosedTagFinding,
 } from "../core/CatalogCheck";
 import { DEFAULT_FILE_TEMPLATE, DEFAULT_TRANSLATIONS_PATH, isValidFileTemplate } from "../defaults";
 import type { ComviConfig } from "../types";
@@ -13,19 +15,24 @@ import {
   EXIT_FAILURE,
   EXIT_VALIDATION,
   exitCodeFor,
+  exitFlushed,
   TypegenError,
 } from "../utils/errors";
-import { assertAllReturned, parseListFlag, resolveFilter } from "../utils/filterResolution";
+import { counted } from "../utils/count";
+import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { localeKey } from "../utils/locales";
+import { guardConsole } from "../utils/printable";
 
-/** The locale `check` compares against when neither `--source` nor `sourceLocale` names one. */
+/** The locale `check` compares against when neither `--source-locale` nor `sourceLocale` names one. */
 const FALLBACK_SOURCE = "en";
 
 interface CheckCommandOptions {
   config?: string;
   path?: string;
   fileTemplate?: string;
-  source?: string;
+  sourceLocale?: string;
+  /** 0.7's `-s, --source`: refused with the new name. */
+  source?: string | true;
   locale?: string;
   ns?: string;
   format?: string;
@@ -38,21 +45,33 @@ interface CheckCommandOptions {
 const inputError = (message: string) => new TypegenError(message, ErrorCodes.VALIDATION_FAILED);
 
 export function createCheckCommand(): Command {
-  return new Command("check")
-    .description("Validate local translation catalogs against the source locale (offline)")
-    .option("-c, --config <path>", "Path to .comvirc.json file (optional for check)")
-    .option("-p, --path <path>", "Translations directory")
-    .option("--file-template <template>", "File template, e.g. {languageTag}.json")
-    .option("-s, --source <locale>", "Source locale (default: sourceLocale, else en)")
-    .option("-l, --locale <locales>", "Check only these locales (comma-separated)")
-    .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
-    .option("--format <format>", "Output format: text or json", "text")
-    .option("--identical", "Warn when a translation equals its source")
-    .option("--no-fail", "Exit 0 even when there are findings")
-    .option("--strict", "Fail on warnings too")
-    .action(async (options: CheckCommandOptions) => {
-      process.exit(await runCheck(options));
-    });
+  return (
+    new Command("check")
+      .description("Validate local translation catalogs against the source locale (offline)")
+      .option("-c, --config <path>", "Path to .comvirc.json file (optional for check)")
+      .option("-p, --path <path>", "Translations directory")
+      .option("--file-template <template>", "File template, e.g. {languageTag}.json")
+      .option("--source-locale <locale>", "Source locale (default: sourceLocale, else en)")
+      // 0.7's spelling: refused with the new name, not an alias. Its value is optional, so a bare
+      // `--source` gets the same hint, not commander's error.
+      .addOption(new Option("-s, --source [locale]").hideHelp())
+      .option("-l, --locale <locales>", "Check only these locales (comma-separated)")
+      .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
+      .option("--format <format>", "Output format: text or json", "text")
+      .option("--identical", "Warn when a translation equals its source")
+      .option("--no-fail", "Exit 0 even when there are findings")
+      .option("--strict", "Fail on warnings too")
+      .action(async (options: CheckCommandOptions) => {
+        guardConsole(console);
+        if (options.source !== undefined) {
+          console.error(
+            "✗ --source was renamed --source-locale: comvi check --source-locale <locale>",
+          );
+          await exitFlushed(EXIT_VALIDATION);
+        }
+        await exitFlushed(await runCheck(options));
+      })
+  );
 }
 
 async function runCheck(options: CheckCommandOptions): Promise<number> {
@@ -91,20 +110,29 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
     local.locales.filter((locale) => localeKey(locale) === localeKey(name));
   let source: string;
   try {
-    // A filter typo first: it also hides the source catalog.
-    assertAllReturned("namespaces", namespaces, local.namespaces);
-    const unknown = (targets ?? []).filter((name) => catalogsFor(name).length === 0);
-    if (unknown.length > 0) {
-      // Only the requested locales were read, so the others cannot be listed.
+    // A filter typo first: it also hides the source catalog. Only the requested catalogs were
+    // read, so what the directory has is listed from its file names.
+    const unknownNamespaces = (namespaces ?? []).filter((ns) => !local.namespaces.includes(ns));
+    const unknownLocales = (targets ?? []).filter((name) => catalogsFor(name).length === 0);
+    for (const [kind, unknown] of [
+      ["namespaces", unknownNamespaces],
+      ["locales", unknownLocales],
+    ] as const) {
+      if (unknown.length === 0) continue;
+      const files = await sync.listCatalogFiles();
+      const found = [
+        ...new Set(files.map((file) => (kind === "locales" ? file.locale : file.namespace))),
+      ].sort();
       throw inputError(
-        `Unknown locales: ${unknown.join(", ")}: no catalog for them in ${translationsPath}.`,
+        `Unknown ${kind}: ${unknown.join(", ")}: no catalog for them in ${translationsPath}` +
+          `${found.length > 0 ? ` (found ${found.join(", ")})` : ""}.`,
       );
     }
     const sources = catalogsFor(sourceName);
     if (sources.length === 0) {
       throw inputError(
         settings.source === undefined
-          ? `no catalog for "${FALLBACK_SOURCE}" in ${translationsPath}: name the source locale with --source or "sourceLocale" in .comvirc.json`
+          ? `no catalog for "${FALLBACK_SOURCE}" in ${translationsPath}: name the source locale with --source-locale or "sourceLocale" in .comvirc.json`
           : `no catalog for the source locale "${sourceName}" in ${translationsPath}`,
       );
     }
@@ -140,9 +168,16 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
     format === "json"
       ? JSON.stringify(
           {
-            version: 1,
+            // 2: 0.8 reads messages with core's own scanner; `unbalancedTags` (a warning)
+            // became `syntax` (an error: core renders the key of a message it refuses).
+            // `unclosedTag` (a warning: a tag opened and never closed) was added to version 2: core renders a
+            // never-closed opening tag as text; and `source.reserved` (an error):
+            // a param or tag name t() or <T> keeps for itself; `reserved` and `tagParam` (a
+            // name both a param and a tag) in the source and every locale report too.
+            version: 2,
             source: report.source,
-            translationsPath,
+            // As the config writes it (or the flag gives it): the same from any directory.
+            translationsPath: options.path ?? ConfigLoader.writtenPath(config, "translationsPath"),
             fileTemplate,
             keys: report.keys,
             locales: report.locales,
@@ -172,14 +207,14 @@ function resolveSettings(options: CheckCommandOptions, config: ComviConfig) {
   }
 
   // The shared flag rule: an empty value is a usage error, not "everything".
-  parseListFlag(options.source, "--source");
+  parseListFlag(options.sourceLocale, "--source-locale");
 
   return {
     translationsPath: options.path ?? config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH,
     fileTemplate,
     format: options.format,
-    // Matched with the shared locale key, which also trims: `-s " de "` is de.
-    source: options.source ?? config.sourceLocale,
+    // Matched with the shared locale key, which also trims: `--source-locale " de "` is de.
+    source: options.sourceLocale ?? config.sourceLocale,
     // The source may be listed too; it is read, and never reported on.
     targets: resolveFilter(parseListFlag(options.locale, "--locale"), config.locales).value,
     namespaces: resolveFilter(parseListFlag(options.ns, "--ns"), config.namespaces).value,
@@ -214,8 +249,11 @@ const RULE_LABELS: Record<Rule, string> = {
   plural: "plural",
   select: "select",
   tags: "tags",
-  unbalancedTags: "unbalanced tags",
+  syntax: "syntax",
+  unclosedTag: "unclosed tag",
   unsupportedIcu: "unsupported ICU",
+  reserved: "reserved name",
+  tagParam: "tag and param",
   identical: "identical",
 };
 
@@ -227,6 +265,26 @@ function counts(countOf: (rule: Rule) => number): string {
 }
 
 const list = (values: string[]) => `{${values.join(", ")}}`;
+
+const unclosedLine = (locale: string, f: CatalogCheckUnclosedTagFinding) =>
+  `unclosed tag  ${locale}:${f.key}  ${f.tags.map((t) => `<${t}>`).join(", ")} never closed: rendered as text`;
+
+/** The `reserved` and `tagParam` lines of one locale. */
+function nameLines(
+  locale: string,
+  report: Pick<CatalogCheckReport["source"], "reserved" | "tagParam">,
+): string[] {
+  return [
+    ...report.reserved.map(
+      (f) =>
+        `reserved name  ${locale}:${f.key}  ${f.names.map((name) => `${name}: ${reservedReason(name)}`).join("; ")} — rename it`,
+    ),
+    ...report.tagParam.map(
+      (f) =>
+        `tag and param  ${locale}:${f.key}  ${f.names.join(", ")}: a {param} and a <tag> of one name — rename one`,
+    ),
+  ];
+}
 
 function formatText(
   report: CatalogCheckReport,
@@ -240,14 +298,17 @@ function formatText(
   const sourceCounts = counts((rule) =>
     rule === "emptySource" ||
     rule === "plural" ||
-    rule === "unbalancedTags" ||
-    rule === "unsupportedIcu"
+    rule === "syntax" ||
+    rule === "unclosedTag" ||
+    rule === "unsupportedIcu" ||
+    rule === "reserved" ||
+    rule === "tagParam"
       ? source[rule].length
       : 0,
   );
   const sourceUnknown = source.localeUnknown ? " (no Intl plural rules: only `other` checked)" : "";
   const lines = [
-    `comvi check  ${translationsPath}  source=${source.locale}  ${targets.length + 1} locales  ${report.keys} keys`,
+    `comvi check  ${translationsPath}  source=${source.locale}  ${counted(targets.length + 1, "locale")}  ${counted(report.keys, "key")}`,
     `${source.locale.padEnd(width)}source: ${sourceCounts || "ok"}${sourceUnknown}`,
   ];
   const details: string[] = [];
@@ -258,12 +319,14 @@ function formatText(
       `plural  ${source.locale}:${f.key}  {${f.argument}} ${f.problem} ${f.categories.join(", ")}`,
     );
   }
-  for (const f of source.unbalancedTags) {
-    details.push(`unbalanced tags  ${source.locale}:${f.key}  ${list(f.tags)}`);
+  for (const f of source.syntax) {
+    details.push(`syntax  ${source.locale}:${f.key}  ${f.message}`);
   }
+  for (const f of source.unclosedTag) details.push(unclosedLine(source.locale, f));
   for (const f of source.unsupportedIcu) {
     details.push(`unsupported ICU  ${source.locale}:${f.key}  ${f.argumentType}`);
   }
+  details.push(...nameLines(source.locale, source));
 
   for (const locale of targets) {
     const entry = report.locales[locale];
@@ -291,12 +354,14 @@ function formatText(
     for (const f of entry.tags) {
       details.push(`tags  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}`);
     }
-    for (const f of entry.unbalancedTags) {
-      details.push(`unbalanced tags  ${locale}:${f.key}  ${list(f.tags)}`);
+    for (const f of entry.syntax) {
+      details.push(`syntax  ${locale}:${f.key}  ${f.message}`);
     }
+    for (const f of entry.unclosedTag) details.push(unclosedLine(locale, f));
     for (const f of entry.unsupportedIcu) {
       details.push(`unsupported ICU  ${locale}:${f.key}  ${f.argumentType}`);
     }
+    details.push(...nameLines(locale, entry));
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
 

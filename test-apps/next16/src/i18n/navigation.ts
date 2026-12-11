@@ -1,18 +1,6 @@
-// Navigation utilities for SEO (sitemap, hreflang) and programmatic navigation.
+import { createRedirect } from "@comvi/next";
+// Through the alias, so the lot D1 variant builds redirect with their routing.
+import { routing } from "@/i18n/routing";
 
-import { createGetPathname } from "@comvi/next/routing";
-import { routing } from "./config";
-
-/**
- * Localized pathname for a given locale.
- *
- * @example
- * ```ts
- * getPathname({ locale: 'en', href: '/about' })  // '/about' (default locale, as-needed mode)
- * getPathname({ locale: 'uk', href: '/about' })  // '/uk/about'
- * getPathname({ locale: 'de', href: '/' })       // '/de'
- * ```
- */
-export const getPathname = createGetPathname(routing);
-
-export { Link, usePathname, useLocalizedRouter } from "@comvi/next/navigation";
+/** Lot D2 C (5.1): Next's server `redirect` to localized URLs. Server code only. */
+export const { redirect } = createRedirect(routing);

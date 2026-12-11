@@ -9,11 +9,11 @@
     "rootDir": ".",
     "noEmit": true,
     "paths": {
-      "@comvi/next": ["./src/index.ts"],
-      "@comvi/next/server": ["./src/server.ts"],
-      "@comvi/next/config": ["./src/config.ts"]
+      "@comvi/next": ["./src/root.ts"],
+      "@comvi/next/navigation": ["./src/navigationRoot.ts"],
+      "@comvi/next/navigation/extras": ["./src/navigationExtras.ts"]
     }
   },
-  "include": ["src/**/*", "tests/types/**/*.test-d.ts"],
-  "exclude": []
+  "include": ["src/**/*", "tests/types/**/*.test-d.ts", "tests/types/**/*.test-d.tsx"],
+  "exclude": ["tests/types/register.test-d.tsx"]
 }

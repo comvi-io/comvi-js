@@ -1,52 +1,69 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/solid</h1>
 
-<p align="center">SolidJS bindings for Comvi i18n: provider, signal-backed accessors, and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">i18n for Solid with type-checked translation keys, links inside translated sentences, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/solid"><img src="https://img.shields.io/npm/v/@comvi/solid?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/solid&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22solid-js%22%2C%22solid-js/web%22%2C%22solid-js/store%22%5D%7D%7D"><img src="https://deno.bundlejs.com/badge?q=@comvi/solid&amp;treeshake=%5B%7BcreateI18n%2CI18nProvider%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22solid-js%22%2C%22solid-js/web%22%2C%22solid-js/store%22%5D%7D%7D" alt="Bundle size"></a>
+  <img src="https://img.shields.io/badge/min%2Bgzip-6.17%20KB-blue" alt="6.17 KB min+gzip">
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/solid">Solid guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/solid">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/solid">GitHub</a>
+</p>
 
-`@comvi/solid` binds the Comvi i18n instance to Solid's signals: `<I18nProvider>` holds it, and
-`useI18n()` gives your components `t()`, `locale()` and `setLocale()`. The package depends on
-`@comvi/core`, so one install is enough.
+## Why use it
+
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+  ```
+
+- **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Small:** 6.17 KB min+gzip, Solid not counted.
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
 ```bash
-npm install @comvi/solid
-# Peer: solid-js ^1.8.0
+npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
-## Setup
+## Quick start
 
-In `src/index.tsx`:
+The package needs Solid 1 (1.8 or later). Today's Vite template installs Solid 2, so start from
+the last Vite template on Solid 1:
 
-```tsx title="src/index.tsx" check=group=solid-2
+```bash
+npm create vite@9.3 my-app -- --template solid-ts
+```
+
+Then replace `src/index.tsx` and `src/App.tsx` with these two files:
+
+```tsx title="src/index.tsx" check=group=solid-app
 import { render } from "solid-js/web";
 import { createI18n, I18nProvider } from "@comvi/solid";
 import App from "./App";
 
 const i18n = createI18n({
   locale: "en",
-  fallbackLocale: "en",
-  messages: {
-    en: { greeting: "Hello, {name}!" },
-    uk: { greeting: "Привіт, {name}!" },
-  },
+  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
 });
-
 render(
   () => (
     <I18nProvider i18n={i18n}>
@@ -57,58 +74,53 @@ render(
 );
 ```
 
-`createI18n` builds the i18n instance and `<I18nProvider>` initializes it from an effect, so there is no
-`init()` call to write. Its other props are `autoInit`, `onError`, `fallback` and `ssrLocale`.
-
-## Use in components
-
-In a component, `src/App.tsx`:
-
-```tsx title="src/App.tsx" check=group=solid-2
+```tsx title="src/App.tsx" check=group=solid-app
 import { useI18n } from "@comvi/solid";
 
 export default function App() {
   const { t, locale, setLocale } = useI18n();
-
   return (
-    <>
-      <h1>{t("greeting", { name: "Alice" })}</h1>
-      <select value={locale()} onChange={(e) => setLocale(e.currentTarget.value)}>
-        <option value="en">English</option>
-        <option value="uk">Українська</option>
-      </select>
-    </>
+    <button onClick={() => setLocale(locale() === "en" ? "uk" : "en")}>
+      {t("greeting", { name: "Alice" })}
+    </button>
   );
 }
 ```
 
-`locale` is an `Accessor<string>`, and `setLocale()` resolves once the new locale's catalog has
-loaded. `t()` and `tRaw()` read the locale and cache signals at call time, so they stay reactive
-only inside JSX, a `createMemo` or a `createEffect`; `const greeting = t('greeting')` in the
-component body is computed once and never updates.
+The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
+the language, and everything rendered with `t()` followed.
 
-## Load from Comvi
+`locale` is a Solid accessor: call it, `locale()`.
 
-```bash
-npm install @comvi/plugin-fetch-loader
+A larger app, with a router, is in
+[examples/solid](https://github.com/comvi-io/comvi-js/tree/main/examples/solid).
+
+## Move the messages to JSON files
+
+Translators and translation tools work with files, so give each language one. A file with the
+messages of one language is called a _catalog_:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
 ```
 
-Compose the loader on the instance, in `src/index.tsx`:
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
 
-```tsx title="src/index.tsx" check=group=solid-cdn
+Import them in `src/index.tsx` in place of the inline object. Nothing else changes:
+
+```tsx title="src/index.tsx" check=group=solid-json
 import { render } from "solid-js/web";
 import { createI18n, I18nProvider } from "@comvi/solid";
-import { cdnLoader } from "@comvi/plugin-fetch-loader";
 import App from "./App";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
 
-const i18n = createI18n({
-  locale: "en",
-  fallbackLocale: "en",
-}).use(cdnLoader({ cdnUrl: "https://cdn.comvi.io/<project-token>" }));
-
+const i18n = createI18n({ locale: "en", messages: { en, uk } });
 render(
   () => (
-    <I18nProvider i18n={i18n} fallback={<div class="spinner" />}>
+    <I18nProvider i18n={i18n}>
       <App />
     </I18nProvider>
   ),
@@ -116,40 +128,159 @@ render(
 );
 ```
 
-Compose `.use(cdnLoader({ cdnUrl }))` inside the `createI18n` expression, because the provider calls `init()`
-for you. `fallback` renders in place of the children until the i18n instance is initialized. The CDN URL is
-on [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), add `compiler: icuCompiler` as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
+## Catch a wrong key before the app runs
 
-## Specific to Solid
+The Vite plugin reads the catalogs and writes a type declaration for them:
 
-- `useI18n('admin')` binds a namespace at the type level too. The `formatNumber`, `formatDate`,
-  `formatCurrency` and `formatRelativeTime` members follow the locale like `t()`, and a trailing
-  `locale` argument overrides it. Outside a component, import the same four from `@comvi/solid`
-  and pass the instance first: `formatRelativeTime(i18n, -2, 'hour')`.
-- `<T components={{ link: (props) => <a href="/docs">{props.children}</a> }} />`: each tag maps to a
-  plain function or an element name such as `{ policy: 'a' }`. Plain `t()` does not parse tags.
-- `<I18nProvider>` initializes from a `createEffect`, and effects do not run during Solid's server
-  render, so a loader fetches nothing there. Load the messages in a server function with a fresh
-  instance per request, build the instance from the result inside the route, and pass `ssrLocale`.
-  In SolidStart, use the route's locale param as the resource's source, render through
-  `<Show keyed>` so a link to another locale builds a new instance, and pass `deferStream: true` so
-  the HTML carries the text instead of a streamed `<template>`. Never share a module-level instance across SSR requests; one is fine for a client-only app. `ssrLocale` paints on the first render when that locale's catalogs are already available (inline `messages`, or loaded earlier); otherwise the first render is in the instance's current locale and the switch lands when the load completes.
+```bash
+npm install -D @comvi/vite-plugin
+```
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+import { comviTypes } from "@comvi/vite-plugin";
+
+export default defineConfig({
+  plugins: [solid(), comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+});
+```
+
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
+
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=solid-typed
+import '@comvi/solid';
+
+declare module '@comvi/solid' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
+
+```tsx title="src/Greeting.tsx" check=group=solid-typed check=expect-error=TS2345
+import { useI18n } from "@comvi/solid";
+
+export function Greeting() {
+  const { t } = useI18n();
+  // A typo on purpose: "greting". The catalog has "greeting".
+  return <h1>{t("greting", { name: "Alice" })}</h1>;
+}
+```
+
+Your editor underlines it, and `npx tsc -b` reports it until you correct
+the key:
+
+```text
+src/Greeting.tsx:6:17 - error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
+
+A call that leaves out `name` is an error too. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
+
+## A link or bold text inside a sentence
+
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog, next to `greeting`:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
+```
+
+The `<T>` component renders such a message. `components` maps a tag to an element. A prop
+named after a tag is a function that renders that tag:
+
+```tsx title="src/Terms.tsx" check=group=solid-app
+import { T } from "@comvi/solid";
+
+export function Terms() {
+  return (
+    <T
+      i18nKey="terms"
+      components={{ b: "strong" }}
+      link={(children) => <a href="/terms">{children}</a>}
+    />
+  );
+}
+```
+
+In `App.tsx`, import `{ Terms }` from `./Terms` and put `<Terms />` in the returned JSX. It renders:
+
+```html
+Read the <a href="/terms">terms</a> <strong>in full</strong>.
+```
+
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In JSX, `{t("cart", { count })}` renders, for
+each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## When the app grows
+
+| You want to                                                   | You use                                  | Guide                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins   | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                      | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option              | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen    | `useFormat()` from `@comvi/solid/format` | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                          | `renderToStringAsync` and `handover()`   | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use SolidStart                                                | `handover()` in the server entry         | [SolidStart: server rendering](https://comvi.io/docs/i18n/guides/solidstart)   |
 
 ## Read next
 
-- [Solid guide](https://comvi.io/docs/i18n/solid): tracking scopes, rich text, SSR.
-- [Solid API reference](https://comvi.io/docs/i18n/api/solid): every export, the standalone primitives and `<T>` props.
-- [SolidStart SSR](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart): the server function, the route and the provider.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): generate `TranslationKeys` so `t()` autocompletes.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/solid) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

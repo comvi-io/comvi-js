@@ -6,11 +6,9 @@
     [
       "@comvi/cli",
       "@comvi/core",
+      "@comvi/editor",
       "@comvi/next",
       "@comvi/nuxt",
-      "@comvi/plugin-fetch-loader",
-      "@comvi/plugin-in-context-editor",
-      "@comvi/plugin-locale-detector",
       "@comvi/react",
       "@comvi/solid",
       "@comvi/svelte",

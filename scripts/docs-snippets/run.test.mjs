@@ -26,8 +26,8 @@ function write(file, body) {
 }
 
 /**
- * A miniature of both surfaces at once: a package README that composes its
- * capability properly, a content page that does not, and one competitor fence so
+ * A miniature of both surfaces at once: a package README on the 0.8 API, a
+ * content page still on the 0.7 one, and one competitor fence so
  * the skip budget has something to count.
  */
 function makeFixtureRoot(t) {
@@ -40,7 +40,7 @@ function makeFixtureRoot(t) {
       "# @comvi/react",
       "",
       "```tsx",
-      "const i18n = createI18n({ locale: 'en' }).use(loader());",
+      "const i18n = createI18n({ locale: 'en', loader: cdn(url) });",
       "```",
       "",
     ].join("\n"),
@@ -48,7 +48,7 @@ function makeFixtureRoot(t) {
   write(path.join(root, "packages/cli/README.md"), "# @comvi/cli\n\nNo code here.\n");
   write(
     path.join(root, "README.md"),
-    "# comvi\n\n```ts\nconst i18n = createI18n({ locale: 'en' }).use(loader());\n```\n",
+    "# comvi\n\n```ts\nconst i18n = createI18n({ locale: 'en', loader: cdn(url) });\n```\n",
   );
 
   write(
@@ -151,6 +151,24 @@ test("collectReadmes → every package README, then the root README", (t) => {
   assert.deepEqual(files, ["packages/cli/README.md", "packages/react/README.md", "README.md"]);
 });
 
+test("collectReadmes → a package's REFERENCE.md is gated right after its README", (t) => {
+  // The reference sections that left a package README keep their fences in the repo;
+  // a fence that moves from a gated page to an ungated one is un-checked, not tidied.
+  const root = makeFixtureRoot(t);
+  write(path.join(root, "packages/next/README.md"), "# @comvi/next\n\nNo code here.\n");
+  write(path.join(root, "packages/next/REFERENCE.md"), "# Reference\n\nNo code here.\n");
+
+  const files = collectReadmes(root).map((file) => path.relative(root, file));
+
+  assert.deepEqual(files, [
+    "packages/cli/README.md",
+    "packages/next/README.md",
+    "packages/next/REFERENCE.md",
+    "packages/react/README.md",
+    "README.md",
+  ]);
+});
+
 test("collectReadmes → examples/README.md is gated too", (t) => {
   // A reader-facing page no gate covered, which is how it drifted while the
   // pages beside it were migrated. Last in the list, after the root README.
@@ -232,9 +250,19 @@ test("loadSizeBaselines → the three recorded numbers per fixture, keyed by nam
   assert.equal(typeof react.gzipBytes, "number");
   assert.equal(typeof react.minBytes, "number");
   assert.equal(typeof react.gzipBudgetBytes, "number");
-  // Every gated row is present, and the budget rule the md file states holds.
-  for (const [, recorded] of baselines) {
-    assert.equal(recorded.gzipBudgetBytes, Math.ceil(recorded.gzipBytes * 1.05));
+  // Every gated row is present, and the budget rule the md file states holds:
+  // measured + 5 %, capped by the row's design ceiling when it has one.
+  const ceilings = new Map(
+    JSON.parse(fs.readFileSync(path.join(REPO, "scripts/size-budgets.json"), "utf8")).fixtures.map(
+      (fixture) => [fixture.name, fixture.ceilingBytes ?? Infinity],
+    ),
+  );
+  for (const [name, recorded] of baselines) {
+    assert.equal(
+      recorded.gzipBudgetBytes,
+      Math.min(ceilings.get(name), Math.ceil(recorded.gzipBytes * 1.05)),
+      name,
+    );
   }
 });
 
@@ -270,7 +298,7 @@ test("collectInstalledReadmes where nothing is installed → empty, not an error
   assert.deepEqual(collectInstalledReadmes(root), []);
 });
 
-test("the readmes runner over composed READMEs → no findings", (t) => {
+test("the readmes runner over 0.8 READMEs → no findings", (t) => {
   const root = makeFixtureRoot(t);
 
   const result = runGate({ readmes: true, content: null, sdkVersion: "0.5.0", root });
@@ -323,7 +351,7 @@ test("formatReport on a failing run → file:line:col, the rule, and the skip bu
 
   assert.match(report, /content\/react\.mdx:6:1 {2}banned\/register-loader-on-instance/);
   assert.match(report, /foreign-import: 1/);
-  assert.match(report, /docs-snippets: FAIL — 4 findings in 2 documents\./);
+  assert.match(report, /docs-snippets: FAIL — 2 findings in 2 documents\./);
 });
 
 test("formatReport → the divergence baseline, page by page", (t) => {
@@ -335,10 +363,9 @@ test("formatReport → the divergence baseline, page by page", (t) => {
 
   assert.match(report, /pages mentioning registerLoader at all: 2/);
   assert.match(report, /of those, pages with a banned registerLoader call: 2/);
-  assert.match(
-    report,
-    /framework pages missing \.use\(installer\): 2\n {4}content\/react\.mdx\n {4}node_modules\/@comvi\/core\/README\.md/,
-  );
+  assert.match(report, /content\/react\.mdx — 1 call site\(s\), 1 mention\(s\) \[banned\]/);
+  // The 0.7 "framework pages missing .use(installer)" list is gone with its rule.
+  assert.doesNotMatch(report, /missing \.use\(installer\)/);
 });
 
 test("the CLI on the js-sdk npm surface → runs the whole corpus, and the tool itself is clean", () => {
@@ -412,7 +439,7 @@ test("the CLI with --json → machine output, and still exit 1 on findings", (t)
   });
 
   assert.equal(result.status, 1);
-  assert.equal(JSON.parse(result.stdout).findings.length, 4);
+  assert.equal(JSON.parse(result.stdout).findings.length, 2);
 });
 
 test("the recorded parity marker → matches the module in this repo", () => {

@@ -1,16 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, type Component } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { resetMocks, setRouterOverride } from "./mocks/nuxt-app";
 
-const localePathSpy = vi.fn((to: string | Record<string, unknown>, locale?: string) => {
-  if (typeof to === "string") {
-    return locale ? `/${locale}${to}` : to;
-  }
-  return locale ? `/${locale}/resolved` : "/resolved";
-});
-
-vi.mock("../src/runtime/composables/useLocalePath", () => ({
-  useLocalePath: () => localePathSpy,
-}));
+// The link's URL is the module's own (`useLocaleUrl`, not a stand-in): a real router with the
+// clones the module makes for `products` (review R3 finding 16).
 
 /** Mounts a component into a detached host and returns the rendered anchor. */
 async function renderLink(props: Record<string, unknown>): Promise<HTMLAnchorElement> {
@@ -24,18 +18,28 @@ async function renderLink(props: Record<string, unknown>): Promise<HTMLAnchorEle
 }
 
 describe("T component", () => {
-  it("is a valid Vue component re-exported from @comvi/vue", async () => {
-    const { T } = await import("../src/runtime/components/T");
+  it("is @comvi/vue's own <T>, re-exported as it is: @comvi/vue's tests cover it (the contracts/icu-grammar.json row `a<br>b` included)", async () => {
+    const mod = await import("../src/runtime/components/T");
     const { T: VueT } = await import("@comvi/vue");
 
-    expect(T.name).toBe("T");
-    expect(T).toBe(VueT);
+    expect(mod.T).toBe(VueT);
+    expect(mod.default).toBe(VueT);
   });
 });
 
 describe("NuxtLinkLocale component", () => {
   beforeEach(() => {
-    localePathSpy.mockClear();
+    resetMocks();
+    setRouterOverride(
+      createRouter({
+        history: createMemoryHistory(),
+        routes: ["", "/de", "/uk"].map((p) => ({
+          path: `${p}/products`,
+          name: p ? `products___${p.slice(1)}` : "products",
+          component: {},
+        })),
+      }),
+    );
   });
 
   it("is a valid Vue component named NuxtLinkLocale", async () => {
@@ -55,19 +59,16 @@ describe("NuxtLinkLocale component", () => {
     });
     const ukrainian = await renderLink({ to: "/about", locale: "uk", target: "_blank" });
 
-    expect(localePathSpy).toHaveBeenNthCalledWith(1, "/about", "de");
     expect(german.getAttribute("href")).toBe("/de/about");
     expect(german.getAttribute("target")).toBe("_blank");
     expect(german.getAttribute("rel")).toBe("noreferrer");
 
-    expect(localePathSpy).toHaveBeenNthCalledWith(2, "/about", "uk");
     expect(ukrainian.getAttribute("href")).toBe("/uk/about");
   });
 
   it("uses current locale when no explicit locale prop is provided", async () => {
     const anchor = await renderLink({ to: "/contact", locale: undefined });
 
-    expect(localePathSpy).toHaveBeenCalledWith("/contact", undefined);
     expect(anchor.getAttribute("href")).toBe("/contact");
   });
 
@@ -85,8 +86,7 @@ describe("NuxtLinkLocale component", () => {
 
     const anchor = await renderLink({ to: routeObj, locale: "uk", class: "nav-link" });
 
-    expect(localePathSpy).toHaveBeenCalledWith(routeObj, "uk");
-    expect(anchor.getAttribute("href")).toBe("/uk/resolved");
+    expect(anchor.getAttribute("href")).toBe("/uk/products?sort=asc");
     expect(anchor.getAttribute("class")).toBe("nav-link");
   });
 });

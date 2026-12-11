@@ -1,7 +1,7 @@
 /**
  * locale-routing — framework-neutral locale routing primitives.
  *
- * Workspace-private: this source is inlined into @comvi/next at build time and
+ * Private to this repository: this source is inlined into @comvi/next at build time and
  * vendored into @comvi/nuxt's runtime. Nothing published names it, which is why
  * the doc comments below do not spell the workspace package name either.
  *
@@ -10,35 +10,33 @@
  *
  * Semantics:
  * - Locale matching is SEGMENT-based: `/ensemble` never matches `en`.
- * - Trailing slashes are PRESERVED: `/de/` → `/`, `/de/about/` → `/about/`.
- * - Inputs are normalized to a leading slash; interior bytes are never rewritten.
+ * - The prefix parse keeps a trailing slash (`/de/` → `/`, `/de/about/` → `/about/`) and
+ *   normalizes to a leading slash; `finishUrl` then applies `trailingSlash` and the one path
+ *   normalization (`cleanPath`).
  * - `Accept-Language` has ONE matcher, {@link resolveAcceptLanguage}, shared by
  *   every integration; its rules are written out at the function.
  */
 
-/** Locale prefix strategy shared by all Comvi framework integrations. */
-export type LocalePrefixMode = "always" | "as-needed" | "never";
+import { routingError } from "./validate";
+import { ALTERNATE_LINKS_HINT } from "./plugins";
+import {
+  impliesDefault,
+  localeOf,
+  PREFIX_MODES,
+  type LocalePrefixes,
+  type LocalePrefixMode,
+} from "./url";
+import type { PathnamesMap } from "./pathnames";
 
-/**
- * Locale-specific slug overrides per canonical path,
- * e.g. `{ "/about": { de: "/ueber-uns" } }`.
- */
-export type PathnamesMap = Record<string, Record<string, string | undefined>>;
-
-/** Options for {@link buildLocalizedPath}. */
-export interface BuildLocalizedPathOptions {
-  /** Default locale code (left unprefixed in `"as-needed"` mode). */
-  defaultLocale: string;
-  localePrefix: LocalePrefixMode;
-  /**
-   * Optional canonical-path → per-locale slug map. Looked up by the exact
-   * `path` argument first; if that misses, by the same path with duplicate
-   * slashes collapsed and a single trailing slash split off, so `"/about/"`
-   * and `"//about"` still find `"/about"`'s slug. A leading slash is never
-   * added for the lookup (`"about"` is not `"/about"`).
-   */
-  pathnames?: PathnamesMap;
-}
+export * from "./pathnames";
+export * from "./validate";
+export * from "./url";
+export * from "./alternates";
+export * from "./host";
+export * from "./plugins";
+export * from "./domains";
+export * from "./alternate-links";
+export * from "./plugin-checks";
 
 /**
  * Match an `Accept-Language` header against the configured locales.
@@ -56,7 +54,7 @@ export interface BuildLocalizedPathOptions {
  *    parameter at all) means q = 1, the most preferred. The parameter's NAME is
  *    not checked, so `;level=1` is read as the q value and `;Q=0.5` works.
  * 2. **Refusals are dropped, not ranked last.** `q=0` means "not acceptable"
- *    (RFC 9110 §12.4.2), so a refused entry is removed before matching; sorting
+ *    (RFC 9110, section 12.4.2), so a refused entry is removed before matching; sorting
  *    alone still let `fr;q=0` win when it was the only entry matching a
  *    configured locale. Negative q is refused the same way. An entry with an
  *    empty tag (a stray comma) can match nothing and goes too.
@@ -79,7 +77,7 @@ export interface BuildLocalizedPathOptions {
  *    frameworks differ (next's middleware falls back to `defaultLocale`).
  *
  * Known limitation, shared by every caller by construction: because only the
- * first parameter is read (rule 1), a header that puts another parameter before
+ * first parameter is read (as the weight), a header that puts another parameter before
  * `q` — `en;level=1;q=0.5` — is treated as q = 1. Real browsers do not send
  * that shape. It is one implementation's limitation now rather than two.
  *
@@ -132,10 +130,10 @@ export function resolveAcceptLanguage(
 export function extractLocaleFromPath(
   pathname: string,
   locales: readonly string[],
+  prefixes?: LocalePrefixes,
 ): string | undefined {
-  const segments = pathname.split("/").filter(Boolean);
-  const firstSegment = segments[0];
-  return firstSegment !== undefined && locales.includes(firstSegment) ? firstSegment : undefined;
+  const firstSegment = pathname.split("/").filter(Boolean)[0];
+  return firstSegment === undefined ? undefined : localeOf(firstSegment, locales, prefixes);
 }
 
 /**
@@ -152,150 +150,292 @@ export function extractLocaleFromPath(
  * stripLocalePrefix('/de/about/', ['en', 'de']) // '/about/'
  * stripLocalePrefix('/ensemble', ['en', 'de'])  // '/ensemble'
  */
-export function stripLocalePrefix(pathname: string, locales: readonly string[]): string {
+export function stripLocalePrefix(
+  pathname: string,
+  locales: readonly string[],
+  prefixes?: LocalePrefixes,
+): string {
+  return splitLocalePrefix(pathname, locales, prefixes).rest;
+}
+
+/**
+ * THE prefix parse (the seam the URL generator and Nuxt's route generation share):
+ * the locale a path's first segment names and the path without it. The rules of
+ * {@link stripLocalePrefix}: segment-based, at the very start only, trailing slash kept,
+ * `rest` normalized to a leading slash.
+ */
+export function splitLocalePrefix(
+  pathname: string,
+  locales: readonly string[],
+  prefixes?: LocalePrefixes,
+): { locale?: string; rest: string } {
   const normalized = pathname === "" || pathname.startsWith("/") ? pathname || "/" : `/${pathname}`;
-  const segments = normalized.split("/").filter(Boolean);
-  const first = segments[0];
-
-  if (first === undefined || !locales.includes(first)) {
-    return normalized;
-  }
-
+  const first = normalized.split("/").filter(Boolean)[0];
+  const locale = first === undefined ? undefined : localeOf(first, locales, prefixes);
   // Segment match must sit at the very start of the path ("/de" or "/de/…");
   // anything else (e.g. "//de/about") is left untouched.
-  if (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`)) {
-    return normalized;
+  if (!locale || (normalized !== `/${first}` && !normalized.startsWith(`/${first}/`))) {
+    return { rest: normalized };
   }
-
-  const rest = normalized.slice(first.length + 1);
-  return rest === "" ? "/" : rest;
+  return { locale, rest: normalized.slice(first!.length + 1) || "/" };
 }
 
 /**
- * Split a full path into pathname and query/hash suffix (split at the first
- * `?` or `#`).
+ * `defineRouting` (seen by the client too): the keys of the routing rules, `use` included
+ * (the plugins are a key of the ROUTING object, so every URL producer reads
+ * them).
  */
-export function splitPathAndSuffix(path: string): { pathname: string; suffix: string } {
-  const match = path.match(/[?#]/);
-  if (!match || match.index === undefined) {
-    return { pathname: path, suffix: "" };
-  }
-  return { pathname: path.slice(0, match.index), suffix: path.slice(match.index) };
+export const DEFINE_ROUTING_KEYS = [
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
+  "use",
+] as const;
+/** `createMiddleware` (server only): the same plus the server's own (written out, not spread: a spread keeps the list in a bundle that does not use it). */
+export const MIDDLEWARE_KEYS = [
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
+  "detectLocale",
+  "localeDetection",
+  "redirectStatusCode",
+  "trustForwardedHost",
+  "use",
+] as const;
+/**
+ * The routing keys of the Nuxt module: the same names but the functions (`use`,
+ * `detectLocale`: a function does not serialize in `nuxt.config`), plus the
+ * module key `alternateLinks`.
+ */
+export const NUXT_ROUTING_KEYS = [
+  "locales",
+  "defaultLocale",
+  "localePrefix",
+  "localeCookie",
+  "pathnames",
+  "domains",
+  "localePrefixes",
+  "trailingSlash",
+  "localeDetection",
+  "redirectStatusCode",
+  "trustForwardedHost",
+  "alternateLinks",
+] as const;
+/** RFC 9110 `token`: a cookie or header name, so nothing a `Set-Cookie` reads as an attribute. */
+const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const oneOf =
+  (...values: readonly unknown[]) =>
+  (v: unknown) =>
+    values.includes(v);
+const isFunction = (v: unknown) => typeof v === "function";
+const isToken = (v: unknown) => typeof v === "string" && TOKEN.test(v);
+/** A locale entry: a code; in Nuxt's module also an object with a `code` (its locale objects). */
+const isCode = (l: unknown) => typeof l === "string" || (isObject(l) && typeof l.code === "string");
+
+/**
+ * The routing object of an adapter that takes the app's own object (`@comvi/next`'s
+ * `defineRouting` and `createMiddleware`): `locales` a non-empty list of code STRINGS and a
+ * `defaultLocale` (without them `createMiddleware({})` would rewrite `/` to `/undefined`, and a
+ * locale object would throw a `TypeError` per request). Nuxt's module takes locale objects and checks
+ * its required keys itself.
+ */
+export function checkRequiredRouting(input: object, pkg: string): void {
+  // `null` (or any non-object) has neither key: the same coded errors, never a TypeError
+  const record = (input ?? {}) as Record<string, unknown>;
+  const locales = record.locales;
+  // `Array.from`: a hole (`["en", , "fr"]`) is `undefined`, which `.every()` alone would skip
+  if (
+    !Array.isArray(locales) ||
+    !locales.length ||
+    !Array.from(locales).every((l) => typeof l === "string")
+  )
+    throw routingError(pkg, "invalid_type", "`locales`", " a non-empty list of locale codes");
+  if (record.defaultLocale === undefined)
+    throw routingError(pkg, "invalid_type", "`defaultLocale`", " a locale code");
 }
 
 /**
- * Set one query parameter while preserving unrelated query segments and the
- * hash. Duplicate occurrences of the target parameter are collapsed to one
- * value; malformed unrelated segments are preserved verbatim.
+ * THE option schema: each key's type and value domain, and the text of what
+ * it takes. A nested key is `group.key`; a key absent from the input is not checked (a
+ * required one is, in {@link checkRoutingOptions}). The `invalid_value` check walks this table.
+ * The `oneOf` calls are pure: a client bundle that never checks options drops the table (O6).
  */
-export function setQueryParamInSuffix(suffix: string, key: string, value: string): string {
-  const hashIndex = suffix.indexOf("#");
-  const hash = hashIndex >= 0 ? suffix.slice(hashIndex) : "";
-  const queryWithPrefix = hashIndex >= 0 ? suffix.slice(0, hashIndex) : suffix;
-  const rawQuery = queryWithPrefix.startsWith("?") ? queryWithPrefix.slice(1) : "";
-  const encodedKey = encodeURIComponent(key);
-  const encodedValue = encodeURIComponent(value);
-  const segments = rawQuery ? rawQuery.split("&") : [];
-  const updatedSegments: string[] = [];
-  let replaced = false;
-
-  for (const segment of segments) {
-    const separatorIndex = segment.indexOf("=");
-    const rawKey = separatorIndex >= 0 ? segment.slice(0, separatorIndex) : segment;
-    let decodedKey: string | undefined;
-
-    try {
-      decodedKey = decodeURIComponent(rawKey.replace(/\+/g, " "));
-    } catch {
-      // Preserve malformed unrelated query segments verbatim.
-    }
-
-    if (decodedKey === key) {
-      if (!replaced) {
-        updatedSegments.push(`${encodedKey}=${encodedValue}`);
-        replaced = true;
-      }
-      continue;
-    }
-
-    updatedSegments.push(segment);
-  }
-
-  if (!replaced) {
-    updatedSegments.push(`${encodedKey}=${encodedValue}`);
-  }
-
-  return `?${updatedSegments.join("&")}${hash}`;
-}
-
-/**
- * Look up one path in the `pathnames` map.
- *
- * The exact key wins. Failing that, the same path with duplicate slashes
- * collapsed and a single trailing slash split off is tried, and the trailing
- * slash is re-appended to whatever the map returned: a cosmetic-slash variant
- * of a URL (`"/about/"`, `"//about"`) must not silently bypass the slug map,
- * while the trailing slash this package promises to preserve survives the
- * round trip. The lookup key never gains a LEADING slash — `"about"` is not
- * `"/about"`, which is next's pinned behaviour.
- */
-const slashKey = (path: string): { key: string; hasTrailingSlash: boolean } => {
-  const collapsed = path.includes("//") ? path.replace(/\/{2,}/g, "/") : path;
-  const hasTrailingSlash = collapsed.length > 1 && collapsed.endsWith("/");
-  return { key: hasTrailingSlash ? collapsed.slice(0, -1) : collapsed, hasTrailingSlash };
+const OPTION_SCHEMA: Readonly<
+  Record<string, readonly [(v: unknown) => boolean, string, ("invalid_type" | "invalid_value")?]>
+> = {
+  defaultLocale: [(v) => typeof v === "string" && v !== "", " a locale code"],
+  localeCookie: [
+    (v) => v === false || isToken(v) || isObject(v),
+    " false, a cookie name or an object",
+  ],
+  "localeCookie.name": [isToken, " a cookie name (letters, digits and !#$%&'*+.^_`|~-)"],
+  "localeCookie.maxAge": [
+    (v) => typeof v === "number" && Number.isFinite(v) && v >= 0,
+    " a number of seconds, 0 or more",
+  ],
+  "localeCookie.secure": [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
+  "localeCookie.sameSite": [
+    /* @__PURE__ */ oneOf("lax", "strict", "none"),
+    ' "lax", "strict", "none"',
+    "invalid_value",
+  ],
+  "localeCookie.domain": [
+    (v) => typeof v === "string" && /^\.?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(v),
+    " a host name",
+  ],
+  localeDetection: [(v) => v === false || isObject(v), " false or an object"],
+  pathnames: [isObject, " an object of pages"],
+  use: [Array.isArray, " a list of the imported plugins"],
+  "localeDetection.order": [Array.isArray, " a list of sources"],
+  "localeDetection.redirectOn": [
+    /* @__PURE__ */ oneOf("root", "all"),
+    ' "root", "all"',
+    "invalid_value",
+  ],
+  "localeDetection.queryParam": [
+    (v) => typeof v === "string" && /^[A-Za-z0-9_.~-]+$/.test(v),
+    " a query parameter name (letters, digits and _.~-)",
+  ],
+  "localeDetection.headerName": [isToken, " a header name"],
+  "localeDetection.resolveAcceptLanguage": [isFunction, " a function"],
+  detectLocale: [isFunction, " a function"],
+  trailingSlash: [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
+  trustForwardedHost: [/* @__PURE__ */ oneOf(true, false), " true, false", "invalid_value"],
 };
 
-function lookupPathname(path: string, locale: string, pathnames: PathnamesMap): string | undefined {
-  const exact = pathnames[path]?.[locale];
-  if (exact !== undefined) return exact;
-
-  const { key, hasTrailingSlash } = slashKey(path);
-  // The map's own keys go through the same trimming, so a key written as
-  // `"/about/"` still matches `/about` and `//about`.
-  let mapped: string | undefined = pathnames[key]?.[locale];
-  if (mapped === undefined) {
-    for (const [mapKey, byLocale] of Object.entries(pathnames)) {
-      if (mapKey !== path && slashKey(mapKey).key === key) {
-        mapped = byLocale[locale];
-        if (mapped !== undefined) break;
-      }
-    }
-  }
-  if (mapped === undefined) return undefined;
-  return hasTrailingSlash && !mapped.endsWith("/") ? `${mapped}/` : mapped;
-}
+/** A key one adapter has under another shape, and what to write there instead. */
+const TOP_REPLACED: Record<string, string> = { alternateLinks: ALTERNATE_LINKS_HINT };
 
 /**
- * Build a localized path: optional pathnames-map slug lookup, leading-slash
- * normalization, then locale prefixing per {@link LocalePrefixMode}.
- *
- * Trailing slashes are preserved on non-root paths; the prefixed root is
- * always `/{locale}` (no trailing slash).
- *
- * @param path - Clean canonical path (without locale prefix)
+ * Reject what the routing does not have: a top-level key outside `allowed`, a value outside
+ * its type or domain (the option schema), a `localePrefix` outside the four modes, and an
+ * unknown key inside `localeCookie` / `localeDetection`.
+ * `prefix` is how the app wrote the options' place (`"comvi."` in Nuxt).
  */
-export function buildLocalizedPath(
-  path: string,
-  locale: string,
-  options: BuildLocalizedPathOptions,
-): string {
-  const { defaultLocale, localePrefix, pathnames } = options;
-
-  const mapped = (pathnames && lookupPathname(path, locale, pathnames)) ?? path;
-  const normalizedPath = mapped === "" || mapped.startsWith("/") ? mapped || "/" : `/${mapped}`;
-
-  const needsPrefix =
-    localePrefix === "always" || (localePrefix === "as-needed" && locale !== defaultLocale);
-
-  if (!needsPrefix) {
-    return normalizedPath;
+export function checkRoutingOptions(
+  input: object,
+  allowed: readonly string[],
+  pkg: string,
+  prefix = "",
+): void {
+  const record = input as Record<string, unknown>;
+  for (const key in record) {
+    const where = "`" + prefix + key + "`";
+    if (!allowed.includes(key)) {
+      const use = Object.prototype.hasOwnProperty.call(TOP_REPLACED, key)
+        ? TOP_REPLACED[key]
+        : undefined;
+      throw routingError(pkg, "unknown_key", where, use ? ": " + use : "");
+    }
   }
-
-  if (normalizedPath === "/") {
-    return `/${locale}`;
+  // Every key's type and value domain, from the one schema.
+  const locales0 = record.locales;
+  if (
+    locales0 !== undefined &&
+    !(Array.isArray(locales0) && locales0.length > 0 && Array.from(locales0).every(isCode))
+  )
+    throw routingError(
+      pkg,
+      "invalid_type",
+      "`" + prefix + "locales`",
+      " a non-empty list of locale codes",
+    );
+  for (const key in OPTION_SCHEMA) {
+    const dot = key.indexOf(".");
+    const group = dot < 0 ? record : record[key.slice(0, dot)];
+    const value = isObject(group) ? group[dot < 0 ? key : key.slice(dot + 1)] : undefined;
+    if (value !== undefined && !OPTION_SCHEMA[key]![0](value))
+      throw routingError(
+        pkg,
+        OPTION_SCHEMA[key]![2] || "invalid_type",
+        "`" + prefix + key + "`",
+        OPTION_SCHEMA[key]![1],
+      );
   }
-
-  return `/${locale}${normalizedPath}`;
+  // A browser drops a `SameSite=None` cookie without `Secure`: the locale choice would be lost.
+  const cookie = record.localeCookie;
+  if (isObject(cookie) && cookie.sameSite === "none" && cookie.secure === false)
+    throw routingError(
+      pkg,
+      "invalid_value",
+      "`" + prefix + "localeCookie.secure`",
+      ' true when `sameSite` is "none" (a browser drops such a cookie without `Secure`)',
+    );
+  // `X-Forwarded-Host` picks a configured domain: without domains it would do nothing.
+  if (
+    record.trustForwardedHost === true &&
+    !(Array.isArray(record.domains) && record.domains.length)
+  )
+    throw routingError(pkg, "trust_without_domains", "`" + prefix + "trustForwardedHost`");
+  // One of the five redirect statuses.
+  const status = record.redirectStatusCode;
+  if (status !== undefined && !REDIRECT_STATUSES.includes(status as RedirectStatus))
+    throw routingError(
+      pkg,
+      "invalid_value",
+      "`" + prefix + "redirectStatusCode`",
+      " " + REDIRECT_STATUSES.join(", "),
+    );
+  // A list (its entries are the `domains` plugin's check, `validateDomains`).
+  if (record.domains !== undefined && !Array.isArray(record.domains))
+    throw routingError(
+      pkg,
+      "invalid_type",
+      "`" + prefix + "domains`",
+      " a list of `{ domain, defaultLocale, locales }`",
+    );
+  const locales = record.locales;
+  const codes = Array.isArray(locales)
+    ? locales.map((l) => (typeof l === "string" ? l : (l as { code?: string } | null)?.code))
+    : [];
+  // A locale code is one URL segment as written (`fr+CA` arrives as
+  // `fr%2BCA` and never matches its prefix again), and no two differ only in case (the
+  // prefix is read case-insensitively, item 5).
+  const seen = new Map<string, string>();
+  for (const code of codes) {
+    if (typeof code !== "string") continue;
+    const where = "`" + prefix + "locales` (" + JSON.stringify(code) + ")";
+    if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(code))
+      throw routingError(pkg, "locale_chars", where);
+    const other = seen.get(code.toLowerCase());
+    if (other !== undefined && other !== code)
+      throw routingError(pkg, "locale_case", where, " (" + JSON.stringify(other) + ")");
+    seen.set(code.toLowerCase(), code);
+  }
+  const defaultLocale = record.defaultLocale;
+  if (codes.length > 0 && !codes.includes(defaultLocale as string)) {
+    const where = "`" + prefix + "defaultLocale` (" + JSON.stringify(defaultLocale) + ")";
+    throw routingError(pkg, "default_locale", where);
+  }
+  const mode = record.localePrefix;
+  if (mode !== undefined && !PREFIX_MODES.includes(mode as string)) {
+    const where = "`" + prefix + "localePrefix`";
+    // the snake_case spelling of the fourth mode
+    const kebab = String(mode).replace(/_/g, "-");
+    const near = PREFIX_MODES.includes(kebab) ? ' (did you mean "' + kebab + '"?)' : "";
+    throw routingError(
+      pkg,
+      "invalid_value",
+      where,
+      " " + PREFIX_MODES.map((m) => '"' + m + '"').join(", ") + near,
+    );
+  }
+  for (const { key, use } of findUnknownRoutingOptionKeys(record)) {
+    const hint = use ? ": use `" + prefix + use + "`" : "";
+    throw routingError(pkg, "unknown_key", "`" + prefix + key + "`", hint);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +444,7 @@ export function buildLocalizedPath(
 // Names, shapes and defaults live here and nowhere else: next normalizes its
 // `defineRouting` / `createMiddleware` options through `normalizeRoutingOptions`,
 // nuxt normalizes its module options through the same function at build time.
-// The only per-framework input is the default cookie name. See
+// Nothing in it differs between the frameworks, the cookie name included. See
 // `docs/design/next-nuxt-parity.md`.
 // ---------------------------------------------------------------------------
 
@@ -342,9 +482,20 @@ export interface LocaleCookieOptions {
  */
 export type LocaleCookieConfig = false | string | LocaleCookieOptions;
 
+/** Where detection acts under `as-needed`. */
+export type RedirectOn = "root" | "all";
+
 export interface LocaleDetectionConfig {
   /** Default: `["query", "cookie", "accept-language"]`. The URL path always comes first. */
   order?: LocaleDetectionSource[];
+  /**
+   * Under `localePrefix: "as-needed"` and `"prefix-and-default"`: `"root"` detects (cookie, headers) on `/` only, and
+   * any other path without a prefix is the default locale's URL and shows it; `"all"`
+   * detects on every path without a prefix. A `query` source in `order` acts on every
+   * path either way. Accepted and without effect under `always` and `never`.
+   * Default: `"root"`.
+   */
+  redirectOn?: RedirectOn;
   /** Query parameter to read an explicit locale from. Unset: not read. */
   queryParam?: string;
   /** Request header read when `"header"` is in `order`. */
@@ -360,8 +511,14 @@ export interface RoutingOptions {
   localePrefix?: LocalePrefixMode;
   localeCookie?: LocaleCookieConfig;
   localeDetection?: false | LocaleDetectionConfig;
-  /** Namespaces loaded at init besides `defaultNs`. */
-  ns?: string[];
+  /** A different URL path per locale, written in readable text. */
+  pathnames?: PathnamesMap;
+  /**
+   * A custom URL prefix per locale: `{ "en-GB": "/uk" }`. One segment;
+   * only the URL changes, the cookie, the `[locale]` segment, hreflang and route names keep the
+   * code. Accepted and without effect under `localePrefix: "never"`.
+   */
+  localePrefixes?: LocalePrefixes;
 }
 
 export type ResolvedLocaleCookie = Required<Omit<LocaleCookieOptions, "domain">> &
@@ -369,6 +526,7 @@ export type ResolvedLocaleCookie = Required<Omit<LocaleCookieOptions, "domain">>
 
 export interface ResolvedLocaleDetection {
   order: LocaleDetectionSource[];
+  redirectOn: RedirectOn;
   queryParam?: string;
   headerName?: string;
   resolveAcceptLanguage?: ResolveAcceptLanguage;
@@ -381,10 +539,13 @@ export interface NormalizedRoutingOptions {
   localePrefix: LocalePrefixMode;
   localeCookie: ResolvedLocaleCookie | false;
   localeDetection: ResolvedLocaleDetection | false;
-  ns?: string[];
+  pathnames: PathnamesMap;
+  /** Present only where it acts (a non-empty map, a mode with prefixes) */
+  localePrefixes?: LocalePrefixes;
 }
 
-export const DEFAULT_LOCALE_PREFIX: LocalePrefixMode = "as-needed";
+/** The default mode (its literal type: an adapter's own narrower mode type accepts it). */
+export const DEFAULT_LOCALE_PREFIX = "as-needed" satisfies LocalePrefixMode;
 /** `query` is inert until `queryParam` is set, so this reads the cookie, then Accept-Language. */
 export const DEFAULT_DETECTION_ORDER: readonly LocaleDetectionSource[] = [
   "query",
@@ -393,6 +554,13 @@ export const DEFAULT_DETECTION_ORDER: readonly LocaleDetectionSource[] = [
 ];
 /** One year, in seconds. */
 export const DEFAULT_COOKIE_MAX_AGE = 31_536_000;
+/**
+ * The locale cookie's name in both frameworks: the name `detect()` and `persist()` of the
+ * core read and write (its `LOCALE_KEY`), so one cookie serves the router and the plugins.
+ * A copy, not an import: the Edge middleware graph stays core-free. The next and nuxt
+ * tests pin the two equal.
+ */
+export const DEFAULT_LOCALE_COOKIE = "comvi_locale";
 
 /**
  * Drop `undefined` values: nuxt's runtime config turns one into `""`, and a
@@ -405,14 +573,13 @@ function definedOnly<T extends object>(record: T): T {
 /** `localeCookie` with its defaults applied, or `false` for no cookie at all. */
 export function normalizeLocaleCookie(
   cookie: LocaleCookieConfig | undefined,
-  cookieNameDefault: string,
 ): ResolvedLocaleCookie | false {
   if (cookie === false) return false;
   const { name, maxAge, secure, sameSite, domain }: LocaleCookieOptions =
     typeof cookie === "string" ? { name: cookie } : cookie || {};
   // An unset `domain` stays absent rather than `undefined`.
   const resolved: ResolvedLocaleCookie = {
-    name: name ?? cookieNameDefault,
+    name: name ?? DEFAULT_LOCALE_COOKIE,
     maxAge: maxAge ?? DEFAULT_COOKIE_MAX_AGE,
     secure: secure ?? true,
     sameSite: sameSite ?? "lax",
@@ -454,6 +621,7 @@ export function normalizeLocaleDetection(
   if (detection === false) return false;
   return definedOnly({
     order: [...(detection?.order ?? DEFAULT_DETECTION_ORDER)],
+    redirectOn: detection?.redirectOn ?? "root",
     queryParam: detection?.queryParam,
     headerName: detection?.headerName,
     resolveAcceptLanguage: detection?.resolveAcceptLanguage,
@@ -462,26 +630,30 @@ export function normalizeLocaleDetection(
 
 /**
  * The shared routing options with every default applied — the one place a
- * name or a default is decided. `cookieNameDefault` is the framework's own
- * cookie name (`NEXT_LOCALE`, `i18n_locale`), the only input that differs.
- * Built from the two per-option normalizers above.
+ * name or a default is decided, the same for both frameworks. Built from the
+ * two per-option normalizers above.
  */
-export function normalizeRoutingOptions(
-  input: RoutingOptions,
-  { cookieNameDefault }: { cookieNameDefault: string },
-): NormalizedRoutingOptions {
+export function normalizeRoutingOptions(input: RoutingOptions): NormalizedRoutingOptions {
   return definedOnly({
-    locales: [...input.locales],
+    // A locale repeated (layers merge arrays) is one locale; the first one wins.
+    locales: [...new Set(input.locales)],
     defaultLocale: input.defaultLocale,
     localePrefix: input.localePrefix ?? DEFAULT_LOCALE_PREFIX,
-    localeCookie: normalizeLocaleCookie(input.localeCookie, cookieNameDefault),
+    localeCookie: normalizeLocaleCookie(input.localeCookie),
     localeDetection: normalizeLocaleDetection(input.localeDetection),
-    ns: input.ns ? [...input.ns] : undefined,
+    pathnames: input.pathnames ?? {},
+    // Inert under `never` (no URL has a prefix), so it is dropped there
+    localePrefixes:
+      input.localePrefixes &&
+      Object.keys(input.localePrefixes).length &&
+      input.localePrefix !== "never"
+        ? input.localePrefixes
+        : undefined,
   });
 }
 
 const COOKIE_KEYS = ["name", "maxAge", "secure", "sameSite", "domain"];
-const DETECTION_KEYS = ["order", "queryParam", "headerName", "resolveAcceptLanguage"];
+const DETECTION_KEYS = ["order", "redirectOn", "queryParam", "headerName", "resolveAcceptLanguage"];
 /** Spellings an older release used, and the key that replaced each. */
 const REPLACED_KEYS: Record<string, string> = {
   "localeDetection.cookieName": "localeCookie.name",
@@ -518,4 +690,182 @@ export function findUnknownRoutingOptionKeys(
     }
   }
   return unknown;
+}
+
+/**
+ * A configured locale a detection source names, or `undefined` (the caller validates).
+ * `candidates`, when given, are the locales a reselection may still choose (the ones that
+ * pass `ok`): a source with several candidates (`Accept-Language`) is matched against them, so
+ * one switched-off locale skips that locale, not the whole source. Absent: every locale.
+ */
+export type ReadSource = (
+  source: LocaleDetectionSource,
+  candidates?: readonly string[],
+) => string | undefined;
+
+/**
+ * How a locale was chosen. `path`: the URL's prefix. `custom`: the app's own detector
+ * (Next's `detectLocale`). `detected`: a source of `localeDetection.order`, or under
+ * `never` the slug of one locale. `implied`: an
+ * unprefixed non-root path under `as-needed` with `redirectOn: "root"` (any unprefixed path in a
+ * history traversal) IS the default locale's URL (such a response writes no cookie). `default`: nothing answered.
+ */
+export type LocaleVia = "path" | "custom" | "detected" | "implied" | "default";
+
+/** The locale a request is in, and how it was chosen. */
+export interface SelectedLocale {
+  locale: string;
+  via: LocaleVia;
+}
+
+/** What a second, narrower selection may add. */
+export interface SelectOptions {
+  /** A candidate that fails is skipped (the page is disabled in it). The prefix and the
+   * default are not checked: the caller decides what a failing default means. */
+  ok?: (locale: string) => boolean;
+  /**
+   * The locales a host serves, its default and its mode (a domain's own `localePrefix`), in
+   * place of the configured ones.
+   */
+  scope?: { defaultLocale: string; locales: readonly string[]; localePrefix?: LocalePrefixMode };
+  /**
+   * A history traversal (Back, Forward) to `pathname`: where the default locale has no prefix,
+   * an unprefixed URL stays in the history only while it shows the default locale (any other
+   * locale is redirected away before the entry commits), so it is the default locale's own URL
+   * (`implied`), `/` and every path under `redirectOn: "all"` included, whatever the sources
+   * (a query parameter included) say now.
+   */
+  traversal?: boolean;
+}
+
+/**
+ * The shared part of the routing rules, the same in both adapters (the app's own detector,
+ * Next's `detectLocale`, runs before it and is the caller's), in this order:
+ *
+ * - a locale prefix in `pathname`;
+ * - the sources of `localeDetection.order`, read in one pass in the written order, a
+ *    source that names nothing skipped; under `never` the `slug` locale stands just
+ *    before `accept-language` and acts even with detection off;
+ * - under `as-needed` (and `prefix-and-default`) with `redirectOn: "root"`, on an
+ *    unprefixed path other than `/`,
+ *    only `query` is read, wherever it stands in `order`; when it names nothing, the
+ *    default locale (`implied`); with `options.traversal` any unprefixed path is, and
+ *    nothing is read;
+ * - `defaultLocale`.
+ *
+ * With `options.scope` (domains) the host's locales, default and mode (a domain's own
+ * `localePrefix`) stand in place of the configured ones.
+ *
+ * `pathname` is `undefined` for a request that is not a page (no prefix, no implied default).
+ * An answer outside `locales` (a custom `Accept-Language` matcher's) falls back to
+ * `defaultLocale`.
+ */
+export function selectLocale(
+  config: Pick<
+    NormalizedRoutingOptions,
+    "locales" | "defaultLocale" | "localePrefix" | "localeDetection"
+  > & { localePrefixes?: LocalePrefixes },
+  pathname: string | undefined,
+  read: ReadSource,
+  slug?: string,
+  options?: SelectOptions,
+): SelectedLocale {
+  const { localeDetection } = config;
+  const {
+    locales,
+    defaultLocale,
+    localePrefix = config.localePrefix,
+  } = (options && options.scope) || config;
+  const ok = options && options.ok;
+  const prefixed =
+    pathname === undefined
+      ? undefined
+      : extractLocaleFromPath(pathname, config.locales, config.localePrefixes);
+  if (prefixed) return { locale: prefixed, via: "path" };
+  const traversal = !!(options && options.traversal);
+  const implied =
+    impliesDefault(localePrefix) &&
+    pathname !== undefined &&
+    (traversal ||
+      (pathname !== "/" &&
+        pathname !== "" &&
+        (!localeDetection || localeDetection.redirectOn !== "all")));
+  let found: string | undefined;
+  // With a host's scope (domains), an answer the host does not serve is no answer (the next source
+  // is read), as a reader matched against the candidates would say
+  const scoped = !!(options && options.scope);
+  const accept = (candidate: string | undefined) =>
+    candidate && (!ok || ok(candidate)) && (!scoped || locales.includes(candidate))
+      ? candidate
+      : undefined;
+  // With `ok`, a source is read against the locales that pass it (an `Accept-Language` of
+  // `en,de;q=0.5` with `en` switched off answers `de`, not nothing).
+  // A host's scope is the candidates too (`Accept-Language: fr,de` on a domain serving
+  // `de` only answers `de`, not the default)
+  const candidates = ok ? locales.filter(ok) : options && options.scope ? locales : undefined;
+  for (const source of localeDetection ? localeDetection.order : []) {
+    // In a traversal the entry showed the default locale: not even the query names another.
+    if (implied && (traversal || source !== "query")) continue;
+    // The slug is its own candidate just before `accept-language`: when it fails `ok`,
+    // the header is still read.
+    found =
+      (source === "accept-language" && accept(slug)) ||
+      accept(candidates ? read(source, candidates) : read(source));
+    if (found) break;
+  }
+  if (!found) found = accept(slug);
+  if (found && locales.includes(found)) return { locale: found, via: "detected" };
+  return { locale: defaultLocale, via: implied && !found ? "implied" : "default" };
+}
+
+/**
+ * The first of the routing rules, the app's own detector (Next's `detectLocale`), the same rule
+ * with and without domains: `undefined` when it answered nothing (the shared steps
+ * follow); an answer the host serves (`scope`'s locales, else every configured one) is the
+ * locale; any other answer, an invalid one or a valid one the host does not serve, is the HOST's
+ * default (`scope`'s, else `defaultLocale`): never a redirect to another domain.
+ */
+export function customLocale(
+  answer: string | undefined,
+  locales: readonly string[],
+  defaultLocale: string,
+  scope?: { defaultLocale: string; locales: readonly string[] },
+): SelectedLocale | undefined {
+  if (!answer) return undefined;
+  const served = scope ? scope.locales : locales;
+  return {
+    locale: served.includes(answer) ? answer : scope ? scope.defaultLocale : defaultLocale,
+    via: "custom",
+  };
+}
+
+/** A redirect status `redirectStatusCode` accepts. */
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
+/** The statuses `redirectStatusCode` accepts; anything else is `invalid_value`. */
+export const REDIRECT_STATUSES: readonly RedirectStatus[] = [301, 302, 303, 307, 308];
+
+/**
+ * THE status rule of the routing rules, the same in both adapters, decided AFTER the cookie
+ * decision: the configured status applies only when the locale came from the path (`path`:
+ * its prefix; `implied`: the default an unprefixed path names) and the response writes no
+ * cookie; every other redirect is 307. A locale chosen by a cookie, a header, the query, the
+ * app's detector or nothing may change on the next visit, and a cached permanent redirect would
+ * keep the old answer; a redirect that writes the cookie (a named switch) would lose the write
+ * once cached. The adapter says what `writesCookie` covers, by two rules both adapters keep:
+ * a redirect that DROPS the request's prefix carries a named switch and counts as writing
+ * (307); a redirect whose locale is the path's and that KEEPS the prefix writes no cookie
+ * itself (its target, a document with that prefix, writes it), so the configured status
+ * reaches every client, one without the cookie too.
+ */
+export function redirectStatus(
+  via: LocaleVia,
+  writesCookie: boolean,
+  configured: RedirectStatus | undefined,
+): RedirectStatus {
+  // A value outside the five is 307: production runs no configuration check.
+  return REDIRECT_STATUSES.includes(configured!) &&
+    (via === "path" || via === "implied") &&
+    !writesCookie
+    ? configured!
+    : 307;
 }

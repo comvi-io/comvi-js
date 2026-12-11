@@ -20,6 +20,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 /** Remove `<packageDir>/dist`. Returns whether there was one. */
 export function cleanDist(packageDir) {
@@ -45,7 +46,7 @@ export function cleanAllDists(root) {
   return cleaned.sort();
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   if (process.argv.includes("--all")) {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     console.log(`clean-dist: removed dist from ${cleanAllDists(root).length} packages`);

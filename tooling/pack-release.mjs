@@ -14,6 +14,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { checkPackedJsReachable } from "./check-package-contracts.mjs";
 import { copyLicense } from "./copy-license.mjs";
+import { isMain } from "./is-main.mjs";
 
 function publishablePackages(root) {
   const packagesDir = path.join(root, "packages");
@@ -46,17 +47,19 @@ function filesUnder(dir, base) {
  * disk (`dist/` and `bin/`) instead of an `npm pack --dry-run` listing: the same
  * walk, without one slow npm call per package.
  */
-export function findUnreachableDistFiles(root) {
-  return publishablePackages(root).flatMap(({ packageDir, manifest }) => {
-    const files = new Set([
-      ...filesUnder(path.join(packageDir, "dist"), packageDir),
-      ...filesUnder(path.join(packageDir, "bin"), packageDir),
-    ]);
-    return checkPackedJsReachable(manifest.name, packageDir, files, manifest);
-  });
+export function findUnreachableDistFiles(root, only = () => true) {
+  return publishablePackages(root)
+    .filter(({ manifest }) => only(manifest.name))
+    .flatMap(({ packageDir, manifest }) => {
+      const files = new Set([
+        ...filesUnder(path.join(packageDir, "dist"), packageDir),
+        ...filesUnder(path.join(packageDir, "bin"), packageDir),
+      ]);
+      return checkPackedJsReachable(manifest.name, packageDir, files, manifest);
+    });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const stale = findUnreachableDistFiles(root);
   if (stale.length > 0) {

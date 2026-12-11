@@ -7,13 +7,16 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  buildLocalizedPath,
+  compilePathnames,
+  type PathnamesMap,
   extractLocaleFromPath,
   setQueryParamInSuffix,
   splitPathAndSuffix,
   stripLocalePrefix,
 } from "../src/index";
 import type { LocalePrefixMode } from "../src/index";
+import { prefixPath } from "./helpers/test-only";
+import { toLocalized } from "./helpers/test-only";
 
 const LOCALES = ["en", "de", "uk"] as const;
 
@@ -28,7 +31,7 @@ describe("extractLocaleFromPath (identical in both stacks — nuxt locale-path.t
     ["/ensemble", undefined],
     ["/", undefined],
     ["", undefined],
-    ["/DE/about", undefined], // case-sensitive, as in both stacks
+    ["/DE/about", "de"], // any case, the configured spelling back (B1r2 item 5)
     ["/uk/de/about", "uk"], // only the FIRST segment is consulted
   ];
 
@@ -59,7 +62,7 @@ describe("stripLocalePrefix (reconciled: segment matching [next] + trailing-slas
     ["/de//about", "//about", "/about", "//about"],
     // no-first-segment-match oddities stay untouched
     ["//de/about", "//de/about", "/de/about", "//de/about"],
-    ["/DE/about", "/DE/about", "/DE/about", "/DE/about"],
+    ["/DE/about", "/about", "/DE/about", "/DE/about"], // B1r2 item 5: any case
   ];
 
   it.each(table)("stripLocalePrefix(%j) -> %j", (input, shared) => {
@@ -117,6 +120,19 @@ describe("setQueryParamInSuffix (nuxt-only feature, exported on shared primitive
   });
 });
 
+/** The URL of a canonical href in a locale: the map's value (`toLocalized`), then the prefix. */
+const buildLocalizedPath = (
+  path: string,
+  locale: string,
+  o: { defaultLocale: string; localePrefix: LocalePrefixMode; pathnames?: PathnamesMap },
+) =>
+  prefixPath(
+    toLocalized(compilePathnames(o.pathnames, false), path, locale),
+    locale,
+    o.defaultLocale,
+    o.localePrefix,
+  );
+
 describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname/pathnames-map)", () => {
   const base = { defaultLocale: "en", localePrefix: "always" as const };
 
@@ -157,7 +173,6 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
   describe("pathnames map (next-only feature, optional; nuxt passes none today)", () => {
     const pathnames = {
       "/about": { de: "/ueber-uns", uk: "/pro-nas" },
-      "/": { de: "/" },
     };
 
     it("maps the canonical path to the locale-specific slug before prefixing", () => {
@@ -209,32 +224,25 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
       expect(buildLocalizedPath("//about//", "de", { ...base, pathnames })).toBe("/de/ueber-uns/");
     });
 
-    it("prefers an exact key over its slash-normalized form", () => {
-      expect(
-        buildLocalizedPath("/about/", "de", {
-          ...base,
-          pathnames: { "/about/": { de: "/exact" }, "/about": { de: "/ueber-uns" } },
-        }),
-      ).toBe("/de/exact");
-    });
-
-    it("leaves the slashes alone when the normalized key is absent from the map too", () => {
+    it("keeps an unmapped path's trailing slash and collapses a leading run (design note A.3)", () => {
       expect(buildLocalizedPath("/contact/", "de", { ...base, pathnames })).toBe("/de/contact/");
-      expect(buildLocalizedPath("//contact", "de", { ...base, pathnames })).toBe("/de//contact");
+      expect(buildLocalizedPath("//contact", "de", { ...base, pathnames })).toBe("/de/contact");
+      expect(buildLocalizedPath("//contact//x", "de", { ...base, pathnames })).toBe(
+        "/de/contact//x",
+      );
     });
 
-    it("matches a map key that itself ends in a slash", () => {
-      const pathnames = { "/about/": { de: "/ueber-uns" } };
-      expect(buildLocalizedPath("/about", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-      expect(buildLocalizedPath("//about", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-      // The exact key wins and returns its value verbatim.
-      expect(buildLocalizedPath("/about/", "de", { ...base, pathnames })).toBe("/de/ueber-uns");
-    });
+    // A key or value that itself ends in a slash is a configuration error now
+    // (`validatePathnames`, code `trailing_slash`), so the lookup does not cater to it.
 
-    it("does not double the slash when a mapped slug already ends in one", () => {
-      expect(
-        buildLocalizedPath("/about/", "de", { ...base, pathnames: { "/about": { de: "/x/" } } }),
-      ).toBe("/de/x/");
+    it("emits a mapped value in the encoded form (2.3)", () => {
+      const readable = { "/about": { de: "/über-uns", uk: "/про-нас" } };
+      expect(buildLocalizedPath("/about", "de", { ...base, pathnames: readable })).toBe(
+        "/de/%C3%BCber-uns",
+      );
+      expect(buildLocalizedPath("/about/", "uk", { ...base, pathnames: readable })).toBe(
+        "/uk/%D0%BF%D1%80%D0%BE-%D0%BD%D0%B0%D1%81/",
+      );
     });
   });
 
@@ -255,7 +263,11 @@ describe("buildLocalizedPath (nuxt buildLocalizedPath ∪ next createGetPathname
 
     it("falls back to the canonical path when a pathnames entry is undefined", () => {
       expect(
-        buildLocalizedPath("/about", "de", { ...base, pathnames: { "/about": { de: undefined } } }),
+        // from JavaScript only: the type has no `undefined` (review R1, the check's locale_value)
+        buildLocalizedPath("/about", "de", {
+          ...base,
+          pathnames: { "/about": { de: undefined as never } },
+        }),
       ).toBe("/de/about");
     });
   });

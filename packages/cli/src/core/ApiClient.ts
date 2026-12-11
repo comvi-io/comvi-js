@@ -3,17 +3,13 @@
  *
  * Endpoints (project determined by API key):
  * - GET /v1/project - Validate API key and get project info
- * - GET /v1/projects/:projectId/schema - Fetch project schema
- * - GET /v1/projects/:projectId/schema/stream - SSE for real-time schema updates
  * - GET /v1/translations - Fetch translations
  * - POST /v1/projects/:projectId/import/commit - Bulk push translations
  * - POST /v1/projects/:projectId/mt/fill - Machine-translate missing values
  * - GET /v1/projects/:projectId/keys/batch/mt/:jobId/status - One MT job
  */
 
-import type { EventSource } from "eventsource";
 import type {
-  ProjectSchema,
   ProjectInfo,
   TranslationsResponse,
   ApiTranslationsResponse,
@@ -22,8 +18,15 @@ import type {
   ForceMode,
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
-import { isHttpUrl } from "./apiBaseUrl";
-import { DEFAULT_COMMIT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS } from "./timeouts";
+import { counted } from "../utils/count";
+import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
+import {
+  DEFAULT_COMMIT_TIMEOUT_MS,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_WRITE_TIMEOUT_MS,
+  MAX_TIMER_MS,
+  isValidTimeoutMs,
+} from "./timeouts";
 import {
   isMtFillResponse,
   isMtJobStatus,
@@ -38,6 +41,11 @@ export interface ApiClientOptions {
   apiBaseUrl: string;
   /** Milliseconds for each read request. */
   timeout?: number;
+  /**
+   * Milliseconds for each write other than the push commit. Defaults to
+   * `timeout` when that is given, else 150 s.
+   */
+  writeTimeout?: number;
   /**
    * Milliseconds for the push commit, which can take minutes on a large
    * catalog. Defaults to `timeout` when that is given, else five minutes.
@@ -283,12 +291,6 @@ function oneLine(value: unknown): string | undefined {
 
 const MAX_RETRIES = 2;
 
-/** First wait before reopening a lost schema stream; doubles up to the max. */
-const SSE_RECONNECT_BASE_MS = 1_000;
-const SSE_RECONNECT_MAX_MS = 30_000;
-/** The platform pings every 15 s; three missed pings means the stream is dead. */
-const SSE_IDLE_LIMIT_MS = 45_000;
-const SSE_WATCHDOG_INTERVAL_MS = 15_000;
 const RETRY_BASE_DELAY_MS = 500;
 const RETRY_AFTER_CAP_MS = 30_000;
 
@@ -321,8 +323,6 @@ export const API_ENDPOINTS = {
   project: "/v1/project",
   projectLocales: "/v1/project/locales",
   translations: "/v1/translations",
-  projectSchema: (projectId: number) => `/v1/projects/${projectId}/schema`,
-  projectSchemaStream: (projectId: number) => `/v1/projects/${projectId}/schema/stream`,
   projectNamespaces: (projectId: number) => `/v1/projects/${projectId}/namespaces`,
   projectImportCommit: (projectId: number) => `/v1/projects/${projectId}/import/commit`,
   projectMtFill: (projectId: number) => `/v1/projects/${projectId}/mt/fill`,
@@ -334,11 +334,8 @@ export class ApiClient {
   private apiKey: string;
   private apiBaseUrl: string;
   private timeout: number;
+  private writeTimeout: number;
   private commitTimeout: number;
-  private eventSource?: EventSource;
-  /** Stops the active schema subscription: its stream and its timers. */
-  private stopSubscription?: () => void;
-  private subscriptionGeneration = 0;
   private projectInfo?: ProjectInfo;
   private projectInfoPromise?: Promise<ProjectInfo>;
 
@@ -357,22 +354,27 @@ export class ApiClient {
       );
     }
 
-    if (!isHttpUrl(options.apiBaseUrl)) {
+    if (!isApiUrl(options.apiBaseUrl)) {
       throw new TypegenError(
-        `Invalid API base URL: ${options.apiBaseUrl}`,
+        `Invalid API base URL: it must be ${API_URL_RULE}`,
         ErrorCodes.INVALID_INPUT,
       );
     }
 
-    for (const timeout of [options.timeout, options.commitTimeout]) {
-      if (timeout !== undefined && (typeof timeout !== "number" || timeout <= 0)) {
-        throw new TypegenError("Timeout must be a positive number", ErrorCodes.INVALID_INPUT);
+    for (const name of ["timeout", "writeTimeout", "commitTimeout"] as const) {
+      const value: unknown = options[name];
+      if (value !== undefined && !isValidTimeoutMs(value)) {
+        throw new TypegenError(
+          `Timeout must be a positive number of milliseconds up to ${MAX_TIMER_MS}: ${name} is ${String(value)}`,
+          ErrorCodes.INVALID_INPUT,
+        );
       }
     }
 
     this.apiKey = options.apiKey.trim();
     this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, ""); // Remove trailing slash
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
+    this.writeTimeout = options.writeTimeout ?? options.timeout ?? DEFAULT_WRITE_TIMEOUT_MS;
     this.commitTimeout = options.commitTimeout ?? options.timeout ?? DEFAULT_COMMIT_TIMEOUT_MS;
   }
 
@@ -383,6 +385,8 @@ export class ApiClient {
    * out. Retries 429, 5xx, and network errors only when `retryTransient` is
    * set. Mutation requests opt out because a failed-after-send commit may
    * already have been applied server-side. A timeout is never retried.
+   * Without `timeoutMs`, a GET gets the read timeout and any other method the
+   * write timeout.
    */
   private async requestJson<T>(
     url: string,
@@ -390,7 +394,7 @@ export class ApiClient {
     opts: RequestJsonOptions,
   ): Promise<T> {
     const retryTransient = opts.retryTransient ?? true;
-    const timeoutMs = opts.timeoutMs ?? this.timeout;
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutFor(init.method);
     let attempt = 0;
 
     for (;;) {
@@ -439,6 +443,10 @@ export class ApiClient {
     }
   }
 
+  private defaultTimeoutFor(method = "GET"): number {
+    return method.toUpperCase() === "GET" ? this.timeout : this.writeTimeout;
+  }
+
   private authHeaders(): Record<string, string> {
     return {
       Authorization: `Bearer ${this.apiKey}`,
@@ -459,7 +467,8 @@ export class ApiClient {
         { method: "GET", headers: this.authHeaders() },
         { failure: "Failed to validate API key" },
       );
-      if (!isRecord(projectInfo) || typeof projectInfo.id !== "number") {
+      // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
+      if (!isRecord(projectInfo) || !isProjectId(projectInfo.id)) {
         throw invalidResponse("project");
       }
       this.projectInfo = projectInfo;
@@ -476,43 +485,6 @@ export class ApiClient {
         );
       }
       throw wrapError(error, "Failed to validate API key", ErrorCodes.API_CONNECTION_FAILED);
-    }
-  }
-
-  /**
-   * Fetch project schema from TMS
-   * GET /v1/projects/:projectId/schema
-   */
-  async fetchSchema(): Promise<ProjectSchema> {
-    const project = await this.getProjectInfo();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectSchema(project.id)}`;
-
-    try {
-      const schema = await this.requestJson<ProjectSchema>(
-        url,
-        { method: "GET", headers: this.authHeaders() },
-        {
-          failure: "Failed to fetch schema",
-          forbidden: "Access denied to this project",
-          scopeHint: "comvi typegen needs an API key with the schema:read scope.",
-        },
-      );
-      if (!isRecord(schema) || !isRecord(schema.keys)) {
-        throw invalidResponse("schema");
-      }
-      return schema;
-    } catch (error) {
-      if (error instanceof TypegenError) {
-        throw error;
-      }
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new TypegenError(
-          `Request timeout after ${this.timeout}ms`,
-          ErrorCodes.API_TIMEOUT,
-          error,
-        );
-      }
-      throw wrapError(error, "Failed to fetch schema", ErrorCodes.API_CONNECTION_FAILED);
     }
   }
 
@@ -543,9 +515,7 @@ export class ApiClient {
           scopeHint: "Reading translations needs an API key with the translations:read scope.",
         },
       );
-      if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) {
-        throw invalidResponse("translations");
-      }
+      if (!isTranslationsResponse(body)) throw invalidResponse("translations");
       return normalizeTranslationsResponse(body);
     } catch (error) {
       if (error instanceof TypegenError) {
@@ -564,7 +534,7 @@ export class ApiClient {
 
   /**
    * The locale codes this key may read and write, in the project's spelling
-   * (the key owner's language restrictions applied).
+   * (the language restrictions of the key's owner applied).
    * GET /v1/project/locales — `undefined` from a platform that lacks it.
    */
   async fetchProjectLocales(): Promise<string[] | undefined> {
@@ -648,25 +618,6 @@ export class ApiClient {
   }
 
   /**
-   * Fetch the namespace currently marked default by the project.
-   */
-  async fetchDefaultNamespace(): Promise<string> {
-    const namespaces = await this.fetchNamespaces();
-    const defaults = namespaces.filter((ns) => ns.isDefault);
-
-    if (defaults.length !== 1) {
-      throw new TypegenError(
-        defaults.length === 0
-          ? "Project has no default namespace"
-          : "Project has multiple default namespaces",
-        ErrorCodes.API_INVALID_RESPONSE,
-      );
-    }
-
-    return defaults[0].namespace;
-  }
-
-  /**
    * Push translations to TMS
    * POST /v1/projects/:projectId/import/commit
    */
@@ -690,7 +641,7 @@ export class ApiClient {
 
     if (options.forceMode === "abort" && conflictCount > 0) {
       throw new TypegenError(
-        `Conflict detected for ${conflictCount} translations. Use --force-mode override or keep.`,
+        `Conflict detected for ${counted(conflictCount, "translation")}. Use --force-mode override or keep.`,
         ErrorCodes.CONFLICT,
       );
     }
@@ -820,12 +771,18 @@ export class ApiClient {
   async fillMissing(body: MtFillRequest): Promise<MtFillResponse> {
     const project = await this.getProjectInfo();
     const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectMtFill(project.id)}`;
+    // A dry run only counts, so it keeps the read budget; an enqueue is a write.
+    const timeoutMs = body.dryRun === true ? this.timeout : this.writeTimeout;
 
     const request = () =>
       this.requestJson<unknown>(
         url,
         { method: "POST", headers: this.authHeaders(), body: JSON.stringify(body) },
-        { retryTransient: body.dryRun === true, failure: "Failed to request machine translation" },
+        {
+          retryTransient: body.dryRun === true,
+          failure: "Failed to request machine translation",
+          timeoutMs,
+        },
       );
 
     let response: unknown;
@@ -856,7 +813,7 @@ export class ApiClient {
       }
       if (error instanceof Error && error.name === "AbortError") {
         throw new TypegenError(
-          `Request timeout after ${this.timeout}ms`,
+          `Request timeout after ${timeoutMs}ms`,
           ErrorCodes.API_TIMEOUT,
           error,
         );
@@ -943,207 +900,6 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Subscribe to real-time schema updates via Server-Sent Events
-   * GET /v1/projects/:projectId/schema/stream
-   *
-   * eventsource gives up for good on any non-200 (a 502 during a deploy
-   * included) and never notices a connection that has gone quiet, so the
-   * stream is supervised here: a lost stream is reopened with growing waits,
-   * one that sends nothing (not even the platform's 15 s ping) for 45 s is
-   * replaced, and a 401/403 is reported through `onFatal` instead of retried.
-   * Every reopened stream starts with the full current schema.
-   *
-   * @returns Cleanup function that closes the stream and stops reconnecting
-   */
-  async subscribeToSchemaUpdates(
-    onSchema: (schema: ProjectSchema) => Promise<void>,
-    options: {
-      /** The stream cannot recover: the key was rejected or lost access. */
-      onFatal?: (error: TypegenError) => void;
-      /** A line for the user about the stream's state. */
-      onNotice?: (message: string) => void;
-    } = {},
-  ): Promise<() => void> {
-    const project = await this.getProjectInfo();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectSchemaStream(project.id)}`;
-    const notice =
-      options.onNotice ?? ((message: string) => console.warn(`[@comvi/cli] ${message}`));
-
-    this.stopSubscription?.();
-    const generation = ++this.subscriptionGeneration;
-    this.eventSource?.close();
-    this.eventSource = undefined;
-
-    // Lazy import: eventsource is only needed for watch mode, and the static
-    // import would slow down every CLI invocation
-    const { EventSource } = await import("eventsource");
-
-    if (generation !== this.subscriptionGeneration) {
-      return () => undefined;
-    }
-
-    const apiKey = this.apiKey;
-    // The stream this subscription opened: it closes only its own.
-    let current: EventSource | undefined;
-    let stopped = false;
-    let lastActivity = Date.now();
-    let attempt = 0;
-    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    const isCurrent = (source: EventSource) =>
-      !stopped && generation === this.subscriptionGeneration && current === source;
-
-    // Serialize updates: EventSource does not await handlers, so a burst of
-    // events would otherwise run concurrent onSchema file writes
-    let queue: Promise<void> = Promise.resolve();
-
-    const scheduleReconnect = (reason: string) => {
-      if (stopped || reconnectTimer) return;
-      const waitMs = Math.min(SSE_RECONNECT_BASE_MS * 2 ** attempt, SSE_RECONNECT_MAX_MS);
-      attempt++;
-      notice(`Schema stream ${reason}; reconnecting in ${Math.round(waitMs / 1000)}s...`);
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = undefined;
-        open();
-      }, waitMs);
-    };
-
-    const open = () => {
-      if (stopped || generation !== this.subscriptionGeneration) return;
-      current?.close();
-      lastActivity = Date.now();
-
-      const eventSource: EventSource = new EventSource(url, {
-        fetch: async (input, init) => {
-          const headers = new Headers(init?.headers);
-          headers.set("Authorization", `Bearer ${apiKey}`);
-          const response = await fetch(input, { ...init, headers });
-          lastActivity = Date.now();
-          // eventsource drops a refused response without reading or aborting
-          // it; release the socket here.
-          if (!response.ok) {
-            await response.body?.cancel().catch(() => undefined);
-            return new Response(null, {
-              status: response.status,
-              statusText: response.statusText,
-              headers: response.headers,
-            });
-          }
-          if (!response.body) return response;
-          // Every chunk counts as life, the platform's `: ping` comments
-          // included, which never reach onmessage.
-          const tapped = response.body.pipeThrough(
-            new TransformStream<Uint8Array, Uint8Array>({
-              transform(chunk, controller) {
-                lastActivity = Date.now();
-                controller.enqueue(chunk);
-              },
-            }),
-          );
-          return new Response(tapped, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-          });
-        },
-      });
-      current = eventSource;
-      this.eventSource = eventSource;
-
-      eventSource.onopen = () => {
-        if (!isCurrent(eventSource)) return;
-        if (attempt > 0) notice("Schema stream reconnected.");
-        attempt = 0;
-      };
-
-      eventSource.onmessage = (event: MessageEvent) => {
-        lastActivity = Date.now();
-        queue = queue
-          .then(async () => {
-            if (!isCurrent(eventSource)) {
-              return;
-            }
-            const schema = JSON.parse(event.data) as ProjectSchema;
-            await onSchema(schema);
-          })
-          .catch((error) => {
-            console.error("[@comvi/cli] Failed to process SSE event:", error);
-          });
-      };
-
-      eventSource.onerror = (event?: { code?: number; message?: string }) => {
-        if (!isCurrent(eventSource)) return;
-        const status = event?.code;
-        if (status === 401 || status === 403) {
-          stop();
-          options.onFatal?.(
-            new TypegenError(
-              status === 401
-                ? "Invalid API key: the schema stream was refused"
-                : "Access denied to the schema stream: the API key needs the schema:read scope",
-              ErrorCodes.API_AUTH_FAILED,
-              undefined,
-              { status },
-            ),
-          );
-          return;
-        }
-        // eventsource retries a failed connection itself every few seconds,
-        // and gives up for good on a non-200; either way the waits are ours.
-        eventSource.close();
-        const reason =
-          status && status !== 200
-            ? `answered ${status}`
-            : event?.message
-              ? `failed (${event.message})`
-              : "was interrupted";
-        scheduleReconnect(reason);
-      };
-    };
-
-    const watchdog = setInterval(() => {
-      if (stopped || generation !== this.subscriptionGeneration) {
-        clearInterval(watchdog);
-        return;
-      }
-      if (reconnectTimer) return;
-      if (Date.now() - lastActivity >= SSE_IDLE_LIMIT_MS) {
-        current?.close();
-        scheduleReconnect(`sent no data for ${SSE_IDLE_LIMIT_MS / 1000}s`);
-      }
-    }, SSE_WATCHDOG_INTERVAL_MS);
-
-    const stop = () => {
-      if (stopped) return;
-      stopped = true;
-      clearInterval(watchdog);
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      reconnectTimer = undefined;
-      current?.close();
-      if (this.stopSubscription === stop) this.stopSubscription = undefined;
-      if (generation === this.subscriptionGeneration) {
-        this.subscriptionGeneration++;
-        this.eventSource = undefined;
-      }
-    };
-    this.stopSubscription = stop;
-
-    open();
-    return stop;
-  }
-
-  /**
-   * Close any open SSE connection
-   */
-  close(): void {
-    this.stopSubscription?.();
-    this.subscriptionGeneration++;
-    if (this.eventSource) {
-      this.eventSource.close();
-      this.eventSource = undefined;
-    }
-  }
-
   private async getProjectInfo(): Promise<ProjectInfo> {
     if (this.projectInfo) {
       return this.projectInfo;
@@ -1155,6 +911,23 @@ export class ApiClient {
 
     return this.projectInfoPromise;
   }
+}
+
+/**
+ * The whole answer, before anything is planned from it: locale names are strings, every
+ * namespace and locale level is an object, and every value is a string. A `null` catalog
+ * used to become `{}` and a pull wrote it over a good local file.
+ */
+function isTranslationsResponse(body: unknown): body is ApiTranslationsResponse {
+  if (!isRecord(body) || !Array.isArray(body.locales) || !isRecord(body.namespaces)) return false;
+  if (!body.locales.every((locale) => typeof locale === "string")) return false;
+  return Object.values(body.namespaces).every(
+    (locales) =>
+      isRecord(locales) &&
+      Object.values(locales).every(
+        (values) => isRecord(values) && Object.values(values).every((v) => typeof v === "string"),
+      ),
+  );
 }
 
 function normalizeTranslationsResponse(response: ApiTranslationsResponse): TranslationsResponse {
@@ -1247,6 +1020,10 @@ function toImportConflictResolution(
     case "abort":
       return "fail";
   }
+}
+
+function isProjectId(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

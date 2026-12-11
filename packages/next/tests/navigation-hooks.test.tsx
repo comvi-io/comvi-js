@@ -1,5 +1,5 @@
 /**
- * `@comvi/next/navigation` hooks against a stubbed Next router.
+ * The navigation hooks of the `@comvi/next` root against a stubbed Next router.
  *
  * `next/navigation` is the framework boundary: there is no App Router in a
  * vitest process, so it is stubbed and the assertions are about what the hooks
@@ -9,9 +9,9 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { FakeI18n } from "@comvi/test-utils/fakeI18n";
+import { payloadFor } from "./helpers/payload";
 
-import { I18nProvider } from "../src/client/I18nProvider";
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
 import { usePathname, useLocalizedRouter } from "../src/navigation";
 import type { RoutingConfig } from "../src/routing/types";
 
@@ -57,20 +57,22 @@ interface HarnessOptions {
   locale?: string;
 }
 
-const renderUnderProvider = <T,>(hook: () => T, options: HarnessOptions = {}) => {
-  const { pathname = "/", routing, locale = "de" } = options;
-  nextNavigation.pathname = pathname;
+/** The locale of the payload the harness renders with; a rerender after a change hands it over. */
+const current = { locale: "de" };
 
-  const fake = new FakeI18n({ language: locale });
+const renderUnderProvider = <T,>(hook: () => T, options: HarnessOptions = {}) => {
+  const { pathname = "/", routing } = options;
+  nextNavigation.pathname = pathname;
+  current.locale = options.locale ?? "de";
   const rendered = renderHook(hook, {
     wrapper: ({ children }: { children: React.ReactNode }) => (
-      <I18nProvider i18n={fake.asI18n()} locale={locale} routing={routing} autoInit={false}>
+      <I18nProvider payload={payloadFor(current.locale)} routing={routing}>
         {children}
       </I18nProvider>
     ),
   });
 
-  return { ...rendered, fake };
+  return rendered;
 };
 
 describe("usePathname", () => {
@@ -171,7 +173,7 @@ describe("useLocalizedRouter", () => {
 
     result.current.push("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns", {});
   });
 
   it("localizes push targets with an explicitly requested locale", () => {
@@ -180,11 +182,11 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.push("/about", "en");
+    result.current.push("/about", { locale: "en" });
 
     // Another locale than the page's is a switch: the locale-prefixed URL,
     // which the middleware redirects to `/about`. See `localeSwitch.ts`.
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/en/about", {});
   });
 
   it("localizes replace targets", () => {
@@ -193,9 +195,9 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.replace("/about", "en");
+    result.current.replace("/about", { locale: "en" });
 
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/en/about");
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/en/about", {});
   });
 
   it("localizes prefetch targets", () => {
@@ -204,10 +206,49 @@ describe("useLocalizedRouter", () => {
       locale: "de",
     });
 
-    result.current.prefetch("/about", "en");
+    result.current.prefetch("/about", { locale: "en" });
 
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", {});
   });
+
+  it("passes Next's own navigation options through", () => {
+    const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+      routing: ROUTING,
+      locale: "de",
+    });
+
+    result.current.push("/about", { scroll: false });
+
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/ueber-uns", { scroll: false });
+  });
+
+  it("prefetch passes Next's own options through, without the locale", () => {
+    const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+      routing: ROUTING,
+      locale: "de",
+    });
+    const onInvalidate = () => {};
+
+    result.current.prefetch("/about", { locale: "en", onInvalidate });
+
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", { onInvalidate });
+  });
+
+  it.each(["push", "replace", "prefetch"] as const)(
+    "%s(href, locale) of 0.7 throws and names the options object",
+    (method) => {
+      const { result } = renderUnderProvider(() => useLocalizedRouter(), {
+        routing: ROUTING,
+        locale: "de",
+      });
+
+      expect(() =>
+        (result.current[method] as (href: string, locale: string) => void)("/about", "en"),
+      ).toThrow(
+        `[@comvi/next] router.${method}(href, "en") is not a signature: use router.${method}(href, { locale: "en" }).`,
+      );
+    },
+  );
 
   it("prefixes the bare locale segment when no routing config is provided", () => {
     const { result } = renderUnderProvider(() => useLocalizedRouter(), { locale: "de" });
@@ -216,9 +257,9 @@ describe("useLocalizedRouter", () => {
     result.current.replace("/about");
     result.current.prefetch("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about");
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/de/about");
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/de/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/de/about", {});
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/de/about", {});
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/de/about", {});
   });
 
   it("passes the history controls through to the Next router untouched", () => {
@@ -236,21 +277,20 @@ describe("useLocalizedRouter", () => {
     expect(nextNavigation.router.refresh).toHaveBeenCalledOnce();
   });
 
-  it("follows a locale switch instead of the locale captured at mount", async () => {
-    const { result, fake } = renderUnderProvider(() => useLocalizedRouter(), {
+  it("follows a payload of another locale instead of the locale captured at mount", async () => {
+    const { result, rerender } = renderUnderProvider(() => useLocalizedRouter(), {
       routing: ROUTING,
       locale: "de",
     });
 
-    await act(async () => {
-      await fake.setLocale("en");
-    });
+    current.locale = "en";
+    await act(async () => rerender());
     result.current.push("/about");
     result.current.replace("/about");
     result.current.prefetch("/about");
 
-    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about");
-    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/about");
-    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about");
+    expect(nextNavigation.router.push).toHaveBeenCalledWith("/about", {});
+    expect(nextNavigation.router.replace).toHaveBeenCalledWith("/about", {});
+    expect(nextNavigation.router.prefetch).toHaveBeenCalledWith("/about", {});
   });
 });

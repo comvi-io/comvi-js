@@ -215,7 +215,7 @@ export const DEFAULT_SCAFFOLDS = {
   next: "npx create-next-app@latest my-app --src-dir",
   vue: "npm create vite@latest my-app -- --template vue-ts",
   nuxt: "npm create nuxt@latest my-app",
-  svelte: "npx sv create my-app",
+  svelte: "npm create vite@latest my-app -- --template svelte-ts",
   solid: "npm create vite@latest my-app -- --template solid-ts",
   vanilla: "npm create vite@latest my-app -- --template vanilla-ts",
 };
@@ -343,10 +343,10 @@ export const CDN_CATALOG = {
 /**
  * What the running app must show, and where to look for it.
  *
- * Vanilla renders nothing — its page promises a `console.log` — so its text is
- * looked for in the console as well as on the page. Next's routes live under
+ * Vanilla's page switches to `uk` once it has rendered, so the Ukrainian text is
+ * what it must show; it is looked for in the console as well as on the page. Next's routes live under
  * `[locale]`: `/` reaches `/en` through the middleware rewrite, and the page's
- * Switch link must then render the Ukrainian greeting at `/uk`. `htmlAttrs`
+ * `uk` link must then render the Ukrainian greeting at `/uk`. `htmlAttrs`
  * are read from the server's HTML, before any client script runs.
  */
 export function expectation(fw, page) {
@@ -354,7 +354,7 @@ export function expectation(fw, page) {
   if (fw === "vanilla") {
     return {
       path: "/",
-      text: cdn ? "Привіт з CDN, Аліса!" : "Привіт, Аліса!",
+      text: cdn ? "Привіт з CDN, Alice!" : "Привіт, Alice!",
       where: "page text or console",
     };
   }
@@ -374,7 +374,7 @@ export function expectation(fw, page) {
     ...want,
     htmlAttrs: { lang: "en" },
     switchTo: {
-      link: "Switch",
+      link: "uk",
       path: "/uk",
       text: cdn ? "Привіт з CDN, Alice!" : "Привіт, Alice!",
     },

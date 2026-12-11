@@ -1,7 +1,5 @@
 import { withComvi } from "@comvi/next/plugin";
 
-// Points `@comvi/next/config` at `src/i18n/config.ts`, under webpack and
-// Turbopack alike. `getI18n()`, `loadMessages()` and `<ComviProvider>` from
-// `@comvi/next/server` read the instance from there, and so does the client half
-// of `<ComviProvider>`: no `setI18n()` module and no "use client" wrapper here.
-export default withComvi({ config: "./src/i18n/config.ts" })({});
+// `types` writes src/types/i18n.d.ts from the English catalogs: once before `next build`
+// type-checks, and on every catalog change in `next dev`, so `t()` checks keys and parameters.
+export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({});

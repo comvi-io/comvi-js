@@ -42,12 +42,15 @@ export function useLocaleRoute() {
     // (`/en/https://example.com/a`), plus a vue-router "No match found"
     // warning — a value a caller could still bind to a link. For the href
     // itself, `useLocalePath` returns the URL untouched.
-    if (isExternalTarget(path)) {
+    // No URL in that locale: no route either.
+    if (path === "" || isExternalTarget(path)) {
       return undefined;
     }
 
     try {
-      return router.resolve(path);
+      // vue-router resolves a path no page matches without throwing: no route either
+      const resolved = router.resolve(path);
+      return resolved.matched.length ? resolved : undefined;
     } catch {
       // Route might not exist in the router
       return undefined;

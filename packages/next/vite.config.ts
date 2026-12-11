@@ -12,6 +12,18 @@ export default defineConfig({
       bundleTypes: false,
     }),
     addUseClient(""),
+    // The development-only tombstones of the roots (`src/routing/tombstones.ts`): the
+    // production family re-exports an empty module instead, so its roots have no such names.
+    // A resolve hook, not an alias: the declarations keep the one shared source.
+    {
+      name: "prod-tombstones",
+      enforce: "pre",
+      resolveId(id) {
+        return id === "./routing/tombstones" || id === "./routing/navTombstones"
+          ? resolve(__dirname, "./src/routing/tombstones.prod.ts")
+          : null;
+      },
+    },
   ],
   build: nextBuild(__dirname, ""),
   resolve: {

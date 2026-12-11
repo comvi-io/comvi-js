@@ -6,18 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "comvi typegen --from src/locales --source-locale en && tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@comvi/core": "^0.7.1",
-    "@comvi/plugin-fetch-loader": "^0.7.1",
-    "@comvi/plugin-locale-detector": "^0.7.1",
     "@comvi/solid": "^0.7.1",
     "@solidjs/router": "^1.0.0",
     "solid-js": "^1.9.12"
   },
   "devDependencies": {
+    "@comvi/cli": "^0.7.1",
+    "@comvi/vite-plugin": "^0.7.1",
     "typescript": "~6.0.2",
     "vite": "^8.0.3",
     "vite-plugin-solid": "^2.11.11"

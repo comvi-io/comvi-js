@@ -7,14 +7,15 @@ import { Features } from "./pages/Features";
 import { Account } from "./pages/Account";
 import { i18n } from "./i18n";
 
-// The provider starts loading the first catalog and shows `fallback` until it
-// is in, so no frame renders a raw key.
+// `loading` shows until the first catalogs are in, so no frame renders a raw key.
+// Later loads (a page's namespace, a language switch) keep the app on screen.
 render(
   () => (
-    <I18nProvider i18n={i18n} fallback={<div class="boot" role="status" aria-busy="true" />}>
+    <I18nProvider i18n={i18n} loading={<div class="boot" role="status" aria-busy="true" />}>
       <Router root={App}>
         <Route path="/" component={Start} />
         <Route path="/features" component={Features} />
+        {/* The page loads its own namespace (pages/Account.tsx). */}
         <Route path="/about" component={Account} />
       </Router>
     </I18nProvider>

@@ -1,0 +1,8 @@
+{
+  "hi": "Hello, {name}!",
+  "post": "Post {slug}",
+  "terms": "Read <link><b>the terms</b></link>.",
+  "cart": "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}",
+  "notFound": "Page not found",
+  "item": "Item {id}"
+}

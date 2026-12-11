@@ -6,9 +6,9 @@
     "build": "nuxi build"
   },
   "dependencies": {
-    "nuxt": "4.6.1",
-    "vue": "3.5.43",
-    "vue-router": "5.4.0",
-    "@nuxtjs/i18n": "10.6.0"
+    "nuxt": "4.7.1",
+    "vue": "3.5.47",
+    "vue-router": "5.6.1",
+    "@nuxtjs/i18n": "10.8.0"
   }
 }

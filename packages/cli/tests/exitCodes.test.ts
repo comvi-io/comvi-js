@@ -30,9 +30,8 @@ const PROJECT_ID = 7;
 const PATHS = {
   project: "/v1/project",
   projectLocales: "/v1/project/locales",
-  namespaces: `/v1/projects/${PROJECT_ID}/namespaces`,
   translations: "/v1/translations",
-  schema: `/v1/projects/${PROJECT_ID}/schema`,
+  schema: `/v1/projects/${PROJECT_ID}/schema/v2`,
   commit: `/v1/projects/${PROJECT_ID}/import/commit`,
 } as const;
 
@@ -41,7 +40,8 @@ const BASE: Routes = {
   [PATHS.projectLocales]: {
     body: { sourceLocale: "en", locales: [{ code: "en" }, { code: "pt-BR" }] },
   },
-  [PATHS.namespaces]: { body: [{ namespace: "common", isDefault: true }] },
+  [PATHS.schema]: { body: { v: 2, sourceLocale: "en", namespaces: {} } },
+  [`/v1/projects/${PROJECT_ID}/namespaces`]: { body: [{ namespace: "default", isDefault: true }] },
 };
 
 const COMMIT_OK = {
@@ -61,7 +61,7 @@ const COMMIT_OK = {
 };
 
 const TRANSLATIONS_OK = {
-  body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hello" } } } },
+  body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
 };
 
 let root: string;
@@ -87,7 +87,8 @@ async function run(command: Command, args: string[]): Promise<number> {
 
 beforeEach(async () => {
   vi.stubEnv("COMVI_API_KEY", "test-key");
-  vi.stubEnv("COMVI_API_BASE_URL", "");
+  // The test origin is the developer's own (a key from the environment goes only there).
+  vi.stubEnv("COMVI_API_BASE_URL", "https://api.test.com");
   vi.stubEnv("COMVI_TIMEOUT_MS", undefined);
   exits = stubProcessExit();
   output = captureConsole();
@@ -130,7 +131,7 @@ describe("pull", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en", "pt-BR"], namespaces: { common: { "pt-BR": { hi: "Oi" } } } },
+        body: { locales: ["en", "pt-BR"], namespaces: { default: { "pt-BR": { hi: "Oi" } } } },
       },
     });
 
@@ -156,7 +157,7 @@ describe("push", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
 
@@ -174,7 +175,7 @@ describe("push", () => {
           errors: [
             {
               key: "greeting",
-              namespace: "common",
+              namespace: "default",
               message: "Conflict: local value differs from server value",
             },
           ],
@@ -192,7 +193,7 @@ describe("push", () => {
         body: {
           success: false,
           stats: COMMIT_OK.body.stats,
-          errors: [{ key: "greeting", namespace: "common", message: "exceeds character limit" }],
+          errors: [{ key: "greeting", namespace: "default", message: "exceeds character limit" }],
         },
       },
     });
@@ -204,7 +205,7 @@ describe("push", () => {
     http = stubFetch({
       ...BASE,
       [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { common: { en: { greeting: "Hola" } } } },
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
       },
     });
     const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
@@ -265,7 +266,7 @@ describe("push", () => {
         await run(createPushCommand(), ["--force-mode", "override", "--skip-unknown-locales"]),
       ).toBe(0);
       expect(http.jsonBodyFor(PATHS.commit).namespaces).toEqual({
-        common: { en: { greeting: "Hello" } },
+        default: { en: { greeting: "Hello" } },
       });
       expect(output.stderr).toContain("fr");
     });
@@ -276,8 +277,8 @@ describe("push", () => {
     http = stubFetch({ ...BASE, [PATHS.commit]: COMMIT_OK });
 
     expect(await run(createPushCommand(), ["--force-mode", "override"])).toBe(0);
-    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { common: object } };
-    expect(body.namespaces.common).toHaveProperty("pt-BR");
+    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { default: object } };
+    expect(body.namespaces.default).toHaveProperty("pt-BR");
   });
 
   it("selects a local file by --locale in any spelling of its locale", async () => {
@@ -287,8 +288,8 @@ describe("push", () => {
     expect(await run(createPushCommand(), ["--force-mode", "override", "--locale", "pt_br"])).toBe(
       0,
     );
-    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { common: object } };
-    expect(Object.keys(body.namespaces.common)).toEqual(["pt-BR"]);
+    const body = http.jsonBodyFor(PATHS.commit) as { namespaces: { default: object } };
+    expect(Object.keys(body.namespaces.default)).toEqual(["pt-BR"]);
   });
 
   it("exits 4 when two files spell the same locale", async () => {
@@ -393,7 +394,7 @@ describe("push", () => {
 });
 
 describe("typegen", () => {
-  const SCHEMA_OK: Routes = { ...BASE, [PATHS.schema]: { body: { keys: {} } } };
+  const SCHEMA_OK: Routes = BASE;
 
   it.each([
     ["generate", []],
@@ -420,20 +421,88 @@ describe("typegen", () => {
   });
 
   it("generate exits 4 for a schema the emitter refuses", async () => {
+    // `locale` is a per-call option of t(): a message param of that name never gets a value.
     http = stubFetch({
       ...BASE,
       [PATHS.schema]: {
-        body: { keys: { "common:a": { params: [{ name: "n", type: "date" }] } } },
+        body: {
+          v: 2,
+          sourceLocale: "en",
+          namespaces: { default: { a: { params: { locale: { kind: "string" } } } } },
+        },
       },
     });
 
     expect(await run(createTypegenCommand(), [])).toBe(4);
   });
 
+  it.each([
+    ["generate", [], { name: "Acme" }],
+    ["--check", ["--check"], { name: "Acme" }],
+    ["generate, id 0", [], { id: 0, name: "Acme" }],
+    ["generate, id -1", [], { id: -1, name: "Acme" }],
+  ])(
+    "%s exits 2, not 4, when the project lookup answers without a valid project id",
+    async (_label, args, project) => {
+      // A bad response from the platform, not a local configuration error (C9, C13).
+      http = stubFetch({ ...BASE, [PATHS.project]: { body: project } });
+
+      expect(await run(createTypegenCommand(), args)).toBe(2);
+    },
+  );
+
   it("generate exits 2 when the schema is not a schema", async () => {
     http = stubFetch({ ...BASE, [PATHS.schema]: { body: "<html>maintenance</html>" } });
 
     expect(await run(createTypegenCommand(), [])).toBe(2);
+  });
+
+  it("generate exits 4 when the platform predates the schema v2 route", async () => {
+    http = stubFetch({ ...BASE, [PATHS.schema]: { status: 404, statusText: "Not Found" } });
+
+    expect(await run(createTypegenCommand(), [])).toBe(4);
+    expect(output.stderr).toContain("predates the typegen schema v2 route");
+  });
+
+  it.each([
+    ["the project lookup", PATHS.project],
+    ["the schema route", PATHS.schema],
+  ])("generate exits 3 when %s answers 404 PROJECT_NOT_FOUND (C10)", async (_label, path) => {
+    // The key's project is gone: the key's problem, not a wrong URL or an old platform.
+    http = stubFetch({
+      ...BASE,
+      [path]: { status: 404, body: { code: "PROJECT_NOT_FOUND", message: "Project not found" } },
+    });
+
+    expect(await run(createTypegenCommand(), [])).toBe(3);
+    expect(output.stderr).not.toContain("predates");
+  });
+
+  it("generate exits 4 for a 404 of the project lookup without a code: a wrong apiBaseUrl", async () => {
+    http = stubFetch({ ...BASE, [PATHS.project]: { status: 404, statusText: "Not Found" } });
+
+    expect(await run(createTypegenCommand(), [])).toBe(4);
+    expect(output.stderr).not.toContain("predates");
+  });
+
+  it("--from exits 4 for a broken catalog and 1 for an outdated file, with no key at all", async () => {
+    vi.stubEnv("COMVI_API_KEY", "");
+    http = stubFetch({});
+    await write("locales/en.json", "{ broken");
+    expect(await run(createTypegenCommand(), ["--from", "locales"])).toBe(4);
+    await write("locales/en.json", { a: "A" });
+    exits.codes.length = 0;
+    expect(await run(createTypegenCommand(), ["--from", "locales", "--check"])).toBe(1);
+    exits.codes.length = 0;
+    expect(await run(createTypegenCommand(), ["--from", "locales"])).toBe(0);
+    exits.codes.length = 0;
+    expect(await run(createTypegenCommand(), ["--from", "locales", "--check"])).toBe(0);
+    expect(http.requests).toEqual([]);
+  });
+
+  it("--watch with --check is a usage error", async () => {
+    http = stubFetch({});
+    expect(await run(createTypegenCommand(), ["--watch", "--check"])).toBe(4);
   });
 });
 

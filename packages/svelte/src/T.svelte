@@ -1,142 +1,85 @@
+<script module lang="ts">
+  /**
+   * The brand of what `<T>` hands over for a tag. A Symbol, so a param (an object from JSON, say)
+   * can never pass for one and render as an element.
+   */
+  const E = Symbol();
+  /** Development: (key, tag) pairs whose snippet got markup, warned once each. */
+  const warned: Record<string, 1> = Object.create(null);
+</script>
+
 <script lang="ts">
-  // The PURE rich-text seam, NOT '@comvi/core/tags': importing the tags entry
-  // would register tag syntax AMBIENTLY, so every app rendering <T> would also
-  // start parsing `<tag>` markup in plain string-API `t()`. prepareTranslation
-  // passes the tag extension per call, so the ambient switch stays the app's.
-  import { isVirtualNode, prepareTranslation } from '@comvi/core/rich-text';
-  import type { PendingHandler } from '@comvi/core/rich-text';
-  import type { Component } from 'svelte';
-  import type { VirtualNode } from '@comvi/core';
-  import { useI18nInstance } from './context.js';
-  import { createLocaleStore, createCacheRevisionStore } from './stores.js';
-  import type { TProps } from './types';
+  import { core, N, named } from "@comvi/core/internal";
+  import { DEV } from "esm-env";
+  import { use } from "./context.svelte.js";
 
-  // Every prop that is not declared here is an interpolation param, matching
-  // the react wrapper: `<T i18nKey="cart" count={2} />` is `params: { count: 2 }`.
-  let {
-    i18nKey,
-    params = {},
-    ns = undefined,
-    locale = undefined,
-    fallback = undefined,
-    markers = undefined,
-    components = undefined,
-    children = undefined,
-    ...directParams
-  }: TProps = $props();
+  let { i18nKey, components, ns, ...p }: Record<string, any> = $props();
 
-  const i18n = useI18nInstance();
-  const languageStore = createLocaleStore(i18n);
-  const cacheRevision = createCacheRevisionStore(i18n);
+  const c = use();
+  const x = core(c.i);
+  /** Rich parts → one value: their text when all are strings. Also the core's joiner. */
+  const join = (r: unknown[]) => (r.every((e) => typeof e == "string") ? r.join("") : r);
 
-  const prepared = $derived.by(() => {
-    // This read IS the reactive dependency for the cache/config axis.
-    void $cacheRevision;
-    // The locale axis is a dependency only when the locale is NOT pinned:
-    // reading `$languageStore` outside this branch would register the
-    // dependency anyway, and a `<T locale="de">` would recompute on every
-    // global locale change whose answer it cannot depend on.
-    if (locale === undefined) {
-      void $languageStore;
+  const out = $derived.by(() => {
+    // Prototype-free: a tag named `constructor` is a param, no inherited member.
+    const q: Record<string, any> = N();
+    for (const k in p) {
+      const v = p[k];
+      // A function prop is a snippet (`{#snippet link(children)}` or `link={snippet}`): `<T>` takes
+      // no handler. `t`: the tag's text, the core's second argument to a handler that declares one.
+      if (typeof v == "function")
+        // Its `toString` is the prop's: a plain {x} of the same name prints `String(v)`, as before.
+        q[k] = Object.assign((m: unknown, t: unknown) => {
+          // The snippet gets text, so the markup of a nested tag is lost.
+          if (DEV && typeof m != "string" && !warned[i18nKey + "\0" + k]) {
+            warned[i18nKey + "\0" + k] = 1;
+            console.warn(
+              `[${named("@comvi/svelte")}] <${k}> in "${i18nKey}" holds markup, but its snippet's \`children\` is the text only. Render <${k}> through \`components\` to keep the markup`,
+            );
+          }
+          // A plain {x} is always text, so the tag's text is a string.
+          return { [E]: 1, s: v, c: t as string };
+        }, { toString: () => String(v) });
+      else if (v !== undefined) q[k] = v;
     }
-
-    // The spread is what SUBSCRIBES to each direct param, so it happens inside
-    // the derived. A direct prop wins a name collision with `params`, as in react.
-    const allParams =
-      Object.keys(directParams).length === 0 ? params : { ...params, ...directParams };
-
-    return prepareTranslation(i18n, {
-      i18nKey: i18nKey as string,
-      params: allParams,
-      ns,
-      locale,
-      fallback,
-      markers,
-      components,
-    });
+    for (const k in components) {
+      // A tag name, a component, or `{ component, props }`, over a snippet of the same
+      // name. An entry that is `undefined` leaves the tag to its snippet; a param of the name
+      // that is a value (`count={3}`) keeps it, as in React, Solid and Vue.
+      const e = components[k];
+      if (e && (q[k] === undefined || typeof p[k] == "function")) q[k] = (m: unknown) => ({ [E]: 1, t: e.component || e, p: e.component && e.props, c: m });
+    }
+    // `locale` and `markers` are among the params: the core reads them off as per-call options.
+    q.ns = ns;
+    return x.tr(c.s, i18nKey, q as never, ns, join);
   });
-
-  const pendingByTag = $derived.by(() => {
-    const byTag: Record<string, PendingHandler> = Object.create(null);
-    for (const pending of prepared.pendingHandlers) {
-      byTag[pending.marker] = pending;
-    }
-    return byTag;
-  });
-
-  const renderSlot = $derived(prepared.isMissing && children != null);
-
-  // A boolean `false` prop means "omit the attribute", as in the other
-  // wrappers; a `<svelte:element>` spread would serialize it as `attr="false"`.
-  function elementProps(props: Record<string, unknown>): Record<string, unknown> {
-    let filtered: Record<string, unknown> | null = null;
-    for (const name in props) {
-      if (props[name] === false) {
-        filtered ??= { ...props };
-        delete filtered[name];
-      }
-    }
-    return filtered ?? props;
-  }
 </script>
 
 <!--
-  Translation content can only ever produce text nodes and handler-mapped
-  elements — there is no HTML string sink, so untrusted translations cannot
-  inject markup. Params are held to the same rule: only a node the library
-  built is rendered as one. Anything else is data — an object parsed from JSON
-  can be shaped like a node, but cannot carry core's brand — and is text.
+  Translation content only ever produces text and elements `components` and snippets chose: there
+  is no HTML string sink. An element with no content gets no children: a void one (`<br>`)
+  refuses them.
 -->
-{#snippet renderList(items: Array<VirtualNode | string>)}
-  {#each items as item, index (index)}
-    {#if isVirtualNode(item)}{@render renderNode(item)}{:else}{item}{/if}
-  {/each}
+{#snippet list(r: any)}
+  {#each [r].flat(9) as e, i (i)}{@render one(e)}{/each}
 {/snippet}
 
-{#snippet renderNode(node: VirtualNode)}
-  {#if node.type === 'text'}
-    {node.text}
-  {:else if node.type === 'fragment'}
-    {@render renderList(node.children)}
-  {:else}
-    {@const pending = pendingByTag[node.tag]}
-    {#if pending !== undefined}
-      {@const Handler = pending.handler as Component<Record<string, unknown>>}
-      <!--
-        A handler that throws degrades to the translation's own children rather
-        than taking the tree down with it — the same degradation the React
-        binding gives every handler form (react/src/T.tsx catches the handler
-        CALL synchronously and wraps every element it renders in its own
-        TagBoundary). Both bindings contain a client render only: neither a
-        <svelte:boundary> nor a React boundary runs during SSR. Both also stay
-        failed once they have caught, until the surrounding tree remounts.
-        Needs svelte >= 5.3 for <svelte:boundary>.
-      -->
-      <svelte:boundary
-        onerror={(error) =>
-          i18n.reportError(error as Error, { source: 'translation', tagName: pending.name })}
-      >
-        <Handler {...(pending.props ?? {})}>
-          {@render renderList(node.children)}
-        </Handler>
-        {#snippet failed()}
-          {@render renderList(node.children)}
-        {/snippet}
-      </svelte:boundary>
-    {:else if node.children.length === 0}
-      <svelte:element this={node.tag} {...elementProps(node.props)} />
+{#snippet one(e: any)}
+  {#if !e?.[E]}
+    {e}
+  {:else if e.s}
+    {@render e.s(e.c)}
+  {:else if typeof e.t == "string"}
+    {#if e.c === ""}
+      <svelte:element this={e.t} {...e.p} />
     {:else}
-      <svelte:element this={node.tag} {...elementProps(node.props)}
-        >{@render renderList(node.children)}</svelte:element
-      >
+      <svelte:element this={e.t} {...e.p}>{@render list(e.c)}</svelte:element>
     {/if}
+  {:else if e.c === ""}
+    <e.t {...e.p} />
+  {:else}
+    <e.t {...e.p}>{@render list(e.c)}</e.t>
   {/if}
 {/snippet}
 
-{#if renderSlot}
-  {@render children?.()}
-{:else if typeof prepared.content === 'string'}
-  {prepared.content}
-{:else}
-  {@render renderList(prepared.content)}
-{/if}
+{@render list(out)}

@@ -1,172 +1,272 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/svelte</h1>
 
-<p align="center">Svelte 5 bindings for Comvi i18n: context, stores, and the <code>&lt;T&gt;</code> component.</p>
+<p align="center">i18n for Svelte 5 with type-checked translation keys, links inside translated sentences, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/svelte"><img src="https://img.shields.io/npm/v/@comvi/svelte?color=blue" alt="npm"></a>
-  <a href="https://bundlejs.com/?q=@comvi/svelte&amp;treeshake=%5B%7BcreateI18n%2CsetI18nContext%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22svelte%22%5D%7D%7D"><img src="https://deno.bundlejs.com/badge?q=@comvi/svelte&amp;treeshake=%5B%7BcreateI18n%2CsetI18nContext%2CuseI18n%7D%5D&amp;config=%7B%22esbuild%22%3A%7B%22external%22%3A%5B%22svelte%22%5D%7D%7D" alt="Bundle size"></a>
+  <img src="https://img.shields.io/badge/min%2Bgzip-6.43%20KB-blue" alt="6.43 KB min+gzip">
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/svelte">Svelte guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/svelte">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/svelte">GitHub</a>
+</p>
 
-`@comvi/svelte` puts the Comvi i18n instance on Svelte's context and hands your components `$t`
-and `$locale` as stores, plus `<T>` for translations that contain markup. It targets Svelte 5; the
-package depends on `@comvi/core`, so one install is enough.
+## Why use it
+
+- **A typo in a translation key does not compile.** With the Vite plugin, TypeScript checks every
+  key, and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  ui.t("greting", { name: "Alice" })
+  Error: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'. (ts)
+  ```
+
+- **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
+- **Small:** 6.43 KB min+gzip, Svelte not counted.
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
 ```bash
-npm install @comvi/svelte
-# Peer: svelte ^5.3.0
+npm install @comvi/svelte # peer: svelte ^5.14.3
 ```
 
-## Setup
+## Quick start
 
-In the root layout, `src/routes/+layout.svelte`:
+In SvelteKit, follow [SvelteKit: server rendering](https://comvi.io/docs/i18n/guides/sveltekit)
+instead: create one i18n instance per server request. Development rejects the module-level
+instance below on the second render; in production a shared instance can render one request in
+another request's locale.
 
-```svelte title="src/routes/+layout.svelte" check=group=svelte-2
+In a Svelte app (for example one made with `npm create vite@latest -- --template svelte-ts`), add
+`src/i18n.ts` and replace `src/App.svelte` with these two files:
+
+```ts title="src/i18n.ts" check=group=svelte-app
+import { createI18n } from "@comvi/svelte";
+
+export const i18n = createI18n({
+  locale: "en",
+  messages: { en: { greeting: "Hello, {name}!" }, uk: { greeting: "Привіт, {name}!" } },
+});
+```
+
+```svelte title="src/App.svelte" check=group=svelte-app
 <script lang="ts">
-  import { createI18n, setI18nContext } from '@comvi/svelte';
-  import type { Snippet } from 'svelte';
+  import { setI18n, useI18n } from "@comvi/svelte";
+  import { i18n } from "./i18n";
 
-  const { children }: { children: Snippet } = $props();
-
-  const i18n = createI18n({
-    locale: 'en',
-    fallbackLocale: 'en',
-    messages: {
-      en: { greeting: 'Hello, {name}!' },
-      uk: { greeting: 'Привіт, {name}!' },
-    },
-  });
-
-  setI18nContext(i18n);
+  setI18n(i18n);
+  const ui = useI18n();
 </script>
 
-{@render children()}
+<button onclick={() => ui.setLocale(ui.locale === "en" ? "uk" : "en")}>
+  {ui.t("greeting", { name: "Alice" })}
+</button>
 ```
 
-`createI18n` returns the i18n instance and `setI18nContext` puts it where `useI18n()` finds it. It also calls
-`init()` in a microtask, so there is no `init()` call to write; pass `{ autoInit: false }` to run it
-yourself, and `{ onError }` to see a failed auto-init. In a plain Vite app the same code goes in
-`src/App.svelte`.
+The button reads "Hello, Alice!". Click it and it reads "Привіт, Alice!": `setLocale()` changed
+the language, and everything rendered with `t()` followed.
 
-## Use in components
+Read `ui.locale` through `ui`: it is a getter, and a destructured copy would not update.
 
-In a page, `src/routes/+page.svelte`:
+The binding does not change `<html>`. To keep its `lang` and `dir` in step with the locale, add
+`$effect(() => { document.documentElement.lang = ui.locale; document.documentElement.dir = ui.dir; })`
+to the script.
 
-```svelte title="src/routes/+page.svelte" check=group=svelte-2
-<script lang="ts">
-  import { useI18n } from '@comvi/svelte';
+In this example, `t()` with an unknown key shows the key itself and logs `missing_key` in
+development.
 
-  const { t, locale, setLocale } = useI18n();
-</script>
+A larger app, with a router, is in
+[examples/svelte](https://github.com/comvi-io/comvi-js/tree/main/examples/svelte).
 
-<h1>{$t('greeting', { name: 'Alice' })}</h1>
-<select value={$locale} onchange={(e) => setLocale(e.currentTarget.value)}>
-  <option value="en">English</option>
-  <option value="uk">Українська</option>
-</select>
+## Move the messages to JSON files
+
+Translators and translation tools work with files, so give each language one. A file with the
+messages of one language is called a _catalog_:
+
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
 ```
 
-`useI18n()` returns stores, so `$`-prefix them in markup: `$t` renders a string, `$tRaw` a
-string or, when the translation carries tags, a parts array. `setLocale()` is a plain function
-that resolves once the new locale's catalog has loaded.
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
 
-## Load from Comvi
+Import them in `src/i18n.ts` in place of the inline object. Nothing else changes:
+
+```ts title="src/i18n.ts" check=group=svelte-json
+import { createI18n } from "@comvi/svelte";
+import en from "./locales/en.json";
+import uk from "./locales/uk.json";
+
+export const i18n = createI18n({ locale: "en", messages: { en, uk } });
+```
+
+## Catch a wrong key before the app runs
+
+The Vite plugin reads the catalogs and writes a type declaration for them:
 
 ```bash
-npm install @comvi/plugin-fetch-loader
+npm install -D @comvi/vite-plugin
 ```
 
-Compose the loader on the instance, in `src/routes/+layout.svelte`:
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { comviTypes } from "@comvi/vite-plugin";
 
-```svelte title="src/routes/+layout.svelte" check=group=svelte-cdn
+export default defineConfig({
+  plugins: [svelte(), comviTypes({ from: "./src/locales", sourceLocale: "en" })],
+});
+```
+
+`vite dev` and `vite build` now write `src/types/i18n.d.ts`. For the catalogs above it contains:
+
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=svelte-typed
+import '@comvi/svelte';
+
+declare module '@comvi/svelte' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
+
+```svelte title="src/Greeting.svelte" check=group=svelte-typed check=expect-error
 <script lang="ts">
-  import { createI18n, setI18nContext } from '@comvi/svelte';
-  import { cdnLoader } from '@comvi/plugin-fetch-loader';
-  import type { Snippet } from 'svelte';
-
-  const { children }: { children: Snippet } = $props();
-
-  const i18n = createI18n({
-    locale: 'en',
-    fallbackLocale: 'en',
-  }).use(cdnLoader({ cdnUrl: 'https://cdn.comvi.io/<project-token>' }));
-
-  setI18nContext(i18n);
+  import { useI18n } from "@comvi/svelte";
+  const ui = useI18n();
 </script>
 
-{@render children()}
+<!-- A typo on purpose: "greting". The catalog has "greeting". -->
+<h1>{ui.t("greting", { name: "Alice" })}</h1>
 ```
 
-Read `isInitializing` in the page, in `src/routes/+page.svelte`:
+Your editor underlines it, and `npx svelte-check --tsconfig ./tsconfig.app.json --output human` reports it until you correct
+the key (the path it prints is absolute):
 
-```svelte title="src/routes/+page.svelte" check=group=svelte-cdn
+```text
+…/src/Greeting.svelte:7:11
+Error: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'. (ts)
+```
+
+A call that leaves out `name` is an error too. Without Vite,
+[`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli) writes the same file from the same
+catalogs:
+
+```bash
+npm install -D @comvi/cli
+npx comvi typegen --from ./src/locales --source-locale en
+```
+
+## A link or bold text inside a sentence
+
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog, next to `greeting`:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
+```
+
+The `<T>` component renders such a message. `components` maps a tag to an element. A snippet
+named after a tag renders that tag:
+
+```svelte title="src/Terms.svelte" check=group=svelte-app
 <script lang="ts">
-  import { useI18n } from '@comvi/svelte';
-
-  const { isInitializing, t } = useI18n();
+  import { T } from "@comvi/svelte";
 </script>
 
-{#if $isInitializing}
-  <div class="spinner"></div>
-{:else}
-  <h1>{$t('greeting', { name: 'Alice' })}</h1>
-{/if}
+<T i18nKey="terms" components={{ b: "strong" }}>
+  {#snippet link(children: string)}
+    <a href="/terms">{children}</a>
+  {/snippet}
+</T>
 ```
 
-Compose `.use(cdnLoader({ cdnUrl }))` inside the `createI18n` expression, because `setI18nContext` calls
-`init()` for you. With a catalog in flight during the first paint, `$isInitializing` is the gate:
-there is no provider component and no `fallback` prop. The CDN URL is on
-[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), add `compiler: icuCompiler` as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
+In `App.svelte`, import `Terms` from `./Terms.svelte` and put `<Terms />` in the markup. It renders:
 
-## Specific to Svelte
+```html
+Read the <a href="/terms">terms</a> <strong>in full</strong>.
+```
 
-- Everything reactive is a store: `$t`, `$tRaw`, `$locale`, `$isLoading`, `$isInitializing`, `$dir`.
-  `$t` inside a `$derived` re-runs when the locale or the catalog changes.
-- `formatNumber`, `formatDate`, `formatCurrency` and `formatRelativeTime` are plain functions, not
-  stores, and still follow the locale in markup and `$derived`. A trailing `locale` argument
-  overrides it. Outside a component, import the same four from `@comvi/svelte` and pass the
-  instance first: `formatRelativeTime(i18n, -2, 'hour')`. Code reached by plain Node (tests,
-  scripts) imports them from `@comvi/svelte/format`.
-- `<T components={{ link: 'a', policy: { tag: 'a', props: { href: '/privacy' } } }} />`: each tag
-  maps to an element name, a `{ tag, props }` config, or a Svelte component that receives the tag's
-  content as its `children` snippet. `<T>` builds real DOM nodes, never an HTML string.
-- `@comvi/svelte` ships no SvelteKit adapter and needs none. Build a fresh instance per request and
-  never mutate a module-level singleton on the server. The root layout's `load` returns plain
-  data, `{ locale, messages }`, never the instance. `+layout.svelte` builds the instance once from
-  that payload, inside `untrack()`, and passes every later `data` to it in an `$effect.pre`
-  (`addMessages()`, then `setLocale()`); without that, a link to another locale changes the URL and
-  keeps the old text.
-- `<svelte:head>` cannot set attributes on `<html>`. Replace `%lang%` in `src/app.html` from a
-  `handle` hook for the server render, with the locale checked against your list first, and set `lang` and `dir` from `$locale` and `$dir` in an
-  `$effect` for client navigation.
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the number. English has two forms, Ukrainian four. In markup, `{ui.t("cart", { count })}` renders, for
+each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## When the app grows
+
+| You want to                                                   | You use                                        | Guide                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------ |
+| Start in the visitor's language and remember their choice     | the `detect()` and `persist()` plugins         | [Switch the locale](https://comvi.io/docs/i18n/language-switching)             |
+| Download a language's messages only when a visitor needs them | a `loader` function                            | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations) |
+| Show English text when a translation is missing               | the `fallbackLocale` option                    | [Handle missing keys and errors](https://comvi.io/docs/i18n/error-handling)    |
+| Format numbers, money and dates for the language on screen    | `useFormat()` from `@comvi/svelte/format`      | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)    |
+| Render on the server                                          | `render()` of `svelte/server` and `handover()` | [Render on the server](https://comvi.io/docs/i18n/ssr)                         |
+| Use SvelteKit                                                 | `applyHandover()` in the root layout           | [SvelteKit: server rendering](https://comvi.io/docs/i18n/guides/sveltekit)     |
 
 ## Read next
 
-- [Svelte guide](https://comvi.io/docs/i18n/svelte): rich text, gating the first paint, SSR.
-- [Svelte API reference](https://comvi.io/docs/i18n/api/svelte): every export, the standalone stores and `<T>` props.
-- [SvelteKit SSR](https://comvi.io/docs/i18n/ssr#sveltekit-and-solidstart): the server `load`, the layout and a page.
-- [Type safety](https://comvi.io/docs/i18n/type-safety): generate `TranslationKeys` so `$t` autocompletes.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/svelte) ·
+[Limitations](https://comvi.io/docs/i18n/limitations) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

@@ -2,30 +2,42 @@
  * `@comvi/next/plugin`: the next.config plugin. Node only — next.config
  * imports it, and nothing here reaches a bundle.
  *
- * `withComvi({ config })` points the internal specifier `@comvi/next/config`
- * at the app's own composition module, under webpack and Turbopack alike. The
- * server helpers and the server `ComviProvider` read the instance from there,
- * so the app needs no `setI18n()` module and no client wrapper of its own.
+ * `withComvi({ types })` writes the typed-translations declaration from the
+ * app's JSON catalogs while the config loads (`./pluginTypes`). With locale routing it
+ * generates the routing the browser reads, `@comvi/next/routing-data` (`./pluginRouting`).
  */
-import fs from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
 import type { NextConfig } from "next";
+import { runTypes, validateTypes, type WithComviTypes } from "./pluginTypes";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEV_OUT, findRouting, prepareRouting, withRoutingAlias } from "./pluginRouting";
 
+export type { WithComviTypes } from "./pluginTypes";
+
+/** The options of `withComvi`. */
 export interface WithComviOptions {
   /**
-   * Path to the module that exports `i18n` (required) and `routing`
-   * (optional). A relative path resolves against `process.cwd()`, and Next
-   * does not chdir: run `next` from the app directory, or pass an absolute
-   * path, for example
-   * `fileURLToPath(new URL("./src/i18n/config.ts", import.meta.url))`.
-   *
-   * The module is evaluated in the server and in the client build, so it must
-   * be client-safe: a loader that needs server-only code stays on the manual
-   * setup (`createNextI18nFromInstance` plus your own client provider).
-   * @example "./src/i18n/config.ts"
+   * Writes the typed-translations declaration from the app's JSON catalogs: on
+   * `next dev` (and on every change), once on `next build`. The same bytes as
+   * `comvi typegen --from`. It generates once per
+   * `next build` process: two builds are two commands; a second build started inside the
+   * same Node process reuses the first one's result and is not supported.
+   * @example { from: "./src/locales", sourceLocale: "en" }
    */
-  config: string;
+  types?: WithComviTypes;
+  /**
+   * The routing file (`export const routing = defineRouting(...)`), resolved against the Next
+   * app's directory (the directory of `next.config`). The routed `<I18nProvider>` of
+   * `@comvi/next/navigation` reads its routing in the browser from the module generated from it
+   * in `.comvi/` by `next dev` (regenerated on every change of the routing file or a local file
+   * it imports) and `next build`; `next start` and the other phases read nothing. It is
+   * evaluated in plain Node, its TypeScript compiled with Next's own compiler (any `typescript`
+   * major, or none): it imports `@comvi/next` and the app's own files by relative path (no path
+   * alias). It may read `process.env`: the values when `next build` (or `next dev`) starts.
+   * @default "i18n/routing.ts", else "src/i18n/routing.ts" (none: no routing is generated)
+   */
+  routing?: string;
 }
 
 /** The function form of next.config: Next calls it with the phase, sync or async. */
@@ -34,128 +46,145 @@ export type NextConfigFn = (
   context: { defaultConfig: NextConfig },
 ) => NextConfig | Promise<NextConfig>;
 
-/** What `withComvi(options)` returns: it keeps the shape of the config it wraps. */
-export interface WithComvi {
-  (nextConfig?: NextConfig): NextConfig;
-  (nextConfig: NextConfigFn): NextConfigFn;
-}
-
-const SPECIFIER = "@comvi/next/config";
-
-type WebpackHook = NonNullable<NextConfig["webpack"]>;
-type WebpackConfig = { resolve?: { alias?: Record<string, unknown> | unknown[] } };
-type TurbopackOptions = { resolveAlias?: Record<string, unknown> };
-
 /**
- * Turbopack options moved from `experimental.turbo` to the top-level
- * `turbopack` key in Next 15.3. Read from the app's own `next`, so the key
- * matches the Next that loads this config; an unreadable version gets the
- * current key.
+ * What `withComvi(options)` returns: it wraps an object or a function config and always returns
+ * the function form, which Next calls with the phase (only `next dev` and `next build`
+ * generate).
  */
-function usesTopLevelTurbopack(root: string): boolean {
-  let version: string;
-  try {
-    const require = createRequire(path.join(root, "package.json"));
-    const manifest = require.resolve("next/package.json");
-    version = (JSON.parse(fs.readFileSync(manifest, "utf8")) as { version: string }).version;
-  } catch {
-    return true;
+export type WithComvi = (nextConfig?: NextConfig | NextConfigFn) => NextConfigFn;
+
+const DEV = "phase-development-server";
+const BUILD = "phase-production-build";
+
+/**
+ * A Next config file's name: `next.config.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts`, and
+ * `next.config.compiled.js` (the name Next loads a TypeScript config under); not
+ * `next.config.base.mjs`, a shared module of another directory.
+ */
+const NEXT_CONFIG = /(^|[\\/])next\.config\.(?:compiled\.)?[cm]?[jt]s$/;
+
+/**
+ * The options of the `next` command that take a value (`next --help` of Next 15.5 and 16): their
+ * value is the next argument (`--dist-dir out`), unless written `--dist-dir=out`. An optional
+ * value (`--inspect [port]`) takes the next argument too, as the CLI parses it, unless that
+ * starts with `-`.
+ */
+const VALUE_FLAGS = new Set([
+  "-p",
+  "--port",
+  "-H",
+  "--hostname",
+  "--keepAliveTimeout",
+  "--dist-dir",
+  "--debug-build-paths",
+  "--experimental-https-key",
+  "--experimental-https-cert",
+  "--experimental-https-ca",
+  "--experimental-upload-trace",
+  "--experimental-build-mode",
+  "--inspect",
+  "--internal-trace",
+  "--agent",
+  "--mcp-port",
+]);
+/** The app directory of the `next` command, for the worker processes it starts. */
+const APP_DIR_ENV = "COMVI_NEXT_APP_DIR";
+
+/**
+ * The directory of the app a `next` command runs (`next build apps/web`, else the working
+ * directory): the one Next loads next.config from, so it wins over any file on the stack (a
+ * shared `next.config.mjs` an app's config re-exports). The first argument (not an option or its
+ * value) that is a directory with a `next.config.*`: a command name (`build`, `analyze`, any
+ * other) is none. `undefined` outside the `next` CLI.
+ */
+function cliDir(): string | undefined {
+  const [, bin, ...args] = process.argv;
+  if (!bin || !/[\\/]next(?:[\\/]dist[\\/]bin[\\/]next(?:\.js)?)?$/.test(bin)) return;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") continue;
+    if (arg.startsWith("-")) {
+      if (VALUE_FLAGS.has(arg) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) i++;
+      continue;
+    }
+    const dir = path.resolve(arg);
+    try {
+      if (fs.readdirSync(dir).some((name) => NEXT_CONFIG.test(name))) return dir;
+    } catch {
+      // not a directory
+    }
   }
-  const [major = 0, minor = 0] = version.split(".").map((part) => Number.parseInt(part, 10));
-  return major > 15 || (major === 15 && minor >= 3);
+  return process.cwd();
 }
 
 /**
- * Point `@comvi/next/config` at the app's config module.
- *
- * Fails at next.config load, with the resolved path, when the module does not
- * exist. Keeps the app's own `webpack` function, its aliases and every other
- * option.
+ * The Next app's directory: under the `next` CLI the one it runs ({@link cliDir}); else (a
+ * config loaded by another tool) that of the `next.config` file on the stack; else
+ * `process.cwd()`.
+ */
+function appDir(): string {
+  // A worker process Next starts (static generation) loads next.config again, without the
+  // command line: it inherits the directory the command named from the environment.
+  const cli = cliDir() ?? process.env[APP_DIR_ENV];
+  if (cli) return (process.env[APP_DIR_ENV] = cli);
+  const prepare = Error.prepareStackTrace;
+  const limit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 64;
+    Error.prepareStackTrace = (_error, sites) => sites;
+    const sites = new Error().stack as unknown as { getFileName(): string | null | undefined }[];
+    for (const site of sites) {
+      const name = site.getFileName();
+      if (!name || !NEXT_CONFIG.test(name)) continue;
+      return path.dirname(name.startsWith("file:") ? fileURLToPath(name) : name);
+    }
+  } finally {
+    Error.prepareStackTrace = prepare;
+    Error.stackTraceLimit = limit;
+  }
+  return process.cwd();
+}
+
+/**
+ * Wrap the app's next.config. It wraps an object or a function config, keeps every option of
+ * it and returns the function form.
  *
  * @example
  * ```ts
  * // next.config.ts
  * import { withComvi } from "@comvi/next/plugin";
  *
- * export default withComvi({ config: "./src/i18n/config.ts" })({});
+ * export default withComvi()({});
  * ```
  */
-export function withComvi(options: WithComviOptions): WithComvi {
-  const root = process.cwd();
-  // Accept Windows separators on every platform: Turbopack wants a posix path.
-  const absolute = path.resolve(root, options.config.replace(/\\/g, "/"));
-  if (!fs.existsSync(absolute)) {
-    throw new Error(
-      `[@comvi/next] withComvi: the config module ${absolute} does not exist ` +
-        `(config: "${options.config}", resolved against ${root}). ` +
-        "A relative path resolves against process.cwd(), and Next does not chdir: run `next` " +
-        "from the app directory or pass an absolute path, e.g. " +
-        "path.resolve(path.dirname(fileURLToPath(import.meta.url)), './src/i18n/config.ts'). " +
-        "It is imported by the server and the client build, so it must be client-safe: " +
-        "a loader that needs server-only code stays on the manual setup " +
-        "(createNextI18nFromInstance plus your own client provider).",
-    );
-  }
-  // The two bundlers get the same file through different spellings: webpack
-  // takes the absolute path, Turbopack a posix path relative to `root`
-  // (process.cwd()); it rejects absolute Windows paths and resolves relative
-  // ones from the project root. When cwd is not the app directory the two
-  // diverge: webpack still finds the module, Turbopack resolves the stub.
-  const relative = `./${path.relative(root, absolute).split(path.sep).join("/")}`;
-  const turbopackAlias = { [SPECIFIER]: relative };
-  const topLevel = usesTopLevelTurbopack(root);
-
-  const apply = (nextConfig: NextConfig): NextConfig => {
-    const userWebpack = nextConfig.webpack;
-    const arrayAlias = { name: SPECIFIER, alias: absolute, onlyModule: true };
-    const addAlias = (webpackConfig: WebpackConfig): WebpackConfig => {
-      const resolve = (webpackConfig.resolve ??= {});
-      if (Array.isArray(resolve.alias)) {
-        // One shared entry, so a hook that keeps the array does not get it twice.
-        if (!resolve.alias.includes(arrayAlias)) resolve.alias.push(arrayAlias);
-      } else {
-        // `$`: an exact match, so no other `@comvi/next/*` specifier is caught.
-        resolve.alias = { ...resolve.alias, [`${SPECIFIER}$`]: absolute };
-      }
-      return webpackConfig;
-    };
-    // Before the user's hook so it sees the alias, and again on what it
-    // returns: a fresh object or a replaced `resolve.alias` would drop it.
-    const webpack: WebpackHook = (webpackConfig: WebpackConfig, context) =>
-      addAlias(userWebpack ? userWebpack(addAlias(webpackConfig), context) : webpackConfig);
-
-    if (topLevel) {
-      const turbopack = (nextConfig.turbopack ?? {}) as TurbopackOptions;
-      return {
-        ...nextConfig,
-        webpack,
-        turbopack: {
-          ...turbopack,
-          resolveAlias: { ...turbopack.resolveAlias, ...turbopackAlias },
-        } as NextConfig["turbopack"],
-      };
-    }
-    const experimental = (nextConfig.experimental ?? {}) as { turbo?: TurbopackOptions };
-    return {
-      ...nextConfig,
-      webpack,
-      experimental: {
-        ...experimental,
-        turbo: {
-          ...experimental.turbo,
-          resolveAlias: { ...experimental.turbo?.resolveAlias, ...turbopackAlias },
-        },
-      } as NextConfig["experimental"],
-    };
+export function withComvi(options: WithComviOptions = {}): WithComvi {
+  const root = appDir();
+  const { types } = options;
+  if (types) validateTypes(types);
+  const routing = findRouting(root, options.routing);
+  // Next's own `i18n` is the Pages Router's locale routing: it consumes the locale prefix
+  // before the middleware and the App Router see it.
+  const apply = (nextConfig: NextConfig, phase: string): NextConfig => {
+    if (nextConfig && (nextConfig as { i18n?: unknown }).i18n)
+      throw new Error(
+        "[@comvi/next] next.config `i18n` is the Pages Router's locale routing; it takes the locale prefix before Comvi's middleware sees it. Remove it: `defineRouting()` and the middleware route the locales of the App Router.",
+      );
+    if (!routing) return nextConfig;
+    // Only `next dev` and `next build` bundle: every other phase (`next start` among them)
+    // gets the alias and never reads the routing file.
+    const { out, prefixOnly } =
+      phase === DEV || phase === BUILD
+        ? prepareRouting(root, routing, phase === DEV)
+        : { out: path.resolve(root, DEV_OUT), prefixOnly: false };
+    return withRoutingAlias(nextConfig, root, out, prefixOnly);
   };
 
-  function wrap(nextConfig?: NextConfig): NextConfig;
-  function wrap(nextConfig: NextConfigFn): NextConfigFn;
-  function wrap(nextConfig: NextConfig | NextConfigFn = {}): NextConfig | NextConfigFn {
-    if (typeof nextConfig === "function") {
-      return async (phase, context) => apply(await nextConfig(phase, context));
-    }
-    return apply(nextConfig);
-  }
-  return wrap;
+  return (nextConfig = {}) =>
+    async (phase, context) => {
+      if (types) await runTypes(phase, types, root);
+      return apply(
+        typeof nextConfig === "function" ? await nextConfig(phase, context) : nextConfig,
+        phase,
+      );
+    };
 }

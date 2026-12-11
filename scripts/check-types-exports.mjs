@@ -35,6 +35,7 @@ import { Parser } from "tar";
 import { Package, checkPackage } from "@arethetypeswrong/core";
 import { TYPED_PACKAGES } from "../tooling/typed-packages.mjs";
 import { moduleSpecifiers } from "../tooling/dts-specifier-scan.mjs";
+import { isMain } from "../tooling/is-main.mjs";
 
 const rootDir = path.resolve(fileURLToPath(import.meta.url), "..", "..");
 const packagesDir = path.join(rootDir, "packages");
@@ -89,7 +90,7 @@ const NODE16_REPORT_LIMIT = 10;
 // putting `types` first. Every branch of such an object is resolvable by some
 // consumer, so all of them are collected; walking past a `types` key would silently
 // drop them from the empty-declaration guard below.
-function collectTypesEntries(manifest) {
+export function collectTypesEntries(manifest) {
   const entries = new Set();
   if (typeof manifest.types === "string") entries.add(manifest.types);
   if (typeof manifest.typings === "string") entries.add(manifest.typings);
@@ -111,7 +112,7 @@ function collectTypesEntries(manifest) {
 // True when a .d.ts has no real declarations (empty, or only an `export {}` marker).
 // Strips block comments and `//` line comments, but PRESERVES `/// <reference ... />`
 // triple-slash directives — a reference-only .d.ts entry is meaningful, not empty.
-function declarationIsEmpty(text) {
+export function declarationIsEmpty(text) {
   const stripped = text
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(?<!\/)\/\/(?!\/)[^\n]*/g, "")
@@ -128,7 +129,7 @@ function declarationIsEmpty(text) {
 // FIXED condition set (`import`, `types`, `node`, `default`), so a `types` branch
 // living under a custom condition is never visited.
 //
-// @comvi/plugin-in-context-editor has exactly that shape:
+// @comvi/plugin-in-context-editor (0.7) had exactly that shape:
 //
 //     "." : { "types": { "production": "./dist/production.d.ts",
 //                        "default":    "./dist/index.d.ts" }, ... }
@@ -180,7 +181,7 @@ function resolveNode16(files, fromKey, specifier) {
 
 // Walk the published declaration graph from every `types` entry; return every
 // relative specifier that node16 cannot resolve.
-function probeNode16(files, packageName, typesEntries) {
+export function probeNode16(files, packageName, typesEntries) {
   const prefix = `/node_modules/${packageName}/`;
   const queue = typesEntries.map((rel) => prefix + rel.replace(/^\.\//, ""));
   const seen = new Set();
@@ -346,59 +347,65 @@ async function checkOne(pkg) {
   }
 }
 
-const requested = process.argv.slice(2);
-const targets = requested.length > 0 ? requested : TYPED_PACKAGES;
+async function main() {
+  const requested = process.argv.slice(2);
+  const targets = requested.length > 0 ? requested : TYPED_PACKAGES;
 
-let failed = false;
-for (const pkg of targets) {
-  try {
-    const { name, fileCount, problems, emptyTypes, node16 } = await checkOne(pkg);
-    if (problems.length === 0 && emptyTypes.length === 0 && node16.length === 0) {
-      console.log(`PASS ${name}: 0 gating problems (${fileCount} files extracted)`);
-    } else {
-      failed = true;
-      const total = problems.length + emptyTypes.length + node16.length;
-      console.error(`FAIL ${name}: ${total} gating problem(s):`);
-      for (const p of problems) {
-        const where = p.resolutionKind ?? p.resolutionOption ?? "";
-        // FilePairProblem (FalseCJS/FalseESM) carries types/implementation file names;
-        // InternalResolutionError carries the offending file + module specifier.
-        const detail =
-          p.kind === "InternalResolutionError"
-            ? ` ${p.fileName} → '${p.moduleSpecifier}'`
-            : p.typesFileName
-              ? ` ${p.typesFileName} vs ${p.implementationFileName}`
-              : "";
-        console.error(`  - ${p.kind} [${where}]${detail}`);
-      }
-      for (const e of emptyTypes) {
-        console.error(`  - EmptyTypes ${e.entry}: ${e.reason}`);
-      }
-      // Star re-exports first: those are the ones a consumer sees as TS2305.
-      const ordered = [...node16].sort((a, b) =>
-        a.kind === b.kind ? 0 : a.kind === "star" ? -1 : 1,
-      );
-      for (const u of ordered.slice(0, NODE16_REPORT_LIMIT)) {
-        const effect =
-          u.kind === "star"
-            ? "export * contributes NO names → TS2305 in the consumer"
-            : "named re-export silently degrades to any";
-        console.error(`  - Node16Unresolved [node16-esm] ${u.file} → '${u.specifier}' (${effect})`);
-      }
-      if (ordered.length > NODE16_REPORT_LIMIT) {
-        console.error(
-          `  - ... and ${ordered.length - NODE16_REPORT_LIMIT} more unresolved specifier(s)`,
+  let failed = false;
+  for (const pkg of targets) {
+    try {
+      const { name, fileCount, problems, emptyTypes, node16 } = await checkOne(pkg);
+      if (problems.length === 0 && emptyTypes.length === 0 && node16.length === 0) {
+        console.log(`PASS ${name}: 0 gating problems (${fileCount} files extracted)`);
+      } else {
+        failed = true;
+        const total = problems.length + emptyTypes.length + node16.length;
+        console.error(`FAIL ${name}: ${total} gating problem(s):`);
+        for (const p of problems) {
+          const where = p.resolutionKind ?? p.resolutionOption ?? "";
+          // FilePairProblem (FalseCJS/FalseESM) carries types/implementation file names;
+          // InternalResolutionError carries the offending file + module specifier.
+          const detail =
+            p.kind === "InternalResolutionError"
+              ? ` ${p.fileName} → '${p.moduleSpecifier}'`
+              : p.typesFileName
+                ? ` ${p.typesFileName} vs ${p.implementationFileName}`
+                : "";
+          console.error(`  - ${p.kind} [${where}]${detail}`);
+        }
+        for (const e of emptyTypes) {
+          console.error(`  - EmptyTypes ${e.entry}: ${e.reason}`);
+        }
+        // Star re-exports first: those are the ones a consumer sees as TS2305.
+        const ordered = [...node16].sort((a, b) =>
+          a.kind === b.kind ? 0 : a.kind === "star" ? -1 : 1,
         );
+        for (const u of ordered.slice(0, NODE16_REPORT_LIMIT)) {
+          const effect =
+            u.kind === "star"
+              ? "export * contributes NO names → TS2305 in the consumer"
+              : "named re-export silently degrades to any";
+          console.error(
+            `  - Node16Unresolved [node16-esm] ${u.file} → '${u.specifier}' (${effect})`,
+          );
+        }
+        if (ordered.length > NODE16_REPORT_LIMIT) {
+          console.error(
+            `  - ... and ${ordered.length - NODE16_REPORT_LIMIT} more unresolved specifier(s)`,
+          );
+        }
       }
+    } catch (err) {
+      failed = true;
+      console.error(`ERROR ${pkg}: ${err.message}`);
     }
-  } catch (err) {
-    failed = true;
-    console.error(`ERROR ${pkg}: ${err.message}`);
   }
+
+  if (failed) {
+    console.error("\nattw type-resolution check FAILED.");
+    process.exit(1);
+  }
+  console.log(`\nattw type-resolution check passed for ${targets.length} package(s).`);
 }
 
-if (failed) {
-  console.error("\nattw type-resolution check FAILED.");
-  process.exit(1);
-}
-console.log(`\nattw type-resolution check passed for ${targets.length} package(s).`);
+if (isMain(import.meta.url)) await main();

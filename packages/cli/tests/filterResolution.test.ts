@@ -58,42 +58,72 @@ describe("resolveFilter", () => {
 });
 
 describe("assertAllReturned", () => {
-  it("is a no-op when nothing was requested (whole-project pull)", () => {
-    expect(() => assertAllReturned("namespaces", undefined, ["a", "b"])).not.toThrow();
-    expect(() => assertAllReturned("namespaces", [], ["a", "b"])).not.toThrow();
+  it("is a no-op when nothing was requested (whole-project pull)", async () => {
+    await expect(assertAllReturned("namespaces", undefined, ["a", "b"])).resolves.toBeUndefined();
+    await expect(assertAllReturned("namespaces", [], ["a", "b"])).resolves.toBeUndefined();
   });
 
-  it("passes when every requested item came back", () => {
-    expect(() =>
+  it("passes when every requested item came back", async () => {
+    await expect(
       assertAllReturned("namespaces", ["forest", "share"], ["forest", "share", "extra"]),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 
-  it("throws VALIDATION_FAILED listing missing items", () => {
-    const act = () => assertAllReturned("namespaces", ["forest", "typo_ns"], ["forest", "share"]);
+  it("throws VALIDATION_FAILED listing missing items", async () => {
+    const error = await assertAllReturned(
+      "namespaces",
+      ["forest", "typo_ns"],
+      ["forest", "share"],
+    ).catch((e: unknown) => e);
 
-    expect(act).toThrow(TypegenError);
-    expect(act).toThrow(/Unknown namespaces: typo_ns/);
-    expect(act).toThrow(/Available in project: forest, share/);
-    expect(thrownBy(act).code).toBe(ErrorCodes.VALIDATION_FAILED);
+    expect(error).toBeInstanceOf(TypegenError);
+    expect((error as TypegenError).message).toMatch(/Unknown namespaces: typo_ns/);
+    expect((error as TypegenError).message).toMatch(/Available in project: forest, share/);
+    expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
   });
 
-  it("does the same diff for locales", () => {
-    const act = () => assertAllReturned("locales", ["en", "uk", "xx"], ["en", "uk"]);
+  it("does the same diff for locales", async () => {
+    const error = await assertAllReturned("locales", ["en", "uk", "xx"], ["en", "uk"]).catch(
+      (e: unknown) => e,
+    );
 
-    expect(act).toThrow(/Unknown locales: xx/);
-    expect(thrownBy(act).code).toBe(ErrorCodes.VALIDATION_FAILED);
+    expect((error as TypegenError).message).toMatch(/Unknown locales: xx/);
+    expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
   });
 
-  it("renders '(none)' when project returned an empty list", () => {
-    expect(() => assertAllReturned("namespaces", ["forest"], [])).toThrow(
+  it("renders '(none)' when project returned an empty list", async () => {
+    await expect(assertAllReturned("namespaces", ["forest"], [])).rejects.toThrow(
       /Available in project: \(none\)/,
     );
   });
 
-  it("includes every missing item, not just the first", () => {
-    expect(() => assertAllReturned("namespaces", ["a", "b", "c"], [])).toThrow(
+  it("includes every missing item, not just the first", async () => {
+    await expect(assertAllReturned("namespaces", ["a", "b", "c"], [])).rejects.toThrow(
       /Unknown namespaces: a, b, c/,
+    );
+  });
+
+  it("keeps the typo error, with the returned list, when `available` fails", async () => {
+    const available = async (): Promise<string[]> => {
+      throw new TypegenError("Access denied to project namespaces", ErrorCodes.API_AUTH_FAILED);
+    };
+    const error = await assertAllReturned("namespaces", ["nope"], ["default"], available).catch(
+      (e: unknown) => e,
+    );
+
+    expect((error as TypegenError).message).toBe(
+      "Unknown namespaces: nope. Available in project: default.",
+    );
+    expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
+  });
+
+  it("lists `available` on a miss, and asks for it only then", async () => {
+    let asked = 0;
+    const available = async () => (asked++, ["forest", "share"]);
+    await assertAllReturned("namespaces", ["forest"], ["forest"], available);
+    expect(asked).toBe(0);
+    await expect(assertAllReturned("namespaces", ["nope"], [], available)).rejects.toThrow(
+      /Available in project: forest, share\./,
     );
   });
 });
