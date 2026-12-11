@@ -1,25 +1,25 @@
-# measure.mjs, run 3, 2026-12-11T14:51:09Z, node v24.22.1, nuxt 4.7.1
-node v24.22.1 | darwin arm64 | load 36.60 14.97 10.24
+# measure.mjs, run 3, 2026-12-11T15:11:30Z, node v24.22.1, nuxt 4.7.1
+node v24.22.1 | darwin arm64 | load 29.36 65.92 67.12
 
 ## All client JS under .output/public/_nuxt/
 
 | app | JS files | min bytes | gzip-9 bytes | brotli-11 bytes | Δ min vs base | Δ gzip vs base | Δ brotli vs base |
 |---|---|---|---|---|---|---|---|
 | bare | 4 | 149253 | 57010 | 51580 | +0 | +0 | +0 |
-| comvi-nuxt | 4 | 192382 | 72349 | 64694 | +43129 | +15339 | +13114 |
-| comvi-nuxt-format | 4 | 194441 | 73196 | 65495 | +45188 | +16186 | +13915 |
-| nuxt-i18n-format | 5 | 249889 | 90619 | 80213 | +100636 | +33609 | +28633 |
-| nuxt-i18n-format-lean | 5 | 246940 | 89596 | 79374 | +97687 | +32586 | +27794 |
+| comvi-nuxt | 4 | 192378 | 72348 | 64651 | +43125 | +15338 | +13071 |
+| comvi-nuxt-format | 4 | 194437 | 73195 | 65423 | +45184 | +16185 | +13843 |
+| nuxt-i18n-format | 5 | 249889 | 90619 | 80173 | +100636 | +33609 | +28593 |
+| nuxt-i18n-format-lean | 5 | 246940 | 89597 | 79287 | +97687 | +32587 | +27707 |
 
 ## Entry-file bytes only; excludes other chunks and prefetch
 
 | app | entry chunk | min | gzip-9 | brotli-11 | Δ min vs base | Δ gzip vs base | Δ brotli vs base |
 |---|---|---|---|---|---|---|---|
 | bare | ChbeeU2_.js | 111546 | 42040 | 38022 | +0 | +0 | +0 |
-| comvi-nuxt | DdwbiZdm.js | 185603 | 69361 | 62174 | +74057 | +27321 | +24152 |
-| comvi-nuxt-format | DTI3igXF.js | 187662 | 70208 | 62975 | +76116 | +28168 | +24953 |
-| nuxt-i18n-format | RHLOrvRn.js | 242999 | 87509 | 77600 | +131453 | +45469 | +39578 |
-| nuxt-i18n-format-lean | DleFxmIS.js | 240116 | 86543 | 76805 | +128570 | +44503 | +38783 |
+| comvi-nuxt | BX3b8haO.js | 185599 | 69360 | 62131 | +74053 | +27320 | +24109 |
+| comvi-nuxt-format | DdBvfd75.js | 187658 | 70207 | 62903 | +76112 | +28167 | +24881 |
+| nuxt-i18n-format | Cq9HwW6p.js | 242999 | 87509 | 77560 | +131453 | +45469 | +39538 |
+| nuxt-i18n-format-lean | Curk6D91.js | 240116 | 86544 | 76718 | +128570 | +44504 | +38696 |
 
 ## bare — chunks (largest first)
 
@@ -34,7 +34,7 @@ node v24.22.1 | darwin arm64 | load 36.60 14.97 10.24
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| DdwbiZdm.js | 185603 | 69361 | 62174 | comvi |
+| BX3b8haO.js | 185599 | 69360 | 62131 | comvi |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | BDNMzG2s.js | 84 | 99 | 88 | — |
@@ -43,7 +43,7 @@ node v24.22.1 | darwin arm64 | load 36.60 14.97 10.24
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| DTI3igXF.js | 187662 | 70208 | 62975 | comvi |
+| DdBvfd75.js | 187658 | 70207 | 62903 | comvi |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | BDNMzG2s.js | 84 | 99 | 88 | — |
@@ -52,7 +52,7 @@ node v24.22.1 | darwin arm64 | load 36.60 14.97 10.24
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| RHLOrvRn.js | 242999 | 87509 | 77600 | intlify, vue-i18n |
+| Cq9HwW6p.js | 242999 | 87509 | 77560 | intlify, vue-i18n |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | Cs79-nwJ.js | 111 | 122 | 93 | — |
@@ -62,7 +62,7 @@ node v24.22.1 | darwin arm64 | load 36.60 14.97 10.24
 
 | file | min | gzip-9 | brotli-11 | markers |
 |---|---|---|---|---|
-| DleFxmIS.js | 240116 | 86543 | 76805 | intlify, vue-i18n |
+| Curk6D91.js | 240116 | 86544 | 76718 | intlify, vue-i18n |
 | cblecwNs.js | 4014 | 1709 | 1429 | — |
 | BhVNW_rd.js | 2681 | 1180 | 1003 | — |
 | BDNMzG2s.js | 84 | 99 | 88 | — |

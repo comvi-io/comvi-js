@@ -1,10 +1,10 @@
 {
   "run": 3,
-  "measuredAt": "2026-12-11T14:49:18.905Z",
+  "measuredAt": "2026-12-11T15:09:24.485Z",
   "node": "v24.22.1",
   "esbuild": "0.28.2",
   "platform": "darwin arm64",
-  "loadAverage": [4.67138671875, 5.56982421875, 6.8486328125],
+  "loadAverage": [59.17236328125, 80.11181640625, 71.1171875],
   "TZ": "Pacific/Kiritimati",
   "conditions": ["production", "import", "module", "browser"],
   "rows": [
@@ -60,9 +60,9 @@
       "external": [],
       "define": {},
       "options": {},
-      "minBytes": 51231,
-      "gzipBytes": 16568,
-      "sha256": "7595bfbcaa4c66f065a96c1152381c5ea3f79743fd350d7614c2078463bb079f",
+      "minBytes": 52139,
+      "gzipBytes": 16894,
+      "sha256": "983ff646071052d441ac75e3276010867674a95c9253c8afc5db40618d1d2705",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -71,7 +71,7 @@
         "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
       },
       "versions": {
-        "i18next": "27.2.11"
+        "i18next": "27.2.12"
       }
     },
     {
@@ -82,9 +82,9 @@
       "external": [],
       "define": {},
       "options": {},
-      "minBytes": 93637,
-      "gzipBytes": 29426,
-      "sha256": "7c1625f3793593fe5f841d241cdc809fba2df52ecda36fc9fcde3e46fe5d4a3f",
+      "minBytes": 94547,
+      "gzipBytes": 29738,
+      "sha256": "4e2d9a48d9ccf7db45c253f48b8284d9601f2a1f30e61c8a0b6da344d5872878",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -96,7 +96,7 @@
         "@formatjs/fast-memoize": "3.1.8",
         "@formatjs/icu-messageformat-parser": "3.5.23",
         "@formatjs/icu-skeleton-parser": "2.1.13",
-        "i18next": "27.2.11",
+        "i18next": "27.2.12",
         "i18next-icu": "2.7.1",
         "intl-messageformat": "12.2.1"
       }
@@ -177,9 +177,9 @@
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
       "options": {},
-      "minBytes": 56712,
-      "gzipBytes": 18907,
-      "sha256": "b2e3a93dc275bd6e0dbd6832337a534b0fcd3d17adc0997074c1ca18be9ed294",
+      "minBytes": 57622,
+      "gzipBytes": 19231,
+      "sha256": "c3632e7eaff4b39438f2206f5b8eb718756768bd1d3329b025dc27d40a9178aa",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -188,8 +188,7 @@
         "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
       },
       "versions": {
-        "html-parse-stringify": "4.0.1",
-        "i18next": "27.2.11",
+        "i18next": "27.2.12",
         "react-i18next": "18.0.3"
       }
     },
@@ -201,9 +200,9 @@
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
       "options": {},
-      "minBytes": 99132,
-      "gzipBytes": 31882,
-      "sha256": "fc61dfba566b6d6374da1cc5df51f52b2ee7915d1613cd164d3b4f31dc3987ea",
+      "minBytes": 100043,
+      "gzipBytes": 32185,
+      "sha256": "8c06b979d74d9e577e545a5559adea2424ff00ca3aca7e1452becd5faf293516",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -215,8 +214,7 @@
         "@formatjs/fast-memoize": "3.1.8",
         "@formatjs/icu-messageformat-parser": "3.5.23",
         "@formatjs/icu-skeleton-parser": "2.1.13",
-        "html-parse-stringify": "4.0.1",
-        "i18next": "27.2.11",
+        "i18next": "27.2.12",
         "i18next-icu": "2.7.1",
         "intl-messageformat": "12.2.1",
         "react-i18next": "18.0.3"
@@ -282,9 +280,9 @@
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
       },
       "options": {},
-      "minBytes": 31916,
-      "gzipBytes": 12574,
-      "sha256": "cd4d7b81ee09295eea72ce21bce7bfe1bbbf2a57b81bdb88fc082c6b229c2e3b",
+      "minBytes": 33313,
+      "gzipBytes": 13124,
+      "sha256": "8391156a728afe8562d48b281e2b63ad44d23f1b7aa2772d802d10a918944fb2",
       "printed": "<p>2 items</p>",
       "printedByCount": {
         "0": "<p>0 items</p>",
@@ -293,11 +291,10 @@
         "1234": "<p>1234 items</p>"
       },
       "versions": {
-        "@intlify/core-base": "11.4.27",
-        "@intlify/message-compiler": "11.4.27",
-        "@intlify/shared": "11.4.27",
-        "@vue/devtools-api": "6.6.4",
-        "petite-vue-i18n": "11.4.27"
+        "@intlify/core-base": "11.4.29",
+        "@intlify/message-compiler": "11.4.29",
+        "@intlify/shared": "11.4.29",
+        "petite-vue-i18n": "11.4.29"
       }
     },
     {
@@ -314,9 +311,9 @@
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "false"
       },
       "options": {},
-      "minBytes": 48435,
-      "gzipBytes": 17600,
-      "sha256": "80edeef56d1fa5e02b152c612b39278d6a353638e61431b6a2c48568e6655e10",
+      "minBytes": 50420,
+      "gzipBytes": 18277,
+      "sha256": "973f6d454a38d5929484dbeef44eccca916c9eb116f84458f51b48a757e3c67f",
       "printed": "<p>2 items</p>",
       "printedByCount": {
         "0": "<p>0 items</p>",
@@ -325,11 +322,10 @@
         "1234": "<p>1234 items</p>"
       },
       "versions": {
-        "@intlify/core-base": "11.4.27",
-        "@intlify/message-compiler": "11.4.27",
-        "@intlify/shared": "11.4.27",
-        "@vue/devtools-api": "6.6.4",
-        "petite-vue-i18n": "11.4.27"
+        "@intlify/core-base": "11.4.29",
+        "@intlify/message-compiler": "11.4.29",
+        "@intlify/shared": "11.4.29",
+        "petite-vue-i18n": "11.4.29"
       }
     },
     {
@@ -369,9 +365,9 @@
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
       },
       "options": {},
-      "minBytes": 42500,
-      "gzipBytes": 16216,
-      "sha256": "55d1c7a2828837a89bbc5548a8bed1a5752b06292bc0a175cabae551cdeb48a1",
+      "minBytes": 43708,
+      "gzipBytes": 16671,
+      "sha256": "b850fbabcfc503c7d0341b7f0155e499d83abc00dfc6afd5be971ebcd6e9d97a",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -380,11 +376,10 @@
         "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
       },
       "versions": {
-        "@intlify/core-base": "11.4.27",
-        "@intlify/message-compiler": "11.4.27",
-        "@intlify/shared": "11.4.27",
-        "@vue/devtools-api": "6.6.4",
-        "vue-i18n": "11.4.27"
+        "@intlify/core-base": "11.4.29",
+        "@intlify/message-compiler": "11.4.29",
+        "@intlify/shared": "11.4.29",
+        "vue-i18n": "11.4.29"
       }
     },
     {
@@ -401,9 +396,9 @@
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "false"
       },
       "options": {},
-      "minBytes": 59027,
-      "gzipBytes": 21265,
-      "sha256": "5468f8edb95a394d642979108de409ffbef0237c9619bc0edd235e2abc10d3db",
+      "minBytes": 60853,
+      "gzipBytes": 21895,
+      "sha256": "0d3c7e2aeae2e11b7c5668981cfbc821eba44e26ba12f812bc9839cef5e139b5",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -412,11 +407,10 @@
         "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
       },
       "versions": {
-        "@intlify/core-base": "11.4.27",
-        "@intlify/message-compiler": "11.4.27",
-        "@intlify/shared": "11.4.27",
-        "@vue/devtools-api": "6.6.4",
-        "vue-i18n": "11.4.27"
+        "@intlify/core-base": "11.4.29",
+        "@intlify/message-compiler": "11.4.29",
+        "@intlify/shared": "11.4.29",
+        "vue-i18n": "11.4.29"
       }
     },
     {
@@ -427,9 +421,9 @@
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
       "options": {},
-      "minBytes": 17636,
-      "gzipBytes": 8278,
-      "sha256": "6cc66369bb8a95cce83f55414978ed8dd748898ae32e272388eca59d8dfb22da",
+      "minBytes": 17470,
+      "gzipBytes": 8250,
+      "sha256": "1cb875e06e33a26187011b4cdbb786b9d8c3def04a651ef0d67b8ff138909b3b",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -451,9 +445,9 @@
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
       "options": {},
-      "minBytes": 41809,
-      "gzipBytes": 12957,
-      "sha256": "4800fc6ba6472c236fc32b3299871bcb7109d3ae9384b6ad848906ceaca25512",
+      "minBytes": 41830,
+      "gzipBytes": 12973,
+      "sha256": "836cdfdd1cc7088b044dd8c8a7f7bc7d944b9f1e594fa1a6495047e1e734a082",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -466,7 +460,7 @@
         "@formatjs/icu-messageformat-parser": "3.5.23",
         "@formatjs/icu-skeleton-parser": "2.1.13",
         "intl-messageformat": "12.2.1",
-        "next-intl": "4.16.3",
+        "next-intl": "4.17.2",
         "use-intl": "4.16.2"
       }
     },
@@ -480,9 +474,9 @@
       "options": {
         "precompileNextIntl": true
       },
-      "minBytes": 10688,
-      "gzipBytes": 4127,
-      "sha256": "11d5ccbfe48848f7d046fee9b1a0a0120cf2f7c4e4a08f802a806be8e4846dc8",
+      "minBytes": 10709,
+      "gzipBytes": 4128,
+      "sha256": "1a685fba2479efae824e508b306d0bbf1c90c8d60d4da4b574769107d23cc991",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
       "printedByCount": {
         "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
@@ -493,7 +487,7 @@
       "versions": {
         "@eloqnt/icu-minify": "4.16.1",
         "@formatjs/fast-memoize": "3.1.8",
-        "next-intl": "4.16.3",
+        "next-intl": "4.17.2",
         "use-intl": "4.16.2"
       }
     },
@@ -505,9 +499,9 @@
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
       "options": {},
-      "minBytes": 15567,
-      "gzipBytes": 7395,
-      "sha256": "7b9f40bde93beb40864451c59b651ccdd3befaf3865a61941aca471655cdada8",
+      "minBytes": 15398,
+      "gzipBytes": 7361,
+      "sha256": "1b312763c4706eb71bd36b7d4589ae56eab29e361d224e66e11a312297ce4513",
       "printed": "<p>2 items</p>",
       "printedByCount": {
         "0": "<p>0 items</p>",

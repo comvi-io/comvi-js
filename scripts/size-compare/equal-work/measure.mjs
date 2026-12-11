@@ -225,8 +225,8 @@ const sveltePlugin = (generate) => ({
   },
 });
 
-// next-intl's `experimental.messages.precompile`, reproduced from next-intl 4.16.3's plugin: its
-// catalogLoader compiles every message of the catalog with icu-minify/compile and emits
+// next-intl's `experimental.messages.precompile`, reproduced from next-intl 4.17.2's plugin: its
+// catalogLoader compiles every message of the catalog with @eloqnt/icu-minify/compile and emits
 // `export default JSON.parse(<the compiled catalog as a JSON string>)`, and its getNextConfig
 // resolves use-intl/format-message to use-intl/format-message/format-only (with require.resolve,
 // so the "default" export condition).
@@ -239,7 +239,7 @@ const nextIntlPrecompile = {
       path: fromNextIntl.resolve("use-intl/format-message/format-only"),
     }));
     build.onLoad({ filter: /_next-intl-en\.json$/ }, async (args) => {
-      const { default: compile } = await import(fromNextIntl.resolve("icu-minify/compile"));
+      const { default: compile } = await import(fromNextIntl.resolve("@eloqnt/icu-minify/compile"));
       const decoded = JSON.parse(await fs.promises.readFile(args.path, "utf8"));
       const messages = Object.fromEntries(
         Object.entries(decoded).map(([id, message]) => [id, compile(message)]),
@@ -307,10 +307,14 @@ for (const [pair, side, name, fixture, external, define, expected, opts = {}] of
   // Every input must come from this directory: its fixtures or its own node_modules. A file from a
   // node_modules above it (the monorepo's) would be measured as if it were the package's.
   const inputs = Object.keys(r.metafile.inputs);
+  // The packages listed are those with at least one byte in the output, not every file parsed.
+  const emitting = Object.entries(Object.values(r.metafile.outputs)[0].inputs)
+    .filter(([, v]) => v.bytesInOutput > 0)
+    .map(([f]) => f);
   const stray = inputs.filter((f) => !path.resolve(f).startsWith(here + path.sep));
   if (stray.length) failures.push(`${fixture}: inputs outside ${here}: ${stray.join(", ")}`);
   const versions = {};
-  for (const f of inputs) {
+  for (const f of emitting) {
     const m = f.match(/node_modules\/((?:@[^/]+\/)?[^/]+)\//g);
     if (!m) continue;
     const dir = f.slice(0, f.lastIndexOf(m[m.length - 1]) + m[m.length - 1].length);

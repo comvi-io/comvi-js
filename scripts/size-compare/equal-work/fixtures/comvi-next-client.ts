@@ -3,7 +3,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { I18nProvider as Boundary } from "../node_modules/@comvi/next/dist/client/I18nProvider.js";
-import { I18nClientOptions, useI18n } from "@comvi/next";
+import { useI18n } from "@comvi/next";
 declare const __COUNT__: number;
 
 const Cart = () => {
@@ -15,23 +15,19 @@ const Cart = () => {
 console.log(
   renderToString(
     createElement(
-      I18nClientOptions,
-      { onError: () => {} },
-      createElement(
-        Boundary as never,
-        {
-          payload: {
-            locale: "en",
-            timeZone: "UTC",
-            serverNow: 0,
-            catalogs: {
-              default: { en: { items: "{count, plural, one {# item} other {# items}}" } },
-            },
+      Boundary as never,
+      {
+        payload: {
+          locale: "en",
+          timeZone: "UTC",
+          serverNow: 0,
+          catalogs: {
+            default: { en: { items: "{count, plural, one {# item} other {# items}}" } },
           },
-          settings: { fallbackLocale: "en" },
         },
-        createElement(Cart),
-      ),
+        settings: { fallbackLocale: "en" },
+      },
+      createElement(Cart),
     ),
   ),
 );

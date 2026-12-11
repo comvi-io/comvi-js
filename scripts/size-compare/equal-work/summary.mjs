@@ -68,6 +68,9 @@ const LINE =
   "one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in)";
 const NATIVE = "the count printed as is on both sides";
 const HASH = "the count formatted for the locale (#) on both sides";
+// The owner's rule: both sides ship source messages and compile them at run time. A pair where the other
+// side compiles at build time is measured and kept here, marked out of the rule, and not published.
+const OUT = "out of the rule: the other side compiles its messages at build time";
 const pairs = [
   {
     id: "vanilla",
@@ -99,6 +102,7 @@ const pairs = [
   },
   {
     id: "vue",
+    rule: OUT,
     how: NEITHER,
     why: `petite-vue-i18n is vue-i18n's official translation-only build, without n() and d(); a two-form plural, ${NATIVE}; message precompiled to the AST, compiler dropped`,
     comvi: ["@comvi/vue", esb("comvi-vue.ts")],
@@ -113,6 +117,7 @@ const pairs = [
   },
   {
     id: "vue-full",
+    rule: OUT,
     how: BOTH,
     why: `full vue-i18n always carries n() and d(); separate t(), number and date calls on both sides; ${NATIVE}; message precompiled to the AST, compiler dropped`,
     comvi: ["@comvi/vue", esb("comvi-vue-format.ts")],
@@ -128,35 +133,35 @@ const pairs = [
   {
     id: "vite-petite",
     how: NEITHER,
-    why: "Vite app; @intlify/unplugin-vue-i18n with module: petite-vue-i18n, its other options at their defaults",
+    why: "Vite app; @intlify/unplugin-vue-i18n with module: petite-vue-i18n and runtimeOnly: false (messages compiled at run time), its other options at their defaults",
     comvi: ["@comvi/vue", viteDelta("comvi")],
     other: ["petite-vue-i18n", viteDelta("petite")],
   },
   {
     id: "vite-petite-lean",
     how: NEITHER,
-    why: "Vite app; the same with dropMessageCompiler: true",
+    why: "Vite app; the same with __INTLIFY_PROD_DEVTOOLS__ false (the flag vue-i18n 11 reads; the plugin sets another name)",
     comvi: ["@comvi/vue", viteDelta("comvi")],
     other: ["petite-vue-i18n", viteDelta("petite-lean")],
   },
   {
     id: "vite-vue-i18n",
     how: BOTH,
-    why: "Vite app; vue-i18n with n() and d(), the plugin's defaults; the Comvi app calls useFormat()",
+    why: "Vite app; vue-i18n with n() and d(), runtimeOnly: false (messages compiled at run time), the plugin's other defaults; the Comvi app calls useFormat()",
     comvi: ["@comvi/vue", viteDelta("comvi-format")],
     other: ["vue-i18n", viteDelta("vue-i18n-format")],
   },
   {
     id: "vite-vue-i18n-lean",
     how: BOTH,
-    why: "Vite app; the same with fullInstall: false and dropMessageCompiler: true",
+    why: "Vite app; the same with fullInstall: false and __INTLIFY_PROD_DEVTOOLS__ false",
     comvi: ["@comvi/vue", viteDelta("comvi-format")],
     other: ["vue-i18n", viteDelta("vue-i18n-lean-format")],
   },
   {
     id: "nuxt",
     how: BOTH,
-    why: "client JS a nuxi build adds over the bare app; @nuxtjs/i18n runs on full vue-i18n (it has no petite-vue-i18n option), with fullInstall: false and d() with inline options, the smallest configuration tested that renders (nuxt/option-probe-2026-12-11.txt); its locale messages arrive as a separate JSON request, not counted; the Comvi app calls useFormat()",
+    why: "client JS a nuxi build adds over the bare app; @nuxtjs/i18n runs on full vue-i18n (it has no petite-vue-i18n option), with fullInstall: false and d() with inline options, the smallest configuration tested that renders (nuxt/option-probe-2026-12-11.txt); its locale messages arrive as a separate JSON request of plain strings, not counted, and are compiled at run time (with dropMessageCompiler the raw message shows after hydration); routing without a locale prefix on both sides; the Comvi app calls useFormat()",
     comvi: ["@comvi/nuxt", nuxtDelta("comvi-nuxt-format")],
     other: ["@nuxtjs/i18n", nuxtDelta("nuxt-i18n-format-lean")],
   },
@@ -176,6 +181,7 @@ const pairs = [
   },
   {
     id: "next-precompiled",
+    rule: OUT,
     how: BOTH,
     why: `next-intl with its experimental messages.precompile option: the catalog compiled at build time, a format-only runtime; ${LINE}; ${HASH}`,
     comvi: ["@comvi/next", esb("comvi-next-client-format.ts")],
@@ -214,6 +220,7 @@ const out = {
   measured: runs[0].measuredAt.slice(0, 10),
   pairs: pairs.map((p) => ({
     id: p.id,
+    rule: p.rule ?? "in",
     how: p.how,
     why: p.why,
     comvi: { label: p.comvi[0], ...p.comvi[1] },
@@ -226,9 +233,9 @@ const out = {
   formatCost,
 };
 fs.writeFileSync(path.join(dir, "pairs.json"), JSON.stringify(out, null, 2) + "\n");
-let md = `# Pairs, ${out.measured}, node ${out.node}, min+gz bytes (median of three runs)\n\nEvery pair measured is listed, whichever side is smaller. ratio = other ÷ Comvi (below 1: Comvi is larger).\n\n| pair | how equalised | Comvi | other | ratio | smaller | artifact |\n|---|---|---:|---:|---:|---|---|\n`;
+let md = `# Pairs, ${out.measured}, node ${out.node}, min+gz bytes (median of three runs)\n\nThe rule: both sides ship source messages and compile them at run time; a pair where the other side compiles at build time is listed as measured, marked out of the rule, and not published. Every pair measured is listed, whichever side is smaller. ratio = other ÷ Comvi (below 1: Comvi is larger).\n\n| pair | rule | how equalised | Comvi | other | ratio | smaller | artifact |\n|---|---|---|---:|---:|---:|---|---|\n`;
 for (const p of out.pairs)
-  md += `| ${p.id} | ${p.how}: ${p.why} | ${p.comvi.label} ${p.comvi.bytes.toLocaleString("en-US")} | ${p.other.label} ${p.other.bytes.toLocaleString("en-US")} | ${p.ratio1}× | ${p.comvi.bytes < p.other.bytes ? "Comvi" : p.other.label} | ${p.other.artifact} (${p.comvi.row}; ${p.other.row}) |\n`;
+  md += `| ${p.id} | ${p.rule === "in" ? "in" : "**out**: build-time compile"} | ${p.how}: ${p.why} | ${p.comvi.label} ${p.comvi.bytes.toLocaleString("en-US")} | ${p.other.label} ${p.other.bytes.toLocaleString("en-US")} | ${p.ratio1}× | ${p.comvi.bytes < p.other.bytes ? "Comvi" : p.other.label} | ${p.other.artifact} (${p.comvi.row}; ${p.other.row}) |\n`;
 md += `\n## What the formatters add to Comvi\n\n| row | without | with | adds |\n|---|---:|---:|---:|\n`;
 for (const f of formatCost)
   md += `| ${f.label} | ${f.without.toLocaleString("en-US")} | ${f.with.toLocaleString("en-US")} | +${f.adds.toLocaleString("en-US")} |\n`;

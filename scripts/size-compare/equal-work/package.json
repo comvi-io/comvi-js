@@ -12,11 +12,11 @@
     "@intlify/unplugin-vue-i18n": "11.2.9",
     "@vitejs/plugin-vue": "6.1.1",
     "esbuild": "0.28.2",
-    "i18next": "27.2.11",
+    "i18next": "27.2.12",
     "i18next-icu": "2.7.1",
-    "next": "16.5.0",
-    "next-intl": "4.16.3",
-    "petite-vue-i18n": "11.4.27",
+    "next": "16.5.1",
+    "next-intl": "4.17.2",
+    "petite-vue-i18n": "11.4.29",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
@@ -24,6 +24,6 @@
     "svelte-i18n": "4.0.1",
     "vite": "8.4.2",
     "vue": "3.5.47",
-    "vue-i18n": "11.4.27"
+    "vue-i18n": "11.4.29"
   }
 }

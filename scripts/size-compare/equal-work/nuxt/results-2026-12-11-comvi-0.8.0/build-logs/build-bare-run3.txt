@@ -15,9 +15,9 @@ Building Nuxt for production...
 
 ● Bundling server
 ● Bundling nitro
-◆ Client (vite) built in 288ms · 155.15 kB (59.03 kB gzip)
-  Server (vite) built in 130ms · 72.97 kB
-  Nitro (rollup) built in 1.23s · 1.10 MB
-◆ Build complete in 3.26s
-  config 282ms · modules 24ms · app 442ms · types 213ms · build 2.30s
+◆ Client (vite) built in 223ms · 155.15 kB (59.03 kB gzip)
+  Server (vite) built in 132ms · 72.97 kB
+  Nitro (rollup) built in 1.32s · 1.10 MB
+◆ Build complete in 3.03s
+  config 183ms · modules 23ms · app 430ms · types 168ms · build 2.22s
 ◆ You can preview this build using npx nuxt preview

@@ -1,6 +1,6 @@
-// next-intl with its experimental `messages.precompile` plugin option (next-intl 4.16.3): the
+// next-intl with its experimental `messages.precompile` plugin option (next-intl 4.17.2): the
 // same fixture as next-intl-client-format.ts, built the way the plugin builds it. measure.mjs
-// compiles _next-intl-en.json with icu-minify/compile into `export default JSON.parse(...)`, as
+// compiles _next-intl-en.json with @eloqnt/icu-minify/compile into `export default JSON.parse(...)`, as
 // next-intl's catalogLoader does, and resolves use-intl/format-message to
 // use-intl/format-message/format-only, as its getNextConfig does. The same output.
 import { createElement } from "react";
