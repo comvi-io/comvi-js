@@ -22,6 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       # A changeset is required only for changes that reach a published
       # artifact: a package's `files`, `src/`, entry targets, build configs and
@@ -30,13 +31,14 @@ jobs:
       # not ship. A package without `files` counts as wholly published. The
       # check is .github/scripts/published-changes.mjs (its header has the
       # exact rules); the changeset must be added or edited and parse as one.
+      # A file equal to the latest v* tag on main is already released.
       # It runs on the runner's own Node, before setup-node, without
       # dependencies. The base ref goes through `env`, not into the shell.
       - name: Verify changeset for published package changes
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: node .github/scripts/published-changes.mjs "origin/$BASE_REF"
+        run: node .github/scripts/published-changes.mjs "origin/$BASE_REF" --release-ref origin/main
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
