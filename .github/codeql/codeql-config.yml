@@ -4,9 +4,11 @@ name: CodeQL config
 # fixtures and repo scripts never reach npm.
 paths-ignore:
   - "**/tests/**"
+  - "**/__tests__/**"
   - "**/*.test.*"
   - "**/*.spec.*"
   - "scripts/**"
+  - ".github/scripts/**"
   - "test-apps/**"
   - "tests/**"
   - "apps/chrome-extension/gate-e/**"
