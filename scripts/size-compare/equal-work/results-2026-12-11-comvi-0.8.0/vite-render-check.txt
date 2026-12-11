@@ -1,0 +1,7 @@
+bare                   <p> = "2 items"  console: none  OK
+comvi                  <p> = "2 items"  console: none  OK
+petite                 <p> = "2 items"  console: none  OK
+petite-lean            <p> = "2 items"  console: none  OK
+comvi-format           <p> = "2 items · 1,234.5 · Dec 11, 2026"  console: none  OK
+vue-i18n-format        <p> = "2 items · 1,234.5 · Dec 11, 2026"  console: none  OK
+vue-i18n-lean-format   <p> = "2 items · 1,234.5 · Dec 11, 2026"  console: none  OK

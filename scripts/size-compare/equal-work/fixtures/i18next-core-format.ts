@@ -1,6 +1,7 @@
 // i18next with its native suffix-key plural and its built-in Intl formatter (the `number` and
 // `datetime` formats in the message). The same output as comvi-core-format.ts.
 import i18next from "i18next";
+declare const __COUNT__: number;
 void i18next.init({
   lng: "en",
   resources: {
@@ -13,7 +14,7 @@ void i18next.init({
   },
 });
 const line = i18next.t("line", {
-  count: 2,
+  count: __COUNT__,
   price: 1234.5,
   when: new Date(Date.UTC(2026, 11, 11, 12)),
   formatParams: { when: { dateStyle: "medium", timeZone: "UTC" } },

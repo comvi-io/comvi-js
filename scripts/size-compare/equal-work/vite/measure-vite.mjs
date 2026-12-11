@@ -1,4 +1,4 @@
-// Builds each app with `vite build`, sums the gzip-9 size of every client JS file in dist/assets,
+// Builds each app with `vite build`, sums the gzip-9 size of every client JS file in dist/,
 // and reports the delta over the bare app. `node measure-vite.mjs <run>`, from a copy of this
 // directory whose parents hold no node_modules but the one run.sh installs (see run.sh).
 import { execFileSync } from "node:child_process";
@@ -45,11 +45,13 @@ for (const app of APPS) {
       stdio: "inherit",
     },
   );
-  const assets = path.join(dir, "dist", "assets");
+  // Every .js file anywhere under dist/, not only dist/assets; an app with none fails the run.
+  const assets = path.join(dir, "dist");
   const files = fs
-    .readdirSync(assets)
+    .readdirSync(assets, { recursive: true })
     .filter((f) => f.endsWith(".js"))
     .sort();
+  if (files.length === 0) throw new Error(`${app}: no JS under ${assets}`);
   let min = 0,
     gz = 0;
   const per = [];
@@ -59,8 +61,13 @@ for (const app of APPS) {
     // The source map is only read here, to list the packages in the bundle and to prove none came
     // from outside this directory; the measured bytes are the JS file, without its map comment.
     const code = Buffer.from(b.toString("utf8").replace(/\n\/\/# sourceMappingURL=.*\n?$/, ""));
-    const map = JSON.parse(fs.readFileSync(path.join(assets, f + ".map"), "utf8"));
-    for (const s of map.sources) sources.add(path.resolve(assets, s));
+    // Every file must have its map, and the map must name sources: a file without one could hold
+    // code from anywhere.
+    const mapFile = path.join(assets, f + ".map");
+    if (!fs.existsSync(mapFile)) throw new Error(`${app}: ${f} has no source map`);
+    const map = JSON.parse(fs.readFileSync(mapFile, "utf8"));
+    if (!map.sources?.length) throw new Error(`${app}: the map of ${f} names no sources`);
+    for (const s of map.sources) sources.add(path.resolve(path.dirname(mapFile), s));
     const g = zlib.gzipSync(code, { level: 9 }).byteLength;
     min += code.byteLength;
     gz += g;

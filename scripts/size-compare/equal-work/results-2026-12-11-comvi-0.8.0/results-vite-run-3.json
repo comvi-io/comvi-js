@@ -1,6 +1,6 @@
 {
   "run": "3",
-  "measuredAt": "2026-12-11T14:22:51.327Z",
+  "measuredAt": "2026-12-11T14:49:29.583Z",
   "node": "v24.22.1",
   "platform": "darwin arm64",
   "gzipLevel": 9,
@@ -21,7 +21,7 @@
       "app": "bare",
       "files": [
         {
-          "file": "index-CakN4PMJ.js",
+          "file": "assets/index-CakN4PMJ.js",
           "min": 63433,
           "gzip": 24728,
           "sha256": "cf83e4d3c5d47d869f7853fc85181d0adfeb3f130a426a3e2be05f1c083ea8cf"
@@ -37,14 +37,14 @@
       "app": "comvi",
       "files": [
         {
-          "file": "index-CtSfZxqC.js",
-          "min": 77078,
-          "gzip": 30541,
-          "sha256": "2b4888457011c4184f2e56d0e2774df1ebca8dd8f886c183d30f2ae1f26a9772"
+          "file": "assets/index-C4opYgEq.js",
+          "min": 77090,
+          "gzip": 30543,
+          "sha256": "7fda1811dedde9d9ca6666e44e6f57fdcec5f3aa5b1cc83108ad33b32b3c5541"
         }
       ],
-      "min": 77078,
-      "gzip": 30541,
+      "min": 77090,
+      "gzip": 30543,
       "packages": [
         "@comvi/core",
         "@comvi/vue",
@@ -53,21 +53,21 @@
         "@vue/runtime-dom",
         "@vue/shared"
       ],
-      "deltaMin": 13645,
-      "deltaGzip": 5813
+      "deltaMin": 13657,
+      "deltaGzip": 5815
     },
     {
       "app": "petite",
       "files": [
         {
-          "file": "index-DuzHRgD8.js",
-          "min": 108611,
-          "gzip": 40090,
-          "sha256": "69a232e46ac1ebd47f426dd85cd1c48229c5f61d7c0ecf96a17e19603de36d94"
+          "file": "assets/index-NNYDm7DF.js",
+          "min": 108582,
+          "gzip": 40081,
+          "sha256": "824056ee396882aef9a408d8ec86cb3efd83eb6c9c2774365ae5f82faf74eee0"
         }
       ],
-      "min": 108611,
-      "gzip": 40090,
+      "min": 108582,
+      "gzip": 40081,
       "packages": [
         "@intlify/core-base",
         "@intlify/message-compiler",
@@ -78,21 +78,21 @@
         "@vue/shared",
         "petite-vue-i18n"
       ],
-      "deltaMin": 45178,
-      "deltaGzip": 15362
+      "deltaMin": 45149,
+      "deltaGzip": 15353
     },
     {
       "app": "petite-lean",
       "files": [
         {
-          "file": "index-DyX8pLKv.js",
-          "min": 92310,
-          "gzip": 35273,
-          "sha256": "4007efd5979644b8a8905621e0dbe6e9ded1844bdf3d40e4dd0fed37c442e35c"
+          "file": "assets/index-C15-kwFM.js",
+          "min": 92281,
+          "gzip": 35264,
+          "sha256": "5baeb35da2b628395c82ef31ab52542f15f5da6db25a1b4b6bcb487ebcdccf07"
         }
       ],
-      "min": 92310,
-      "gzip": 35273,
+      "min": 92281,
+      "gzip": 35264,
       "packages": [
         "@intlify/core-base",
         "@intlify/message-compiler",
@@ -103,21 +103,21 @@
         "@vue/shared",
         "petite-vue-i18n"
       ],
-      "deltaMin": 28877,
-      "deltaGzip": 10545
+      "deltaMin": 28848,
+      "deltaGzip": 10536
     },
     {
       "app": "comvi-format",
       "files": [
         {
-          "file": "index-CXIzP8GX.js",
-          "min": 79165,
-          "gzip": 31367,
-          "sha256": "c45082a64f27925c2f170a57438eb20c07354dc7029cd252f5732ab0d29903ac"
+          "file": "assets/index-D66-TUGj.js",
+          "min": 79177,
+          "gzip": 31370,
+          "sha256": "0cc4dace43625be0f00aef3c0c85f21d9e374a41f5f9c39a66329bcf8b128a4a"
         }
       ],
-      "min": 79165,
-      "gzip": 31367,
+      "min": 79177,
+      "gzip": 31370,
       "packages": [
         "@comvi/core",
         "@comvi/vue",
@@ -126,21 +126,21 @@
         "@vue/runtime-dom",
         "@vue/shared"
       ],
-      "deltaMin": 15732,
-      "deltaGzip": 6639
+      "deltaMin": 15744,
+      "deltaGzip": 6642
     },
     {
       "app": "vue-i18n-format",
       "files": [
         {
-          "file": "index-BD2kD9H9.js",
-          "min": 120923,
-          "gzip": 44227,
-          "sha256": "5b93f441e66603537df96b1c5fed41b3b78caf001e6b1ceb3393d45cef0608d6"
+          "file": "assets/index-ltACJ-FK.js",
+          "min": 120894,
+          "gzip": 44218,
+          "sha256": "eec5b9960a2ab9d5a87a90e421383121bf599e47c40b432da567ce15c4fcc2e6"
         }
       ],
-      "min": 120923,
-      "gzip": 44227,
+      "min": 120894,
+      "gzip": 44218,
       "packages": [
         "@intlify/core-base",
         "@intlify/message-compiler",
@@ -151,21 +151,21 @@
         "@vue/shared",
         "vue-i18n"
       ],
-      "deltaMin": 57490,
-      "deltaGzip": 19499
+      "deltaMin": 57461,
+      "deltaGzip": 19490
     },
     {
       "app": "vue-i18n-lean-format",
       "files": [
         {
-          "file": "index-Bb931kbr.js",
-          "min": 101488,
-          "gzip": 38333,
-          "sha256": "fcf378195063f8ed23777098e72566a2f6bdd67172982778241526dfbdead605"
+          "file": "assets/index-Bs_Vh8l7.js",
+          "min": 101459,
+          "gzip": 38324,
+          "sha256": "19389d95af3abf3565a8637d20ad37672fa3b268e84f416c6f90ddcd8e67f326"
         }
       ],
-      "min": 101488,
-      "gzip": 38333,
+      "min": 101459,
+      "gzip": 38324,
       "packages": [
         "@intlify/core-base",
         "@intlify/message-compiler",
@@ -176,8 +176,8 @@
         "@vue/shared",
         "vue-i18n"
       ],
-      "deltaMin": 38055,
-      "deltaGzip": 13605
+      "deltaMin": 38026,
+      "deltaGzip": 13596
     }
   ]
 }

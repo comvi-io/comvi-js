@@ -1,0 +1,19 @@
+# node v24.22.1, chromium 159.0.8154.6, 2026-12-11T14:51:12.138Z
+# SSR = <p> in the HTML the server returns; client = #__nuxt p textContent 1 s after the load event
+bare                                   SSR <p>2 items</p>  client "2 items"  hydrated true  OK
+  HTML bytes 745; requests: /_nuxt/ChbeeU2_.js
+  console: none
+comvi-nuxt                             SSR <p>2 items</p>  client "2 items"  hydrated true  OK
+  HTML bytes 871; requests: /_nuxt/DdwbiZdm.js
+  console: none
+comvi-nuxt-format                      SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  hydrated true  OK
+  HTML bytes 898; requests: /_nuxt/DTI3igXF.js
+  console: none
+nuxt-i18n-format                       SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  hydrated true  OK
+  HTML bytes 1763; requests: /_nuxt/RHLOrvRn.js, /_nuxt/Cs79-nwJ.js, /_i18n/86f8cf30/en/messages.json, /_nuxt/Cs79-nwJ.js
+  GET /_i18n/86f8cf30/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: none
+nuxt-i18n-format-lean                  SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  hydrated true  OK
+  HTML bytes 1763; requests: /_nuxt/DleFxmIS.js, /_nuxt/CNnXW_bn.js, /_i18n/14ee3b17/en/messages.json, /_nuxt/CNnXW_bn.js
+  GET /_i18n/14ee3b17/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: none

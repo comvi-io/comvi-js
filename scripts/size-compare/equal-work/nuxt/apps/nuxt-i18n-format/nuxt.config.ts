@@ -7,7 +7,6 @@ export default defineNuxtConfig({
     locales: [{ code: "en", file: "en.json" }],
     defaultLocale: "en",
     strategy: "no_prefix",
-    lazy: false,
     vueI18n: "./i18n.config.ts",
   },
 });

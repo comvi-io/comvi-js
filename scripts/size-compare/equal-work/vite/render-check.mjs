@@ -22,7 +22,7 @@ const browser = await chromium.launch(
 let failed = false;
 for (const [app, expected] of Object.entries(EXPECTED)) {
   const dist = path.resolve("apps", app, "dist");
-  const page = await browser.newPage({ timezoneId: "UTC", locale: "en-US" });
+  const page = await browser.newPage({ timezoneId: "Pacific/Kiritimati", locale: "en-US" });
   const msgs = [];
   page.on("console", (m) => {
     if (m.type() === "error" || m.type() === "warning") msgs.push(`${m.type()}: ${m.text()}`);

@@ -32,6 +32,7 @@ console.log(
 console.log(
   "# SSR = <p> in the HTML the server returns; client = #__nuxt p textContent 1 s after the load event",
 );
+let failed = false;
 for (const app of apps) {
   const port = await freePort();
   const server = spawn(process.execPath, [".output/server/index.mjs"], {
@@ -52,7 +53,7 @@ for (const app of apps) {
     }
     if (html === undefined) throw new Error(`server for ${app} did not answer on ${base}`);
     const ssr = html.match(/<p>[^<]*<\/p>/)?.[0] ?? "(no <p>)";
-    const page = await browser.newPage({ timezoneId: "UTC", locale: "en-US" });
+    const page = await browser.newPage({ timezoneId: "Pacific/Kiritimati", locale: "en-US" });
     const msgs = [];
     page.on("console", (m) => {
       if (m.type() === "error" || m.type() === "warning") msgs.push(`${m.type()}: ${m.text()}`);
@@ -63,6 +64,10 @@ for (const app of apps) {
     const client = await page.evaluate(
       () => document.querySelector("#__nuxt p")?.textContent ?? null,
     );
+    // the Vue app mounted on the client: hydration ran, so the text above is the client render
+    const hydrated = await page.evaluate(() =>
+      Boolean(document.querySelector("#__nuxt")?.__vue_app__),
+    );
     const requests = await page.evaluate(() =>
       performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname),
     );
@@ -70,9 +75,14 @@ for (const app of apps) {
     // the locale messages @nuxtjs/i18n fetches at run time (not part of the client JS figure)
     const route = requests.find((r) => r.startsWith("/_i18n/"));
     const routeBody = route ? await (await fetch(base + route)).text() : null;
-    const ok = ssr === `<p>${expected(app)}</p>` && client === expected(app) && msgs.length === 0;
+    const ok =
+      ssr === `<p>${expected(app)}</p>` &&
+      client === expected(app) &&
+      hydrated &&
+      msgs.length === 0;
+    if (!ok) failed = true;
     console.log(
-      `${path.basename(app).padEnd(38)} SSR ${ssr}  client ${JSON.stringify(client)}  ${ok ? "OK" : "NOT OK"}\n` +
+      `${path.basename(app).padEnd(38)} SSR ${ssr}  client ${JSON.stringify(client)}  hydrated ${hydrated}  ${ok ? "OK" : "NOT OK"}\n` +
         `  HTML bytes ${Buffer.byteLength(html)}; requests: ${requests.join(", ") || "none"}` +
         (route ? `\n  GET ${route} -> ${routeBody}` : "") +
         `\n  console: ${msgs.length ? msgs.join(" | ") : "none"}`,
@@ -82,3 +92,4 @@ for (const app of apps) {
   }
 }
 await browser.close();
+process.exit(failed ? 1 : 0);

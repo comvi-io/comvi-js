@@ -5,13 +5,14 @@
 # those builds are byte-identical too, and renders each in headless Chromium (Playwright from the
 # js-sdk root; set CHROME to a Chromium executable when Playwright's own browser is missing).
 #
-# Needs Node 24: the gzip figures depend on the Node major. TZ is fixed to UTC so that the date
-# every row prints does not depend on the machine.
+# Needs Node 24: the gzip figures depend on the Node major. Every fixture pins the date to UTC
+# itself; the runs use a time zone 14 hours ahead of UTC, where the date printed would be a day
+# later if a fixture fell back to the host's time zone.
 set -eu
 cd "$(dirname "$0")"
 npm install --no-audit --no-fund
 case "$(node --version)" in v24.*) ;; *) echo "Node 24 required, got $(node --version)" >&2; exit 1 ;; esac
-export TZ=UTC
+export TZ=Pacific/Kiritimati
 COMVI=$(node -p 'require("./node_modules/@comvi/core/package.json").version')
 for p in react vue next svelte; do
   v=$(node -p "require('./node_modules/@comvi/$p/package.json').version")
@@ -22,14 +23,8 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 { echo "node $(node --version)"; echo "npm $(npm --version)"; uname -sm; echo "TZ=$TZ"; npm ls --all; } > "$OUT/environment.txt" 2>&1 || true
 
 rm -rf out results-run-*
-for i in 1 2 3; do node measure.mjs "$i" > "$OUT/measure-run-$i.log"; done
-for i in 2 3; do
-  # Every column but the header comment: the bytes, the sha256 and the printed output of each row.
-  if ! diff <(node -p 'JSON.stringify(require("./results-run-1.json").rows)') \
-            <(node -p "JSON.stringify(require('./results-run-$i.json').rows)") > /dev/null; then
-    echo "run $i differs from run 1" >&2; exit 1
-  fi
-done
+for i in 1 2 3; do node measure.mjs "$i" > "$OUT/measure-run-$i.txt"; done
+node compare-runs.mjs results-run-1.json results-run-2.json results-run-3.json
 mv results-run-* "$OUT/"
 rm -rf out
 
@@ -42,13 +37,8 @@ d="$WORK"; while [ "$d" != "/" ]; do d=$(dirname "$d"); [ ! -e "$d/node_modules"
 cp package.json package-lock.json "$WORK/"; cp -R vite "$WORK/vite"; rm -rf "$WORK"/vite/apps/*/dist
 (cd "$WORK" && npm ci --no-audit --no-fund > npm-ci.log 2>&1) || { cat "$WORK/npm-ci.log" >&2; exit 1; }
 (cd "$WORK/vite" && for i in 1 2 3; do node measure-vite.mjs "$i" > /dev/null; done)
-for i in 2 3; do
-  if ! diff <(node -p "JSON.stringify(require('$WORK/vite/results-vite-run-1.json').rows)") \
-            <(node -p "JSON.stringify(require('$WORK/vite/results-vite-run-$i.json').rows)") > /dev/null; then
-    echo "vite run $i differs from run 1" >&2; exit 1
-  fi
-done
-(cd "$WORK/vite" && node render-check.mjs "$(git -C "$OLDPWD" rev-parse --show-toplevel)/package.json") > "$OUT/vite-render-check.log" || { cat "$OUT/vite-render-check.log" >&2; exit 1; }
+node compare-runs.mjs "$WORK"/vite/results-vite-run-{1,2,3}.json
+(cd "$WORK/vite" && node render-check.mjs "$(git -C "$OLDPWD" rev-parse --show-toplevel)/package.json") > "$OUT/vite-render-check.txt" || { cat "$OUT/vite-render-check.txt" >&2; exit 1; }
 mv "$WORK"/vite/results-vite-run-* "$OUT/"
 rm -rf "$WORK"
-echo "Results in $OUT"; cat "$OUT/results-run-1.md" "$OUT/results-vite-run-1.md" "$OUT/vite-render-check.log"
+echo "Results in $OUT"; cat "$OUT/results-run-1.md" "$OUT/results-vite-run-1.md" "$OUT/vite-render-check.txt"

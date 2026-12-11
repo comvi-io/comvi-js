@@ -4,8 +4,9 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import i18next from "i18next";
-import { I18nextProvider, initReactI18next, useTranslation } from "react-i18next";
-void i18next.use(initReactI18next).init({
+import { I18nextProvider, useTranslation } from "react-i18next";
+declare const __COUNT__: number;
+void i18next.init({
   lng: "en",
   resources: {
     en: {
@@ -19,7 +20,7 @@ void i18next.use(initReactI18next).init({
 const Cart = () => {
   const { t } = useTranslation();
   const line = t("line", {
-    count: 2,
+    count: __COUNT__,
     price: 1234.5,
     when: new Date(Date.UTC(2026, 11, 11, 12)),
     formatParams: { when: { dateStyle: "medium", timeZone: "UTC" } },

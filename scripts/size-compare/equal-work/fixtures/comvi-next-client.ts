@@ -4,10 +4,11 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { I18nProvider as Boundary } from "../node_modules/@comvi/next/dist/client/I18nProvider.js";
 import { I18nClientOptions, useI18n } from "@comvi/next";
+declare const __COUNT__: number;
 
 const Cart = () => {
   const { t } = useI18n();
-  const line = t("items" as never, { count: 2 } as never);
+  const line = t("items" as never, { count: __COUNT__ } as never);
   return createElement("p", null, line);
 };
 

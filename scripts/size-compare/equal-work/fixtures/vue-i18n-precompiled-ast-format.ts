@@ -5,6 +5,7 @@ import { createSSRApp, defineComponent, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createI18n, useI18n } from "vue-i18n";
 import { items } from "./_vue-ast";
+declare const __COUNT__: number;
 const i18n = createI18n({
   legacy: false,
   locale: "en",
@@ -16,7 +17,7 @@ const App = defineComponent(() => {
   return () =>
     h(
       "p",
-      `${t("items", 2)} · ${n(1234.5)} · ${d(new Date(Date.UTC(2026, 11, 11, 12)), "medium")}`,
+      `${t("items", __COUNT__)} · ${n(1234.5)} · ${d(new Date(Date.UTC(2026, 11, 11, 12)), "medium")}`,
     );
 });
 void renderToString(createSSRApp(App).use(i18n)).then((html) => console.log(html));

@@ -1,1 +1,1 @@
-{ "items": "{count, plural, one {# item} other {# items}}" }
+{ "items": "{count, plural, one {{count} item} other {{count} items}}" }

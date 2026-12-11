@@ -5,11 +5,11 @@
     {
       "id": "vanilla",
       "how": "both format a number and a date",
-      "why": "i18next always carries its built-in Intl formatter; the Comvi app imports formatNumber and formatDate from @comvi/core/format",
+      "why": "i18next always carries its built-in Intl formatter; one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); suffix-key plural against {count}, the count printed as is on both sides",
       "comvi": {
-        "label": "@comvi/core",
-        "bytes": 5848,
-        "runs": [5848, 5848, 5848],
+        "label": "@comvi/core + @comvi/core/format",
+        "bytes": 5853,
+        "runs": [5853, 5853, 5853],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-core-format.ts"
       },
@@ -20,133 +20,133 @@
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "i18next-core-format.ts"
       },
-      "ratio": 2.8331,
+      "ratio": 2.8307,
       "ratio1": "2.8"
     },
     {
       "id": "vanilla-icu",
       "how": "both format a number and a date",
-      "why": "as vanilla; i18next-icu formats inside the ICU message",
+      "why": "i18next-icu formats inside the ICU message; one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); the count formatted for the locale (#) on both sides",
       "comvi": {
-        "label": "@comvi/core",
-        "bytes": 5848,
-        "runs": [5848, 5848, 5848],
+        "label": "@comvi/core + @comvi/core/format",
+        "bytes": 5851,
+        "runs": [5851, 5851, 5851],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
-        "row": "comvi-core-format.ts"
+        "row": "comvi-core-format-icu.ts"
       },
       "other": {
         "label": "i18next + i18next-icu",
-        "bytes": 29387,
-        "runs": [29387, 29387, 29387],
+        "bytes": 29426,
+        "runs": [29426, 29426, 29426],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "i18next-icu-core-format.ts"
       },
-      "ratio": 5.0251,
+      "ratio": 5.0292,
       "ratio1": "5.0"
     },
     {
       "id": "react",
       "how": "both format a number and a date",
-      "why": "react-i18next is i18next, which always carries its formatter; the Comvi app calls useFormat()",
+      "why": "react-i18next is i18next, which always carries its formatter; the Comvi app calls useFormat(); one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); the count printed as is on both sides",
       "comvi": {
         "label": "@comvi/react",
-        "bytes": 7157,
-        "runs": [7157, 7157, 7157],
+        "bytes": 7167,
+        "runs": [7167, 7167, 7167],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-react-format.ts"
       },
       "other": {
         "label": "i18next + react-i18next",
-        "bytes": 18936,
-        "runs": [18936, 18936, 18936],
+        "bytes": 18907,
+        "runs": [18907, 18907, 18907],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "i18next-react-format.ts"
       },
-      "ratio": 2.6458,
+      "ratio": 2.6381,
       "ratio1": "2.6"
     },
     {
       "id": "react-icu",
       "how": "both format a number and a date",
-      "why": "as react; i18next-icu formats inside the ICU message",
+      "why": "as react, with i18next-icu formatting inside the ICU message; the count formatted for the locale (#) on both sides",
       "comvi": {
         "label": "@comvi/react",
-        "bytes": 7157,
-        "runs": [7157, 7157, 7157],
+        "bytes": 7166,
+        "runs": [7166, 7166, 7166],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
-        "row": "comvi-react-format.ts"
+        "row": "comvi-react-format-icu.ts"
       },
       "other": {
         "label": "i18next + react-i18next + i18next-icu",
-        "bytes": 31884,
-        "runs": [31884, 31884, 31884],
+        "bytes": 31882,
+        "runs": [31882, 31882, 31882],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "i18next-icu-react-format.ts"
       },
-      "ratio": 4.4549,
-      "ratio1": "4.5"
+      "ratio": 4.4491,
+      "ratio1": "4.4"
     },
     {
       "id": "vue",
-      "how": "neither formats",
-      "why": "petite-vue-i18n is vue-i18n's official translation-only build, without n() and d()",
+      "how": "neither calls a number or date formatter",
+      "why": "petite-vue-i18n is vue-i18n's official translation-only build, without n() and d(); a two-form plural, the count printed as is on both sides; message precompiled to the AST, compiler dropped",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 6385,
-        "runs": [6385, 6385, 6385],
+        "bytes": 6387,
+        "runs": [6387, 6387, 6387],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-vue.ts"
       },
       "other": {
         "label": "petite-vue-i18n",
-        "bytes": 12584,
-        "runs": [12584, 12584, 12584],
+        "bytes": 12574,
+        "runs": [12574, 12574, 12574],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "petite-vue-i18n-precompiled-ast.ts"
       },
-      "ratio": 1.9709,
+      "ratio": 1.9687,
       "ratio1": "2.0"
     },
     {
       "id": "vue-petite-runtime",
-      "how": "neither formats",
+      "how": "neither calls a number or date formatter",
       "why": "as vue, with petite-vue-i18n's runtime compiler kept",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 6385,
-        "runs": [6385, 6385, 6385],
+        "bytes": 6387,
+        "runs": [6387, 6387, 6387],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-vue.ts"
       },
       "other": {
         "label": "petite-vue-i18n",
-        "bytes": 17661,
-        "runs": [17661, 17661, 17661],
+        "bytes": 17600,
+        "runs": [17600, 17600, 17600],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "petite-vue-i18n.ts"
       },
-      "ratio": 2.766,
+      "ratio": 2.7556,
       "ratio1": "2.8"
     },
     {
       "id": "vue-full",
       "how": "both format a number and a date",
-      "why": "full vue-i18n always carries n() and d(); the Comvi app calls useFormat()",
+      "why": "full vue-i18n always carries n() and d(); separate t(), number and date calls on both sides; the count printed as is on both sides; message precompiled to the AST, compiler dropped",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 7279,
-        "runs": [7279, 7279, 7279],
+        "bytes": 7280,
+        "runs": [7280, 7280, 7280],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-vue-format.ts"
       },
       "other": {
         "label": "vue-i18n",
-        "bytes": 16226,
-        "runs": [16226, 16226, 16226],
+        "bytes": 16216,
+        "runs": [16216, 16216, 16216],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "vue-i18n-precompiled-ast-format.ts"
       },
-      "ratio": 2.2292,
+      "ratio": 2.2275,
       "ratio1": "2.2"
     },
     {
@@ -155,61 +155,61 @@
       "why": "as vue-full, with vue-i18n's runtime compiler kept",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 7279,
-        "runs": [7279, 7279, 7279],
+        "bytes": 7280,
+        "runs": [7280, 7280, 7280],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-vue-format.ts"
       },
       "other": {
         "label": "vue-i18n",
-        "bytes": 21322,
-        "runs": [21322, 21322, 21322],
+        "bytes": 21265,
+        "runs": [21265, 21265, 21265],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "vue-i18n-format.ts"
       },
-      "ratio": 2.9292,
+      "ratio": 2.921,
       "ratio1": "2.9"
     },
     {
       "id": "vite-petite",
-      "how": "neither formats",
-      "why": "Vite app; @intlify/unplugin-vue-i18n with module: petite-vue-i18n, defaults otherwise",
+      "how": "neither calls a number or date formatter",
+      "why": "Vite app; @intlify/unplugin-vue-i18n with module: petite-vue-i18n, its other options at their defaults",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 5813,
-        "runs": [5813, 5813, 5813],
+        "bytes": 5815,
+        "runs": [5815, 5815, 5815],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "comvi (delta over bare)"
       },
       "other": {
         "label": "petite-vue-i18n",
-        "bytes": 15362,
-        "runs": [15362, 15362, 15362],
+        "bytes": 15353,
+        "runs": [15353, 15353, 15353],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "petite (delta over bare)"
       },
-      "ratio": 2.6427,
+      "ratio": 2.6402,
       "ratio1": "2.6"
     },
     {
       "id": "vite-petite-lean",
-      "how": "neither formats",
+      "how": "neither calls a number or date formatter",
       "why": "Vite app; the same with dropMessageCompiler: true",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 5813,
-        "runs": [5813, 5813, 5813],
+        "bytes": 5815,
+        "runs": [5815, 5815, 5815],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "comvi (delta over bare)"
       },
       "other": {
         "label": "petite-vue-i18n",
-        "bytes": 10545,
-        "runs": [10545, 10545, 10545],
+        "bytes": 10536,
+        "runs": [10536, 10536, 10536],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "petite-lean (delta over bare)"
       },
-      "ratio": 1.814,
+      "ratio": 1.8119,
       "ratio1": "1.8"
     },
     {
@@ -218,19 +218,19 @@
       "why": "Vite app; vue-i18n with n() and d(), the plugin's defaults; the Comvi app calls useFormat()",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 6639,
-        "runs": [6639, 6639, 6639],
+        "bytes": 6642,
+        "runs": [6642, 6642, 6642],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "comvi-format (delta over bare)"
       },
       "other": {
         "label": "vue-i18n",
-        "bytes": 19499,
-        "runs": [19499, 19499, 19499],
+        "bytes": 19490,
+        "runs": [19490, 19490, 19490],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "vue-i18n-format (delta over bare)"
       },
-      "ratio": 2.937,
+      "ratio": 2.9344,
       "ratio1": "2.9"
     },
     {
@@ -239,148 +239,169 @@
       "why": "Vite app; the same with fullInstall: false and dropMessageCompiler: true",
       "comvi": {
         "label": "@comvi/vue",
-        "bytes": 6639,
-        "runs": [6639, 6639, 6639],
+        "bytes": 6642,
+        "runs": [6642, 6642, 6642],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "comvi-format (delta over bare)"
       },
       "other": {
         "label": "vue-i18n",
-        "bytes": 13605,
-        "runs": [13605, 13605, 13605],
+        "bytes": 13596,
+        "runs": [13596, 13596, 13596],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-vite-run-{1,2,3}.json",
         "row": "vue-i18n-lean-format (delta over bare)"
       },
-      "ratio": 2.0493,
+      "ratio": 2.047,
       "ratio1": "2.0"
     },
     {
       "id": "nuxt",
       "how": "both format a number and a date",
-      "why": "@nuxtjs/i18n runs on full vue-i18n (it has no petite-vue-i18n option); the Comvi app calls useFormat()",
+      "why": "client JS a nuxi build adds over the bare app; @nuxtjs/i18n runs on full vue-i18n (it has no petite-vue-i18n option), with fullInstall: false and d() with inline options, the smallest configuration tested that renders (nuxt/option-probe-2026-12-11.txt); its locale messages arrive as a separate JSON request, not counted; the Comvi app calls useFormat()",
       "comvi": {
         "label": "@comvi/nuxt",
-        "bytes": 16185,
-        "runs": [16185, 16185, 16185],
+        "bytes": 16186,
+        "runs": [16186, 16186, 16186],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "comvi-nuxt-format (Δ gzip vs bare)"
       },
       "other": {
         "label": "@nuxtjs/i18n",
-        "bytes": 32624,
-        "runs": [32624, 32624, 32624],
+        "bytes": 32586,
+        "runs": [32586, 32586, 32586],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "nuxt-i18n-format-lean (Δ gzip vs bare)"
       },
-      "ratio": 2.0157,
+      "ratio": 2.0132,
       "ratio1": "2.0"
     },
     {
       "id": "nuxt-default",
       "how": "both format a number and a date",
-      "why": "as nuxt, @nuxtjs/i18n's bundle options at their defaults",
+      "why": "as nuxt, @nuxtjs/i18n's bundle options at their defaults and d() with a named format",
       "comvi": {
         "label": "@comvi/nuxt",
-        "bytes": 16185,
-        "runs": [16185, 16185, 16185],
+        "bytes": 16186,
+        "runs": [16186, 16186, 16186],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "comvi-nuxt-format (Δ gzip vs bare)"
       },
       "other": {
         "label": "@nuxtjs/i18n",
-        "bytes": 33610,
-        "runs": [33610, 33610, 33610],
+        "bytes": 33609,
+        "runs": [33609, 33609, 33609],
         "artifact": "nuxt/results-2026-12-11-comvi-0.8.0/measure-run{1,2,3}.txt",
         "row": "nuxt-i18n-format (Δ gzip vs bare)"
       },
-      "ratio": 2.0766,
+      "ratio": 2.0764,
       "ratio1": "2.1"
     },
     {
       "id": "next",
       "how": "both format a number and a date",
-      "why": "next-intl formats through intl-messageformat, which it always carries; the Comvi app calls useFormat()",
+      "why": "next-intl's default client entry compiles the ICU message at run time; one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); the count formatted for the locale (#) on both sides",
       "comvi": {
         "label": "@comvi/next",
-        "bytes": 8271,
-        "runs": [8271, 8271, 8271],
+        "bytes": 8278,
+        "runs": [8278, 8278, 8278],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-next-client-format.ts"
       },
       "other": {
         "label": "next-intl",
-        "bytes": 12947,
-        "runs": [12947, 12947, 12947],
+        "bytes": 12957,
+        "runs": [12957, 12957, 12957],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "next-intl-client-format.ts"
       },
-      "ratio": 1.5653,
+      "ratio": 1.5652,
       "ratio1": "1.6"
+    },
+    {
+      "id": "next-precompiled",
+      "how": "both format a number and a date",
+      "why": "next-intl with its experimental messages.precompile option: the catalog compiled at build time, a format-only runtime; one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); the count formatted for the locale (#) on both sides",
+      "comvi": {
+        "label": "@comvi/next",
+        "bytes": 8278,
+        "runs": [8278, 8278, 8278],
+        "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
+        "row": "comvi-next-client-format.ts"
+      },
+      "other": {
+        "label": "next-intl (precompile)",
+        "bytes": 4127,
+        "runs": [4127, 4127, 4127],
+        "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
+        "row": "next-intl-client-format-precompiled.ts"
+      },
+      "ratio": 0.4986,
+      "ratio1": "0.50"
     },
     {
       "id": "svelte",
       "how": "both format a number and a date",
-      "why": "svelte-i18n formats through intl-messageformat, which it always carries; the Comvi app calls useFormat()",
+      "why": "svelte-i18n formats inside its ICU message through intl-messageformat; one message holds the line on both sides (Comvi gets the number and the date formatted by its formatters and passed in); the count formatted for the locale (#) on both sides",
       "comvi": {
         "label": "@comvi/svelte",
-        "bytes": 8285,
-        "runs": [8285, 8285, 8285],
+        "bytes": 8283,
+        "runs": [8283, 8283, 8283],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "comvi-svelte-format.ts"
       },
       "other": {
         "label": "svelte-i18n",
-        "bytes": 15602,
-        "runs": [15602, 15602, 15602],
+        "bytes": 15631,
+        "runs": [15631, 15631, 15631],
         "artifact": "results-2026-12-11-comvi-0.8.0/results-run-{1,2,3}.json",
         "row": "svelte-i18n-format.ts"
       },
-      "ratio": 1.8832,
+      "ratio": 1.8871,
       "ratio1": "1.9"
     }
   ],
   "formatCost": [
     {
       "label": "@comvi/core + @comvi/core/format",
-      "without": 5419,
-      "with": 5848,
-      "adds": 429
+      "without": 5423,
+      "with": 5853,
+      "adds": 430
     },
     {
       "label": "@comvi/react + useFormat()",
-      "without": 6244,
-      "with": 7157,
-      "adds": 913
+      "without": 6246,
+      "with": 7167,
+      "adds": 921
     },
     {
       "label": "@comvi/vue + useFormat()",
-      "without": 6385,
-      "with": 7279,
-      "adds": 894
+      "without": 6387,
+      "with": 7280,
+      "adds": 893
     },
     {
       "label": "@comvi/next + useFormat()",
-      "without": 7394,
-      "with": 8271,
-      "adds": 877
+      "without": 7395,
+      "with": 8278,
+      "adds": 883
     },
     {
       "label": "@comvi/svelte + useFormat()",
-      "without": 7396,
-      "with": 8285,
-      "adds": 889
+      "without": 7397,
+      "with": 8283,
+      "adds": 886
     },
     {
       "label": "@comvi/vue + useFormat(), Vite",
-      "without": 5813,
-      "with": 6639,
-      "adds": 826
+      "without": 5815,
+      "with": 6642,
+      "adds": 827
     },
     {
       "label": "@comvi/nuxt + useFormat(), nuxi build",
-      "without": 15337,
-      "with": 16185,
-      "adds": 848
+      "without": 15339,
+      "with": 16186,
+      "adds": 847
     }
   ]
 }

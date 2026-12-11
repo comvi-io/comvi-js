@@ -1,24 +1,53 @@
 {
   "run": 2,
-  "measuredAt": "2026-12-11T14:22:38.094Z",
+  "measuredAt": "2026-12-11T14:49:11.404Z",
   "node": "v24.22.1",
   "esbuild": "0.28.2",
   "platform": "darwin arm64",
-  "loadAverage": [8.841796875, 11.3193359375, 9.626953125],
-  "TZ": "UTC",
+  "loadAverage": [4.904296875, 5.63037109375, 6.87744140625],
+  "TZ": "Pacific/Kiritimati",
   "conditions": ["production", "import", "module", "browser"],
   "rows": [
     {
       "pair": "vanilla",
       "side": "comvi",
-      "name": "@comvi/core + @comvi/core/format",
+      "name": "@comvi/core + @comvi/core/format, {count} in the plural",
       "fixture": "comvi-core-format.ts",
       "external": [],
       "define": {},
-      "minBytes": 12104,
-      "gzipBytes": 5848,
-      "sha256": "3f7a26cd0d40c2dcd70edfb1ea2eabcbb1ffb669aa0266eedd41ab1f3762eea9",
+      "options": {},
+      "minBytes": 12120,
+      "gzipBytes": 5853,
+      "sha256": "1cf05c3e56d551ec94f51f6627fe9eb0bafb7d8b2a72d1f70812140e3be1210e",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
+      "versions": {
+        "@comvi/core": "0.8.0"
+      }
+    },
+    {
+      "pair": "vanilla-icu",
+      "side": "comvi",
+      "name": "@comvi/core + @comvi/core/format, # in the plural",
+      "fixture": "comvi-core-format-icu.ts",
+      "external": [],
+      "define": {},
+      "options": {},
+      "minBytes": 12108,
+      "gzipBytes": 5851,
+      "sha256": "48582844a130923ba202d0d665a25f4dc227960a4df373fca4f6de66d4c012c4",
+      "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0"
       }
@@ -30,25 +59,39 @@
       "fixture": "i18next-core-format.ts",
       "external": [],
       "define": {},
+      "options": {},
       "minBytes": 51231,
       "gzipBytes": 16568,
-      "sha256": "bda86ba77d4c568eaca6d25036965dc87ce14ba8a7aa01b98ad78b3da0fffd78",
+      "sha256": "7595bfbcaa4c66f065a96c1152381c5ea3f79743fd350d7614c2078463bb079f",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "i18next": "27.2.11"
       }
     },
     {
-      "pair": "vanilla",
+      "pair": "vanilla-icu",
       "side": "other",
       "name": "i18next + i18next-icu (one ICU message)",
       "fixture": "i18next-icu-core-format.ts",
       "external": [],
       "define": {},
-      "minBytes": 93554,
-      "gzipBytes": 29387,
-      "sha256": "b9cfb52f2615bf1d971b3751f20908a23554d42c33537455fcdd94f2ebd0ed9c",
+      "options": {},
+      "minBytes": 93637,
+      "gzipBytes": 29426,
+      "sha256": "7c1625f3793593fe5f841d241cdc809fba2df52ecda36fc9fcde3e46fe5d4a3f",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@formatjs/fast-memoize": "3.1.8",
         "@formatjs/icu-messageformat-parser": "3.5.23",
@@ -65,10 +108,17 @@
       "fixture": "comvi-core.ts",
       "external": [],
       "define": {},
-      "minBytes": 11163,
-      "gzipBytes": 5419,
-      "sha256": "905c65136667a5f47ad8f55839b3829cd7837dadfc85a65fa5b945513246ce0b",
+      "options": {},
+      "minBytes": 11175,
+      "gzipBytes": 5423,
+      "sha256": "5a2be7ccfb2d3e51fd55b15ba2fe0653a9d7e106aead337defd6c23af4399edf",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1234 items</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0"
       }
@@ -76,14 +126,44 @@
     {
       "pair": "react",
       "side": "comvi",
-      "name": "@comvi/react + useFormat()",
+      "name": "@comvi/react + useFormat(), {count} in the plural",
       "fixture": "comvi-react-format.ts",
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 14956,
-      "gzipBytes": 7157,
-      "sha256": "f22f5d91442df5c0aa81cc2da93bbd5da1f55d820d87958b4930f56b026ad4c4",
+      "options": {},
+      "minBytes": 14983,
+      "gzipBytes": 7167,
+      "sha256": "a92e0b9a1b88a3670f6f003862de3f624f3fb1dc77b607dde63184452b2b1ffb",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
+      "versions": {
+        "@comvi/core": "0.8.0",
+        "@comvi/react": "0.8.0"
+      }
+    },
+    {
+      "pair": "react-icu",
+      "side": "comvi",
+      "name": "@comvi/react + useFormat(), # in the plural",
+      "fixture": "comvi-react-format-icu.ts",
+      "external": ["react", "react/*", "react-dom", "react-dom/*"],
+      "define": {},
+      "options": {},
+      "minBytes": 14971,
+      "gzipBytes": 7166,
+      "sha256": "bb4c7bb75ccfd0ef35c9e11651ad98f75b41cdfa300343bb81b0e96132d8d324",
+      "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/react": "0.8.0"
@@ -96,10 +176,17 @@
       "fixture": "i18next-react-format.ts",
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 56769,
-      "gzipBytes": 18936,
-      "sha256": "cd8a76fd93b29ef143d576cf45baf36b8fea810da2e58828c56fba7a59f0aa5c",
+      "options": {},
+      "minBytes": 56712,
+      "gzipBytes": 18907,
+      "sha256": "b2e3a93dc275bd6e0dbd6832337a534b0fcd3d17adc0997074c1ca18be9ed294",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "html-parse-stringify": "4.0.1",
         "i18next": "27.2.11",
@@ -107,16 +194,23 @@
       }
     },
     {
-      "pair": "react",
+      "pair": "react-icu",
       "side": "other",
       "name": "i18next + react-i18next + i18next-icu (one ICU message)",
       "fixture": "i18next-icu-react-format.ts",
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 99106,
-      "gzipBytes": 31884,
-      "sha256": "afff470b608bdbfe08f41b23ac53b60d5f5abdef1819b039724043915775b7eb",
+      "options": {},
+      "minBytes": 99132,
+      "gzipBytes": 31882,
+      "sha256": "fc61dfba566b6d6374da1cc5df51f52b2ee7915d1613cd164d3b4f31dc3987ea",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@formatjs/fast-memoize": "3.1.8",
         "@formatjs/icu-messageformat-parser": "3.5.23",
@@ -135,10 +229,17 @@
       "fixture": "comvi-react.ts",
       "external": ["react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 12878,
-      "gzipBytes": 6244,
-      "sha256": "3aeee71e72d837619f2d1027fd882e1c0f8afee6fe7f835a755f88d5e591c366",
+      "options": {},
+      "minBytes": 12890,
+      "gzipBytes": 6246,
+      "sha256": "b203804788038513d4ed79bd0f6eb80de09b53b127adb7ba0cfc8d0f862d232f",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1234 items</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/react": "0.8.0"
@@ -151,10 +252,17 @@
       "fixture": "comvi-vue.ts",
       "external": ["vue", "vue/*"],
       "define": {},
-      "minBytes": 13142,
-      "gzipBytes": 6385,
-      "sha256": "bd6e6957b1952bbe65eba1e990b6b18b9a39b3535291d7b710e700235326aedf",
+      "options": {},
+      "minBytes": 13154,
+      "gzipBytes": 6387,
+      "sha256": "2b64a5f7a71cb8b3fe76f6b9ce65e53357e86b3891ea6ffdf4fbb8f946ea34d1",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1234 items</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/vue": "0.8.0"
@@ -173,10 +281,17 @@
         "__VUE_PROD_DEVTOOLS__": "false",
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
       },
-      "minBytes": 31945,
-      "gzipBytes": 12584,
-      "sha256": "2dee7a350270f839e89fe2be67eece92dd6daeea158491eb9b8545fb8d8c80bc",
+      "options": {},
+      "minBytes": 31916,
+      "gzipBytes": 12574,
+      "sha256": "cd4d7b81ee09295eea72ce21bce7bfe1bbbf2a57b81bdb88fc082c6b229c2e3b",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1234 items</p>"
+      },
       "versions": {
         "@intlify/core-base": "11.4.27",
         "@intlify/message-compiler": "11.4.27",
@@ -195,12 +310,20 @@
         "__VUE_I18N_FULL_INSTALL__": "false",
         "__VUE_I18N_LEGACY_API__": "false",
         "__INTLIFY_PROD_DEVTOOLS__": "false",
-        "__VUE_PROD_DEVTOOLS__": "false"
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "false"
       },
-      "minBytes": 48714,
-      "gzipBytes": 17661,
-      "sha256": "851db71a91f7f8d64147302de07fcb0b52c9ba853d274172f598f322cb74cb9d",
+      "options": {},
+      "minBytes": 48435,
+      "gzipBytes": 17600,
+      "sha256": "80edeef56d1fa5e02b152c612b39278d6a353638e61431b6a2c48568e6655e10",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1234 items</p>"
+      },
       "versions": {
         "@intlify/core-base": "11.4.27",
         "@intlify/message-compiler": "11.4.27",
@@ -216,10 +339,17 @@
       "fixture": "comvi-vue-format.ts",
       "external": ["vue", "vue/*"],
       "define": {},
-      "minBytes": 15292,
-      "gzipBytes": 7279,
-      "sha256": "28cb316f4327bb120578f0dfc34f2c2369ec0bd50e48f374f5b97a65f756a3a3",
+      "options": {},
+      "minBytes": 15304,
+      "gzipBytes": 7280,
+      "sha256": "1f7b1d28a902ead7c0e50428b3bdc3f6a7eb0528a5176ea9d09879c7ae2b945e",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/vue": "0.8.0"
@@ -238,10 +368,17 @@
         "__VUE_PROD_DEVTOOLS__": "false",
         "__INTLIFY_DROP_MESSAGE_COMPILER__": "true"
       },
-      "minBytes": 42529,
-      "gzipBytes": 16226,
-      "sha256": "95ae3abc1f0d223796d5b25c074c2e18b6552b84662bf3274fa6a4e460bc3b05",
+      "options": {},
+      "minBytes": 42500,
+      "gzipBytes": 16216,
+      "sha256": "55d1c7a2828837a89bbc5548a8bed1a5752b06292bc0a175cabae551cdeb48a1",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@intlify/core-base": "11.4.27",
         "@intlify/message-compiler": "11.4.27",
@@ -260,12 +397,20 @@
         "__VUE_I18N_FULL_INSTALL__": "false",
         "__VUE_I18N_LEGACY_API__": "false",
         "__INTLIFY_PROD_DEVTOOLS__": "false",
-        "__VUE_PROD_DEVTOOLS__": "false"
+        "__VUE_PROD_DEVTOOLS__": "false",
+        "__INTLIFY_DROP_MESSAGE_COMPILER__": "false"
       },
-      "minBytes": 59306,
-      "gzipBytes": 21322,
-      "sha256": "fd9b89575c22e27e485db00bdb6681ba03f90907808c98b0b3f0ddf733f96091",
+      "options": {},
+      "minBytes": 59027,
+      "gzipBytes": 21265,
+      "sha256": "5468f8edb95a394d642979108de409ffbef0237c9619bc0edd235e2abc10d3db",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@intlify/core-base": "11.4.27",
         "@intlify/message-compiler": "11.4.27",
@@ -281,10 +426,17 @@
       "fixture": "comvi-next-client-format.ts",
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 17623,
-      "gzipBytes": 8271,
-      "sha256": "d0e05805d66baa3ffa3fe57a402f20741efca3f00d9a94c677e0ec3f5091ff4f",
+      "options": {},
+      "minBytes": 17636,
+      "gzipBytes": 8278,
+      "sha256": "6cc66369bb8a95cce83f55414978ed8dd748898ae32e272388eca59d8dfb22da",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/next": "0.8.0",
@@ -294,14 +446,21 @@
     {
       "pair": "next",
       "side": "other",
-      "name": "next-intl client (one ICU message)",
+      "name": "next-intl client (one ICU message, compiled at run time)",
       "fixture": "next-intl-client-format.ts",
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
-      "minBytes": 41799,
-      "gzipBytes": 12947,
-      "sha256": "600a25542403ff129fa70426a83398466e1c9ec454eb308145fb25e4d6a1d938",
+      "options": {},
+      "minBytes": 41809,
+      "gzipBytes": 12957,
+      "sha256": "4800fc6ba6472c236fc32b3299871bcb7109d3ae9384b6ad848906ceaca25512",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@formatjs/fast-memoize": "3.1.8",
         "@formatjs/icu-messageformat-parser": "3.5.23",
@@ -313,15 +472,49 @@
     },
     {
       "pair": "next",
+      "side": "other",
+      "name": "next-intl client, experimental messages.precompile (format-only runtime)",
+      "fixture": "next-intl-client-format-precompiled.ts",
+      "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
+      "define": {},
+      "options": {
+        "precompileNextIntl": true
+      },
+      "minBytes": 10688,
+      "gzipBytes": 4127,
+      "sha256": "11d5ccbfe48848f7d046fee9b1a0a0120cf2f7c4e4a08f802a806be8e4846dc8",
+      "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
+      "versions": {
+        "@eloqnt/icu-minify": "4.16.1",
+        "@formatjs/fast-memoize": "3.1.8",
+        "next-intl": "4.16.3",
+        "use-intl": "4.16.2"
+      }
+    },
+    {
+      "pair": "next",
       "side": "control",
       "name": "@comvi/next client graph, no useFormat()",
       "fixture": "comvi-next-client.ts",
       "external": ["next", "next/*", "react", "react/*", "react-dom", "react-dom/*"],
       "define": {},
+      "options": {},
       "minBytes": 15567,
-      "gzipBytes": 7394,
-      "sha256": "fcca37f9a7e65111334a228a163421200e57917b61f46baa7b5506fb255b4f73",
+      "gzipBytes": 7395,
+      "sha256": "7b9f40bde93beb40864451c59b651ccdd3befaf3865a61941aca471655cdada8",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1,234 items</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/next": "0.8.0",
@@ -335,10 +528,17 @@
       "fixture": "comvi-svelte-format.ts",
       "external": ["svelte", "svelte/*"],
       "define": {},
-      "minBytes": 18051,
-      "gzipBytes": 8285,
-      "sha256": "bad92c84e637f6568fdbdaf0c43cee457aead0ca1acdf185b6b1e74fb4d71bde",
+      "options": {},
+      "minBytes": 18037,
+      "gzipBytes": 8283,
+      "sha256": "3a82adadf981c28aad84ae79d5682518f781154385369b03f1716ea5cd228b05",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/svelte": "0.8.0",
@@ -352,10 +552,17 @@
       "fixture": "svelte-i18n-format.ts",
       "external": ["svelte", "svelte/*"],
       "define": {},
-      "minBytes": 51449,
-      "gzipBytes": 15602,
-      "sha256": "211258d7e5ce966ef238fcc8dff00e4d28533efc914372e448df9394eb7d2f46",
+      "options": {},
+      "minBytes": 51515,
+      "gzipBytes": 15631,
+      "sha256": "2aaac6423c1360bc3527e6f74508beb52f84f4ebbfaafc8e32ed5263e28bd146",
       "printed": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+      "printedByCount": {
+        "0": "<p>0 items · 1,234.5 · Dec 11, 2026</p>",
+        "1": "<p>1 item · 1,234.5 · Dec 11, 2026</p>",
+        "2": "<p>2 items · 1,234.5 · Dec 11, 2026</p>",
+        "1234": "<p>1,234 items · 1,234.5 · Dec 11, 2026</p>"
+      },
       "versions": {
         "@formatjs/fast-memoize": "2.2.7",
         "@formatjs/icu-messageformat-parser": "2.11.4",
@@ -373,10 +580,17 @@
       "fixture": "comvi-svelte.ts",
       "external": ["svelte", "svelte/*"],
       "define": {},
+      "options": {},
       "minBytes": 15914,
-      "gzipBytes": 7396,
-      "sha256": "72fcabb85a30b4cfedab8d2d0a35d47485a2860836ed993dbc47ec4ca19b39f9",
+      "gzipBytes": 7397,
+      "sha256": "d036f80477c60c6c550f23dbe47597362477be275eaecdfe0f0187a4e800360a",
       "printed": "<p>2 items</p>",
+      "printedByCount": {
+        "0": "<p>0 items</p>",
+        "1": "<p>1 item</p>",
+        "2": "<p>2 items</p>",
+        "1234": "<p>1,234 items</p>"
+      },
       "versions": {
         "@comvi/core": "0.8.0",
         "@comvi/svelte": "0.8.0",

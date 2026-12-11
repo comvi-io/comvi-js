@@ -1,0 +1,30 @@
+<!-- node v24.22.1 | esbuild 0.28.2 | darwin arm64 | load 4.90 5.63 6.88 | 2026-12-11T14:49:11.404Z -->
+
+node v24.22.1, esbuild 0.28.2, gzip level 9, run 2.
+
+| Pair | Side | Bundle | min B | min+gz B | Prints | Packages in the bundle |
+|---|---|---|---:|---:|---|---|
+| vanilla | comvi | @comvi/core + @comvi/core/format, {count} in the plural | 12,120 | 5,853 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0 |
+| vanilla-icu | comvi | @comvi/core + @comvi/core/format, # in the plural | 12,108 | 5,851 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0 |
+| vanilla | other | i18next (suffix-key plural, built-in formatter) | 51,231 | 16,568 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | i18next@27.2.11 |
+| vanilla-icu | other | i18next + i18next-icu (one ICU message) | 93,637 | 29,426 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @formatjs/fast-memoize@3.1.8, @formatjs/icu-messageformat-parser@3.5.23, @formatjs/icu-skeleton-parser@2.1.13, i18next@27.2.11, i18next-icu@2.7.1, intl-messageformat@12.2.1 |
+| vanilla | control | @comvi/core, no formatting | 11,175 | 5,423 | `<p>2 items</p>` | @comvi/core@0.8.0 |
+| react | comvi | @comvi/react + useFormat(), {count} in the plural | 14,983 | 7,167 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0, @comvi/react@0.8.0 |
+| react-icu | comvi | @comvi/react + useFormat(), # in the plural | 14,971 | 7,166 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0, @comvi/react@0.8.0 |
+| react | other | i18next + react-i18next (suffix-key plural, built-in formatter) | 56,712 | 18,907 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | html-parse-stringify@4.0.1, i18next@27.2.11, react-i18next@18.0.3 |
+| react-icu | other | i18next + react-i18next + i18next-icu (one ICU message) | 99,132 | 31,882 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @formatjs/fast-memoize@3.1.8, @formatjs/icu-messageformat-parser@3.5.23, @formatjs/icu-skeleton-parser@2.1.13, html-parse-stringify@4.0.1, i18next@27.2.11, i18next-icu@2.7.1, intl-messageformat@12.2.1, react-i18next@18.0.3 |
+| react | control | @comvi/react, no useFormat() | 12,890 | 6,246 | `<p>2 items</p>` | @comvi/core@0.8.0, @comvi/react@0.8.0 |
+| vue | comvi | @comvi/vue, no formatting | 13,154 | 6,387 | `<p>2 items</p>` | @comvi/core@0.8.0, @comvi/vue@0.8.0 |
+| vue | other | petite-vue-i18n, message precompiled to AST, compiler dropped | 31,916 | 12,574 | `<p>2 items</p>` | @intlify/core-base@11.4.27, @intlify/message-compiler@11.4.27, @intlify/shared@11.4.27, @vue/devtools-api@6.6.4, petite-vue-i18n@11.4.27 |
+| vue | other | petite-vue-i18n, runtime compiler kept | 48,435 | 17,600 | `<p>2 items</p>` | @intlify/core-base@11.4.27, @intlify/message-compiler@11.4.27, @intlify/shared@11.4.27, @vue/devtools-api@6.6.4, petite-vue-i18n@11.4.27 |
+| vue-full | comvi | @comvi/vue + useFormat() | 15,304 | 7,280 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0, @comvi/vue@0.8.0 |
+| vue-full | other | vue-i18n with n() and d(), message precompiled to AST, compiler dropped | 42,500 | 16,216 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @intlify/core-base@11.4.27, @intlify/message-compiler@11.4.27, @intlify/shared@11.4.27, @vue/devtools-api@6.6.4, vue-i18n@11.4.27 |
+| vue-full | other | vue-i18n with n() and d(), runtime compiler kept | 59,027 | 21,265 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @intlify/core-base@11.4.27, @intlify/message-compiler@11.4.27, @intlify/shared@11.4.27, @vue/devtools-api@6.6.4, vue-i18n@11.4.27 |
+| next | comvi | @comvi/next client graph + useFormat() | 17,636 | 8,278 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0, @comvi/next@0.8.0, @comvi/react@0.8.0 |
+| next | other | next-intl client (one ICU message, compiled at run time) | 41,809 | 12,957 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @formatjs/fast-memoize@3.1.8, @formatjs/icu-messageformat-parser@3.5.23, @formatjs/icu-skeleton-parser@2.1.13, intl-messageformat@12.2.1, next-intl@4.16.3, use-intl@4.16.2 |
+| next | other | next-intl client, experimental messages.precompile (format-only runtime) | 10,688 | 4,127 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @eloqnt/icu-minify@4.16.1, @formatjs/fast-memoize@3.1.8, next-intl@4.16.3, use-intl@4.16.2 |
+| next | control | @comvi/next client graph, no useFormat() | 15,567 | 7,395 | `<p>2 items</p>` | @comvi/core@0.8.0, @comvi/next@0.8.0, @comvi/react@0.8.0 |
+| svelte | comvi | @comvi/svelte + useFormat() | 18,037 | 8,283 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @comvi/core@0.8.0, @comvi/svelte@0.8.0, esm-env@1.2.2 |
+| svelte | other | svelte-i18n (one ICU message) | 51,515 | 15,631 | `<p>2 items · 1,234.5 · Dec 11, 2026</p>` | @formatjs/fast-memoize@2.2.7, @formatjs/icu-messageformat-parser@2.11.4, @formatjs/icu-skeleton-parser@1.8.16, deepmerge@4.3.1, intl-messageformat@10.7.18, svelte-i18n@4.0.1, tslib@2.9.1 |
+| svelte | control | @comvi/svelte, no useFormat() | 15,914 | 7,397 | `<p>2 items</p>` | @comvi/core@0.8.0, @comvi/svelte@0.8.0, esm-env@1.2.2 |
+

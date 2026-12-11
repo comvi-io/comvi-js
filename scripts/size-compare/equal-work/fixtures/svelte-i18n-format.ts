@@ -6,9 +6,14 @@ import { mount } from "svelte";
 import { addMessages, init } from "svelte-i18n";
 import App from "./svelte/SvelteI18nFormat.svelte";
 addMessages("en", {
-  line: "{count, plural, one {# item} other {# items}} · {price, number} · {when, date, medium}",
+  line: "{count, plural, one {# item} other {# items}} · {price, number} · {when, date, utcMedium}",
 });
-init({ fallbackLocale: "en", initialLocale: "en" });
+init({
+  fallbackLocale: "en",
+  initialLocale: "en",
+  // The date style with its time zone, through init's custom formats.
+  formats: { date: { utcMedium: { dateStyle: "medium", timeZone: "UTC" } } } as never,
+});
 export { App };
 export const props = {};
 export const start = (target: Element) => mount(App, { target, props });

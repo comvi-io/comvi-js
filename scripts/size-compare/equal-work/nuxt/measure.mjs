@@ -36,6 +36,10 @@ for (const app of apps) {
     console.error(`${app}: no ${root} (run nuxi build first)`);
     process.exit(1);
   }
+  if (walk(root).length === 0) {
+    console.error(`${app}: no client JS under ${root}`);
+    process.exit(1);
+  }
   const files = walk(root)
     .map((p) => {
       const buf = readFileSync(p);

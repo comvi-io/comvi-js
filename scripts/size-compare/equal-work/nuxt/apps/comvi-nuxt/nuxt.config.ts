@@ -8,7 +8,7 @@ export default defineNuxtConfig({
     // Required in 0.8: one time zone for the server render and the browser.
     timeZone: "UTC",
     messages: {
-      en: { items: "{count, plural, one {# item} other {# items}}" },
+      en: { items: "{count, plural, one {{count} item} other {{count} items}}" },
     },
   },
 });
