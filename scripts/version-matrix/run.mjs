@@ -146,7 +146,10 @@ function prepare(testCase, dir, registryUrl, packages) {
   const edits = variantEdits(testCase.variant, (file) =>
     fs.readFileSync(path.join(dir, file), "utf8"),
   );
-  for (const [file, text] of Object.entries(edits)) fs.writeFileSync(path.join(dir, file), text);
+  for (const [file, text] of Object.entries(edits)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  }
   const source = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
   const manifest = caseManifest(source, testCase, packages);
   fs.writeFileSync(path.join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
