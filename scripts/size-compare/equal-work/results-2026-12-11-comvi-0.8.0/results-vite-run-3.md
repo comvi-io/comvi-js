@@ -1,0 +1,11 @@
+Run 3: node v24.22.1, vite@8.4.2, @vitejs/plugin-vue@6.1.1, vue@3.5.47, @comvi/vue@0.8.0, @comvi/core@0.8.0, vue-i18n@11.4.29, petite-vue-i18n@11.4.29, @intlify/core-base@11.4.29, @intlify/unplugin-vue-i18n@11.2.9, @intlify/bundle-utils@11.2.9, gzip level 9, measured 2026-12-11T15:09:49.442Z.
+
+| app                  | JS files |   min B | min+gz B | Δ min+gz vs bare | packages                                                                                                                                           |
+| -------------------- | -------: | ------: | -------: | ---------------: | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| bare                 |        1 |  63,433 |   24,728 |                — | @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared                                                                                  |
+| comvi                |        1 |  77,090 |   30,543 |           +5,815 | @comvi/core, @comvi/vue, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared                                                         |
+| petite               |        1 | 110,442 |   40,703 |          +15,975 | @intlify/core-base, @intlify/message-compiler, @intlify/shared, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared, petite-vue-i18n |
+| petite-lean          |        1 | 109,647 |   40,409 |          +15,681 | @intlify/core-base, @intlify/message-compiler, @intlify/shared, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared, petite-vue-i18n |
+| comvi-format         |        1 |  79,177 |   31,370 |           +6,642 | @comvi/core, @comvi/vue, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared                                                         |
+| vue-i18n-format      |        1 | 122,616 |   44,778 |          +20,050 | @intlify/core-base, @intlify/message-compiler, @intlify/shared, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared, vue-i18n        |
+| vue-i18n-lean-format |        1 | 118,688 |   43,428 |          +18,700 | @intlify/core-base, @intlify/message-compiler, @intlify/shared, @vue/reactivity, @vue/runtime-core, @vue/runtime-dom, @vue/shared, vue-i18n        |

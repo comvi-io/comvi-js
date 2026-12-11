@@ -6,16 +6,21 @@ each other. They are not comparable with figures produced elsewhere with a diffe
 fixture or gzip level, and a ratio between two minimal fixtures describes those fixtures, not every
 app.
 
-**The 0.8 figures comvi.io cites come from the published npm packages, measured in three
-self-contained npm packages next to this file**, each with one command that installs, measures three
+**From 2026-12-11 the figures for comvi.io come from `equal-work/` only** (its README): `@comvi/*` 0.8.0 from npm,
+every pair on equal work, which means number and date formatting on both sides or on neither.
+The 2026-12-10 figures below put every other library's formatter (`vue-i18n`'s `n()` and `d()`,
+`i18next`'s Intl formatter, `intl-messageformat` in `next-intl` and `svelte-i18n`) next to a Comvi
+app without `useFormat()`; they are kept for the record and are no longer cited.
+
+**The 2026-12-10 run (superseded): `@comvi/*@0.8.0-rc.4` from npm**, measured in three
+self-contained npm packages next to this file, each with one command that installs, measures three
 times, stops if the runs differ, checks the rendered text and writes `results-<UTC date>-comvi-<version>/`:
 
 - `libs/`: `@comvi/core` and `@comvi/react` vs i18next, i18next-icu and react-i18next (esbuild);
 - `vue/`: `@comvi/vue` vs vue-i18n and petite-vue-i18n (esbuild and Vite apps);
 - `nuxt-0.8/`: `@comvi/nuxt` vs `@nuxtjs/i18n` (Nuxt app builds, client JS over a bare app).
 
-**The cited run: 2026-12-10, `@comvi/*@0.8.0-rc.4` from npm** (the release candidate whose
-`packages/*/src` equals 0.8.0), Node 24.22.1, every competitor at the version pinned here:
+Node 24.22.1, every competitor at the version pinned here:
 
 - `libs/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
 - `vue/results-2026-12-10-comvi-0.8.0-rc.4/` (`./run.sh 0.8.0-rc.4`);
@@ -360,9 +365,9 @@ request or per isolate, which is the catalog row.
 ### Size, min+gz bytes, measured 2026-12-10 on `@comvi/*@0.8.0-rc.4` from npm
 
 Node v24.22.1, esbuild 0.28.2, three runs with identical tables. Full table with the packages in
-each bundle: `results-2026-12-10.md`; raw data: `results-2026-12-10.json`. The compare pages
-(i18next, vue-i18n, @nuxtjs/i18n) cite `libs/`, `vue/` and `nuxt-0.8/`. The size block on
-comvi.io/i18n takes each pair from where it is measured on equal work: Vue from `vue/`
+each bundle: `results-2026-12-10.md`; raw data: `results-2026-12-10.json`. Until `equal-work/`
+replaced them, the compare pages (i18next, vue-i18n, @nuxtjs/i18n) cited `libs/`, `vue/` and
+`nuxt-0.8/`, and the size block on comvi.io/i18n took each pair from where it was measured: Vue from `vue/`
 (`comvi-vue` against `vue-i18n-precompiled-ast-plural`), React from `libs/` (`comvi-react` against
 `i18next-react-plural`), Nuxt from `nuxt-0.8/` (`comvi-nuxt-plural` against
 `nuxt-i18n-plural-lean`), and Next, Svelte and vanilla from this table (`next-client`, `svelte`,

@@ -1,5 +1,7 @@
 # @comvi/core and @comvi/react vs i18next: size on equal work
 
+**Superseded on 2026-12-11 by `../equal-work/`**, which puts number and date formatting on both sides of every pair or on neither; comvi.io no longer cites these figures. Kept for the record.
+
 What the comvi.io pages that compare Comvi i18n with i18next and react-i18next cite. Standalone npm
 package, outside the pnpm workspace, like the rest of `scripts/size-compare`.
 
