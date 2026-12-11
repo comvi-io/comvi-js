@@ -132,8 +132,8 @@ writes the same file, in Nuxt `comvi.types`, and anywhere else
 - **A link or bold text stays inside the sentence.** `<link>terms</link>` in a message renders
   through a component or a function you pass to `<T>`. A `{param}` is always inserted as text,
   never as HTML.
-- **Small:** 5.4 kB min+gzip for the core with plurals, 6.2 kB with React's provider and hook,
-  6.3 kB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
+- **Small:** 5.5 kB min+gzip for the core with plurals, 6.2 kB with React's provider and hook,
+  6.4 kB with Vue; the framework is not counted, and `@comvi/core` has no dependencies.
 - **Translations from files, your server or a CDN.** Import the JSON files, or load a language
   only when a visitor needs it.
 - **The server and the browser render the same text**, and the browser does not download again
