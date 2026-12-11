@@ -22,7 +22,7 @@
     "typescript": "~6.0.3",
     "vite": "^8.3.5",
     "vue": "^3.5.47",
-    "vue-router": "^5.4.0",
+    "vue-router": "^5.6.1",
     "vue-tsc": "^3.4.1"
   }
 }

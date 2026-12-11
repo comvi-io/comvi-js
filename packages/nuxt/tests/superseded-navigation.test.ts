@@ -21,6 +21,7 @@ import type { RouteLocationNormalized, RouteRecordRaw, RouterHistory } from "vue
 import { createI18n } from "@comvi/core";
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
+import { anchorPops } from "./anchor-pop";
 import {
   mockRuntimeConfig,
   resetMocks,
@@ -123,6 +124,8 @@ async function stand(
     trail?: string[];
     lib?: typeof router5;
     kind?: "memory" | "web" | "hash";
+    /** Called with the history before the router is created (`anchorPops`). */
+    onHistory?: (history: RouterHistory) => void;
     mock?: boolean;
     prefix?: "always" | "as-needed";
     /** `false`: the module's first middleware is not in the chain (it was never registered). */
@@ -136,6 +139,7 @@ async function stand(
       : o.kind === "hash"
         ? lib.createWebHashHistory()
         : lib.createMemoryHistory();
+  o.onHistory?.(history);
   mockRuntimeConfig.public.comvi.localePrefix = o.prefix ?? "always";
   const router = lib.createRouter({ history, routes: ROUTES });
   for (const entry of [...(o.trail ?? []), path]) await router.push(entry);
@@ -377,16 +381,18 @@ describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
     it("a traversal the app's middleware redirects, superseded while the redirect's catalogs load", async () => {
       const de = gate();
       let armed = false;
+      let pop!: () => void;
       const s = await stand("/en/home", {
         lib,
         mock,
         gates: { de },
+        onHistory: (history) => (pop = anchorPops(history)),
         before: [
           (to) => (armed && to.fullPath === "/en/home" ? ((armed = false), "/de/home") : undefined),
         ],
       });
       armed = true;
-      s.router.go(0);
+      pop();
       await de.reached;
       await s.router.push("/uk/home").catch(() => {});
       de.open();
