@@ -15,8 +15,8 @@
     "@comvi/plugin-in-context-editor": "workspace:*",
     "@comvi/vite-plugin": "workspace:*",
     "@comvi/vue": "workspace:*",
-    "vue": "^3.5.44",
-    "vue-router": "^5.4.0"
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
     "@comvi/vite-config": "workspace:*",
