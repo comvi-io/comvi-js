@@ -21,7 +21,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FeaturesPage({ params }: Props) {
   const { locale } = await params;
-  // After this, `Header` and `Footer` read with `useI18n()` though they are Server Components.
   const { t } = await getI18n.bindServerHooks({ locale });
 
   return (

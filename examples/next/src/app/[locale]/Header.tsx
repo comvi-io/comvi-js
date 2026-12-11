@@ -1,9 +1,12 @@
+"use client";
+
 import { useI18n } from "@comvi/next";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
 /**
  * The title, one sentence about the page, and the switcher: shared by both pages.
- * A Server Component that reads with `useI18n()`, in the locale its page bound.
+ * A Client Component, still rendered on the server. Not a Server Component: the server
+ * `useI18n()` needs AsyncLocalStorage across an await, which StackBlitz does not keep.
  */
 export function Header() {
   const { t } = useI18n();
