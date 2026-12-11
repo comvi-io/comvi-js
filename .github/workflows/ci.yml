@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -16,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -37,12 +40,12 @@ jobs:
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      # setup-node stays on v5: v6 limits automatic caching to npm,
-      # and this workflow relies on `cache: pnpm`
+      # Since v6, setup-node caches automatically only for npm, so this
+      # workflow names `cache: pnpm` explicitly
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -94,14 +97,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -109,8 +112,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # One suite per core: turbo's default of ten at once on a four-core runner made tests
+      # that take under a second alone pass vitest's 5 s limit.
       - name: Test
-        run: pnpm test:commit
+        run: pnpm test:commit --concurrency=4
+
+      # Type-checking cost of the typed t(): per-call instantiations
+      # (300 calls - 2 calls @20k) <= 50K (a count), check at 2 ns x 20k keys x 300 calls
+      # <= 1.0 s, a key typo <= 5 s total, 5k -> 20k scaling <= 2.5x, memory <= 250 MB;
+      # tsc's own Check/Total time, medians of 3 interleaved rounds. Two planted
+      # regressions run first and must each fail their gate.
+      - name: Types bench gates
+        run: pnpm check:types-bench
 
   # One build, then every check that reads dist/, in order. Splitting these
   # across jobs is what let package contracts, the size gate and the bundler
@@ -122,14 +135,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -137,7 +150,7 @@ jobs:
       # The bundler-matrix consumer fixture app installs with npm (deliberately
       # outside the pnpm workspace); cache its download work separately.
       - name: Cache npm downloads for the bundler-matrix fixture app
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: bundler-matrix-npm-${{ runner.os }}-${{ hashFiles('scripts/bundler-matrix/app/package.json') }}
@@ -147,6 +160,14 @@ jobs:
 
       - name: Build
         run: pnpm build
+        # Fresh dist for every gate that reads it: turbo must not restore a cached build.
+        env:
+          TURBO_FORCE: "true"
+
+      # Every .d.ts in the packed tarballs explains the API to a user: no review
+      # rounds, lots, tickets or design-section numbers in editor tooltips.
+      - name: Declaration comments gate
+        run: pnpm check:dts-internal-refs
 
       # The built dist must inline the manifest version (core's devtools
       # discovery and duplicate-copy guard key on it). Same gate the release
@@ -172,10 +193,26 @@ jobs:
       - name: Strict consumer gate (generated types)
         run: pnpm check:strict-consumer
 
-      # Imports the entries meant for plain Node (`@comvi/svelte/format`) from
-      # packed tarballs in a fresh `node` process: the svelte root cannot load there.
+      # Typegen end to end on the built CLI, Vite plugin and Node API: one output
+      # from every input (byte for byte), `comvi typegen --watch` on a fixture app (a new
+      # key reaches tsc, broken JSON keeps the file, an unchanged declaration is not
+      # rewritten, two watchers of one file write it from one process), and
+      # `withComvi({ types })` under real `next dev` / `next build` on Next 15 and 16,
+      # webpack and Turbopack, and `comvi.types` under real `nuxt prepare` / `typecheck` /
+      # `dev` / `build` on Nuxt 3 and 4 (vue-tsc on real `.vue` files).
+      - name: Typegen e2e (built artifacts)
+        run: pnpm typegen:e2e
+
+      # Imports the entry meant for plain Node (`@comvi/core/format`) from its packed tarball
+      # in a fresh `node` process: the Svelte binding's entries cannot load there.
       - name: Plain-Node entries gate
         run: pnpm check:node-entries
+
+      # Every entry's runtime export names equal the value exports of its `.d.ts`.
+      # `test:release-tools` runs it too, but the quality job builds nothing, so a
+      # package without dist is only skipped there; here a missing dist fails.
+      - name: Export names gate
+        run: pnpm check:export-names
 
       # Verifies every publishable package's exports/main/types/bin targets are
       # present in `npm pack` output.
@@ -197,10 +234,16 @@ jobs:
       - name: Size gate (min+gz budgets)
         run: pnpm size
 
+      # The bundler matrix runs the vite (client) bundles in headless Chromium.
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
       # pnpm-packs every workspace package the matrix needs, asserts core's
       # sideEffects array against the packed dist files, then bundles the
       # consumer fixtures with webpack AND vite under development AND
-      # production conditions and runs every bundle in node.
+      # production conditions and runs every bundle: the webpack (target node)
+      # and server-case bundles in node without a DOM, the vite client bundles
+      # in Chromium.
       - name: Bundler matrix (webpack + vite, dev + prod, packed tarballs)
         run: pnpm bundler-matrix
 
@@ -211,14 +254,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -226,8 +269,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Builds @comvi/plugin-in-context-editor first via turbo `^build` — the
-      # bundle Gate E loads.
+      # Builds @comvi/editor (and through it core and the bindings) first via turbo
+      # `^build` — the bundle Gate E loads.
       # The production origin is scoped to THIS step: vite's loadEnv lets process.env
       # override .env.gate-e, so a job-level value would also poison the Gate E build
       # (host_permissions would name api.comvi.io and the popup could not see tab URLs).
@@ -239,15 +282,30 @@ jobs:
       - name: Verify built artifact
         run: pnpm --filter @comvi/chrome-extension exec vitest run src/__tests__/artifacts.test.ts
 
-      - name: Install Chromium
-        run: pnpm --filter @comvi/chrome-extension exec playwright install --with-deps chromium
+      # Chromium runs the extension; Firefox and WebKit run only the plain-page checks of
+      # playwright.engines.config.ts below.
+      - name: Install Chromium, Firefox and WebKit
+        run: pnpm --filter @comvi/chrome-extension exec playwright install --with-deps chromium firefox webkit
 
+      # turbo `^build` builds every workspace package the extension declares (core, the
+      # editor, the bindings, next, nuxt) before the gate: the pages and the framework
+      # fixtures read their dist. The extension's own Gate E build is the spec's first step.
       - name: Run Gate E
-        run: pnpm --filter @comvi/chrome-extension test:e2e
+        run: pnpm extension:gate-e
+
+      # Plain pages, no extension (dists built by the step above): no frame without an editor
+      # session in all three engines, and the marker layout. Chromium must measure marked
+      # output identical to unmarked; Firefox is an extra check of the format. On this Linux
+      # runner the WebKit width and pixel comparison is an annotation, not a `test.fail`: the
+      # known defect was measured in WebKit on macOS (Playwright) and is `test.fail` only
+      # there. The CI run of 2026-11-19 measured marked == unmarked here in all three engines,
+      # with Arabic shaped (joined word about 28-29 px against about 43 px with its letters apart).
+      - name: Marker checks in three engines
+        run: pnpm --filter @comvi/chrome-extension test:layout-engines
 
       - name: Upload Gate E diagnostics
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate-e-playwright-report
           path: |
@@ -270,7 +328,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -348,24 +406,54 @@ jobs:
 
     strategy:
       fail-fast: false
+      # Every framework x mode (default, cdn) plus the SSR recipes (sveltekit,
+      # solidstart; default only: they read bundled catalogs, --cdn leaves them out).
+      # scripts/examples-e2e/lib.test.mjs checks this list against examples/.
       matrix:
-        framework: [react, next, vue, nuxt, svelte, solid, vanilla]
-        mode: [default, cdn]
-        # The SSR recipe examples read bundled catalogs only; --cdn leaves them out.
         include:
-          - { framework: sveltekit, mode: default }
-          - { framework: solidstart, mode: default }
+          - framework: react
+            mode: default
+          - framework: react
+            mode: cdn
+          - framework: next
+            mode: default
+          - framework: next
+            mode: cdn
+          - framework: vue
+            mode: default
+          - framework: vue
+            mode: cdn
+          - framework: nuxt
+            mode: default
+          - framework: nuxt
+            mode: cdn
+          - framework: svelte
+            mode: default
+          - framework: svelte
+            mode: cdn
+          - framework: solid
+            mode: default
+          - framework: solid
+            mode: cdn
+          - framework: vanilla
+            mode: default
+          - framework: vanilla
+            mode: cdn
+          - framework: sveltekit
+            mode: default
+          - framework: solidstart
+            mode: default
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -373,8 +461,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Sixteen shards download the same Chromium: cache it per Playwright version. A hit still
+      # installs the system libraries, which live outside the cache.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Chromium's system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
 
       - name: Run the scenario
         env:
@@ -386,11 +492,18 @@ jobs:
           if [ "$MODE" = "cdn" ]; then ARGS+=(--cdn); fi
           node scripts/examples-e2e/run.mjs "${ARGS[@]}"
 
+      # Vue: a built SSR app hydrates from handover() with 0 catalog requests and
+      # no text change; the red variant without the payload must fail both gates. run.mjs
+      # above built the workspace dists it reads.
+      - name: Vue SSR handover gate
+        if: matrix.framework == 'vue' && matrix.mode == 'default'
+        run: pnpm --filter @comvi/vue test:e2e
+
       # run.mjs copies a failing example's reports, console, server and
       # Playwright logs and traces here on its own, without --keep.
       - name: Upload e2e diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: examples-e2e-${{ matrix.framework }}-${{ matrix.mode }}
           path: test-results/examples-e2e/
@@ -399,7 +512,8 @@ jobs:
 
   # `pnpm test-apps:smoke`: builds test-apps/next (Next 15), next16, nuxt
   # (Nuxt 3) and nuxt4 against the workspace packages, serves each production
-  # build and checks redirects, `<html lang>`, SSR text and the Nitro route.
+  # build and checks redirects, `<html lang>`, SSR text and the Nitro route;
+  # the Next apps then run the browser scenarios (next.spec.ts).
   # packages/next and packages/nuxt are unit-tested against the upper major of
   # their peer ranges; this job is what proves the lower one.
   test-apps-smoke:
@@ -411,14 +525,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup pnpm
         # No `version:` input: the action reads `packageManager` from package.json.
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -426,5 +540,59 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The Next apps also run scripts/test-apps-smoke/next.spec.ts in Chromium.
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      # No --only: the default set is every app except the floor stands (next, next16, nuxt, nuxt4).
       - name: Build and smoke-test the apps
         run: pnpm test-apps:smoke
+
+  # The floors of @comvi/nuxt's peer range `^3.12.3 || ^4.0.0`: test-apps/nuxt on exactly Nuxt
+  # 3.12.3, and test-apps/nuxt4 on exactly Nuxt 4.0.0 with a pinned Nitro override (nitropack
+  # 2.12.9; Nuxt 4.0.0 as installed resolves 2.12.0, whose `/_nuxt/` assets answer 500). Each
+  # stand is installed outside the workspace from packed tarballs, on Node 22, without
+  # `comvi.types`; run.mjs fails it unless the installed Nuxt, the override and the Node major
+  # are exactly those, and prints the installed versions.
+  test-apps-smoke-nuxt-floors:
+    name: Test apps smoke (${{ matrix.label }})
+    needs: examples-e2e-changes
+    if: needs.examples-e2e-changes.outputs.test_apps == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: nuxt-floor
+            label: Nuxt 3.12.3, Node 22
+          - app: nuxt4-floor
+            label: Nuxt 4.0.0 with nitropack 2.12.9, Node 22
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        # No `version:` input: the action reads `packageManager` from package.json.
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build, install and smoke-test the floor stand
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          node --version
+          pnpm test-apps:smoke --only "$APP"

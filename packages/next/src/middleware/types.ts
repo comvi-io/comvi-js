@@ -2,9 +2,10 @@ import type { NextRequest } from "next/server";
 import type { RoutingConfig } from "../routing/types";
 
 /**
- * A detection source. The URL path is always consulted first and is not one of
- * these. `query` reads `queryParam`, `header` reads `headerName`; each is inert
- * until its name is set.
+ * A detection source. A locale prefix in the URL path is always consulted first
+ * and is not one of these; under `localePrefix: "never"` a localized slug of one
+ * locale ranks just before `accept-language`. `query` reads `queryParam`,
+ * `header` reads `headerName`; each is inert until its name is set.
  */
 export type LocaleDetectionSource = "query" | "cookie" | "header" | "accept-language";
 
@@ -35,11 +36,11 @@ export type ResolveAcceptLanguage = (
 ) => string | undefined;
 
 /**
- * The locale cookie's attributes. The same object, with the same defaults
- * except the name, is `@comvi/nuxt`'s `localeCookie`.
+ * The locale cookie's attributes. The same object, with the same defaults (the name
+ * `comvi_locale` included), is `@comvi/nuxt`'s `localeCookie`.
  */
 export interface LocaleCookieOptions {
-  /** @default 'NEXT_LOCALE' */
+  /** @default 'comvi_locale' */
   name?: string;
   /**
    * Lifetime in seconds.
@@ -64,13 +65,28 @@ export interface LocaleCookieOptions {
  */
 export type LocaleCookieConfig = false | string | LocaleCookieOptions;
 
+/** How the middleware finds the locale of a URL without a prefix: the sources, their order and where it acts. */
 export interface LocaleDetectionConfig {
   /**
-   * Detection order. The URL path is always checked first; `query` and
+   * Detection order. A locale prefix in the URL path is always checked first;
+   * under `localePrefix: "never"` a localized slug of one locale takes the place
+   * just before `accept-language` (the end when it is absent). `query` and
    * `header` do nothing until `queryParam` and `headerName` are set.
    * @default ['query', 'cookie', 'accept-language']
    */
   order?: LocaleDetectionSource[];
+
+  /**
+   * Under `localePrefix: "as-needed"`, where detection acts. `"root"`: on `/` only; any
+   * other path without a prefix is the default locale's URL and shows it, and its
+   * response writes no cookie (an opened link is not a choice of language). `"all"`: on
+   * every path without a prefix, which redirects `/about` to `/de/about` for a `de`
+   * cookie. A `query` source in `order` acts on every path either way. A prefix in the
+   * path always wins over the cookie and the headers. Accepted and without effect under
+   * `always` and `never`.
+   * @default 'root'
+   */
+  redirectOn?: "root" | "all";
 
   /**
    * Query parameter to read an explicit locale from (`"lang"` reads `?lang=de`).
@@ -96,6 +112,7 @@ export interface LocaleDetectionConfig {
   resolveAcceptLanguage?: ResolveAcceptLanguage;
 }
 
+/** What `createMiddleware` takes: the routing (from `defineRouting`) plus the options only the middleware reads. */
 export interface MiddlewareConfig extends RoutingConfig {
   /**
    * Custom locale detection logic (optional)
@@ -106,7 +123,28 @@ export interface MiddlewareConfig extends RoutingConfig {
 
   /**
    * Where the locale comes from after the URL path. `false` turns detection
-   * off: the path decides, otherwise `defaultLocale`.
+   * off: the path decides (a locale prefix, or under `never` a slug of one
+   * locale), otherwise `defaultLocale`.
    */
   localeDetection?: false | LocaleDetectionConfig;
+
+  /**
+   * The status of the middleware's redirects where the locale comes from the URL path (its
+   * prefix, or the default an unprefixed path names) and the response writes no cookie: a
+   * misspelt or canonical slug to the localized one (`/de/about` to `/de/ueber-uns`). Every
+   * other redirect is 307: a locale chosen by the cookie, a header, the query or
+   * `detectLocale` (`/about` to `/de/about`), and the redirect from a prefix the public URL
+   * drops (`/en/about` to `/about`, a named switch). A cached permanent redirect there would
+   * stick to one language.
+   * @default 307
+   */
+  redirectStatusCode?: 301 | 302 | 303 | 307 | 308;
+
+  /**
+   * With `domains`, read the host from the first value of `X-Forwarded-Host` instead of `Host`.
+   * Only behind a proxy that sets it (and drops a client's own): otherwise a client chooses
+   * which domain's locales and redirects it gets. An empty first value is `Host`.
+   * @default false
+   */
+  trustForwardedHost?: boolean;
 }

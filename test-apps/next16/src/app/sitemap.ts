@@ -1,21 +1,14 @@
 import type { MetadataRoute } from "next";
-import { getPathname } from "@/i18n/navigation";
-import { routing } from "@/i18n/config";
+import { createGetPathname, createRedirect } from "@comvi/next";
+import { routing } from "../i18n/routing";
 
-const baseUrl = "https://example.com";
+const getPathname = createGetPathname(routing);
+const { redirect } = createRedirect(routing);
 
-const pages = ["/", "/plurals", "/rich-text", "/namespaces", "/rtl"];
-
+/** Lot D2 fix round B1: the root's server build, `createRedirect` included, in a metadata route. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return pages.flatMap((page) =>
-    routing.locales.map((locale) => ({
-      url: `${baseUrl}${getPathname({ locale, href: page })}`,
-      lastModified: new Date(),
-      alternates: {
-        languages: Object.fromEntries(
-          routing.locales.map((l) => [l, `${baseUrl}${getPathname({ locale: l, href: page })}`]),
-        ),
-      },
-    })),
-  );
+  if (process.env.COMVI_E2E_SITEMAP_REDIRECT === "1") redirect({ href: "/", locale: "en" });
+  return routing.locales.map((locale) => ({
+    url: `https://example.com${getPathname({ locale, href: "/p/about" })}`,
+  }));
 }

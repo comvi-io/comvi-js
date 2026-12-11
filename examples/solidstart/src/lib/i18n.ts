@@ -1,39 +1,39 @@
-import { createI18n, icuCompiler, loader } from "@comvi/solid";
+import { createI18n, persist, type I18n } from "@comvi/solid";
+import { getRequestEvent, isServer } from "solid-js/web";
 
 export const locales = ["en", "uk", "de", "ar"];
 export const fallbackLocale = "en";
 
-/** One import per catalog; each instance gets its own loader. */
-export const catalogLoader = () =>
-  loader({
-    en: () => import("../locales/en.json"),
-    uk: () => import("../locales/uk.json"),
-    de: () => import("../locales/de.json"),
-    ar: () => import("../locales/ar.json"),
-  });
+export const options = {
+  // A message the locale's catalog does not have shows in English.
+  fallbackLocale,
+  // The server and the browser format dates in one time zone.
+  timeZone: "UTC",
+  loader: async (locale: string, ns: string) =>
+    (ns === "default"
+      ? await import(`../locales/${locale}.json`)
+      : await import(`../locales/${ns}/${locale}.json`)
+    ).default,
+};
 
-/** English lives at `/`, every other locale under its own prefix. */
-export function localePath(locale: string, path = "/") {
-  if (locale === fallbackLocale) return path;
-  return path === "/" ? `/${locale}` : `/${locale}${path}`;
+declare global {
+  interface Window {
+    __I18N__?: object;
+  }
 }
 
-/** Loads one locale's catalogs on the server, in an instance of its own, and returns them as data. */
-export async function loadI18n(requested: string) {
-  "use server";
+let browser: I18n | undefined;
 
-  // A server function is an endpoint any client can call, so the locale is checked here too.
-  const locale = locales.includes(requested) ? requested : fallbackLocale;
-  // The browser instance's compiler: the development build checks every
-  // catalog against it on load.
-  const i18n = createI18n({ locale, fallbackLocale, compiler: icuCompiler }).use(catalogLoader());
-  await i18n.init();
-
-  const namespace = i18n.getDefaultNamespace();
-  const messages = Object.fromEntries(
-    [locale, fallbackLocale]
-      .filter((loc) => i18n.hasLocale(loc, namespace))
-      .map((loc) => [`${loc}:${namespace}`, i18n.getMessages(loc, namespace)]),
-  );
-  return { locale, messages };
+// On the server, this request's instance, kept on the request event. In the browser, one
+// instance for the whole visit, started from what the server rendered.
+export function i18nFor(locale: string): I18n {
+  if (isServer) return (getRequestEvent()!.locals.i18n ||= createI18n({ ...options, locale }));
+  return (browser ||= createI18n({ ...options, locale, ...window.__I18N__, plugins: [persist()] }));
 }
+
+// ("uk", "/about") -> "/uk/about"; ("en", "/about") -> "/about". A leading run of "/" and "\"
+// is one "/", so a URL path like "/uk//evil.example" never becomes a link to another site.
+export const localePath = (locale: string, path: string) => {
+  const safe = "/" + path.replace(/^[/\\]+/, "");
+  return locale === fallbackLocale ? safe : `/${locale}${safe === "/" ? "" : safe}`;
+};

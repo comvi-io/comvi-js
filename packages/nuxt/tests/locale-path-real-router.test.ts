@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
-import { resetMocks, setMockRoute, setRouterResolveOverride } from "./mocks/nuxt-app";
+import { resetMocks, setMockRoute, setRouterResolveOverride, useState } from "./mocks/nuxt-app";
 import { useLocalePath } from "../src/runtime/composables/useLocalePath";
 import { useSwitchLocalePath } from "../src/runtime/composables/useSwitchLocalePath";
 import { useLocaleRoute } from "../src/runtime/composables/useLocaleRoute";
@@ -63,9 +63,8 @@ describe("useLocalePath against a real vue-router", () => {
       expect(localePath({ path: "mailto:someone@example.com" }, "de")).toBe(
         "mailto:someone@example.com",
       );
-      expect(localePath({ path: "//cdn.example.com/app.js" }, "de")).toBe(
-        "//cdn.example.com/app.js",
-      );
+      // A protocol-relative host leaves the site: no URL, as `@comvi/next`'s `allowed()`.
+      expect(localePath({ path: "//cdn.example.com/app.js" }, "de")).toBe("");
     });
 
     it("serializes the object's own query and hash onto the written path", async () => {
@@ -136,6 +135,9 @@ describe("useLocalePath against a real vue-router", () => {
 
       expect(localePath("/en//evil.com", "en")).toBe("/evil.com");
       expect(localePath("/en//evil.com", "de")).toBe("/de/evil.com");
+      // A backslash after the slash is an authority to a browser too (review item 2).
+      expect(localePath("/en/\\evil.com", "en")).toBe("/evil.com");
+      expect(localePath("/en//\\evil.com", "de")).toBe("/de/evil.com");
       // Interior doubled slashes stay as the caller wrote them, like next.
       expect(localePath("/en/a//b", "de")).toBe("/de/a//b");
     });
@@ -196,7 +198,8 @@ describe("useSwitchLocalePath leading double slash (M12)", () => {
   });
 
   it("collapses the leading slash run left by prefix stripping", () => {
-    setMockRoute({ path: "/en//evil.com", fullPath: "/en//evil.com" });
+    setMockRoute({ path: "/en/\\evil.com", fullPath: "/en/\\evil.com" });
+    useState<string>("i18n-locale", () => "en");
     const switchLocalePath = useSwitchLocalePath();
 
     expect(switchLocalePath("en")).toBe("/evil.com");
@@ -208,5 +211,44 @@ describe("useSwitchLocalePath leading double slash (M12)", () => {
     const switchLocalePath = useSwitchLocalePath();
 
     expect(switchLocalePath("de")).toBe("/de/a//b?x=1");
+  });
+});
+
+describe("review R2d S5: a name the router cannot resolve is no URL", () => {
+  beforeEach(() => {
+    resetMocks();
+  });
+
+  const ROUTES_WITH_PARAM: RouteRecordRaw[] = [
+    { path: "/", name: "index", component: Stub },
+    { path: "/user/:id", name: "user-id", component: Stub },
+    { path: "/de/user/:id", name: "user-id___de", component: Stub },
+  ];
+
+  async function at(path: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes: ROUTES_WITH_PARAM });
+    await router.push(path);
+    setRouterResolveOverride((to) => router.resolve(to));
+    setMockRoute({ path, fullPath: path });
+  }
+
+  it.each([
+    [{ name: "does-not-exist" }, '"does-not-exist"'],
+    [{ name: "user-id" }, '"user-id"'],
+  ])('%j → "", a development error naming the route', async (target, named) => {
+    await at("/");
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(useLocalePath()(target, "de")).toBe("");
+    expect(useLocaleRoute()(target, "de")).toBeUndefined();
+    expect(error).toHaveBeenCalled();
+    expect(String(error.mock.calls[0]![0])).toContain(named);
+    vi.unstubAllGlobals();
+    error.mockRestore();
+  });
+
+  it("a name the router resolves is the URL", async () => {
+    await at("/");
+    expect(useLocalePath()({ name: "user-id", params: { id: "7" } }, "de")).toBe("/de/user/7");
   });
 });

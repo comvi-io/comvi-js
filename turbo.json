@@ -37,18 +37,43 @@
     },
     "test": {
       "outputs": [],
-      "dependsOn": ["build", "^build"]
+      "dependsOn": ["build", "^build"],
+      // The type tests of the bindings run tooling/pin-diagnostics.mjs, outside any package.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tooling/pin-diagnostics.mjs"]
     },
     "@comvi/chrome-extension#test": {
       "outputs": [],
       "dependsOn": ["^build"]
     },
+    // The extension's build pins its API origin (host_permissions, the proxy target) from
+    // VITE_COMVI_API_BASE_URL; turbo's strict env mode would drop it, and it must be part of
+    // the hash so a build for another origin is never restored from the cache.
+    "@comvi/chrome-extension#build": {
+      "outputs": ["dist/**"],
+      "dependsOn": ["^build"],
+      "env": ["VITE_COMVI_API_BASE_URL"]
+    },
+    // Gate E serves the built core, editor and framework fixtures to Chromium: every
+    // workspace package the extension declares is built first (`^build`), so no manual
+    // pre-step decides which dist is fresh. Never cached: it is a browser run.
+    "@comvi/chrome-extension#test:e2e": {
+      "outputs": [],
+      "dependsOn": ["^build"],
+      "cache": false,
+      // playwright.config.ts reads CI (forbidOnly, reporters, no server reuse).
+      "passThroughEnv": ["CI", "PLAYWRIGHT_*"]
+    },
+    "@comvi/chrome-extension#test:release": {
+      "outputs": [],
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CI", "PLAYWRIGHT_*"]
+    },
     "//#size": {
       "outputs": [],
       // The framework fixtures (scripts/size-fixtures/framework/) resolve every
       // wrapper through its published exports map, so every wrapper dist must
-      // exist. @comvi/plugin-fetch-loader is listed explicitly: it is in
-      // @comvi/next's server graph but not in its package dependencies.
+      // exist.
       "dependsOn": [
         "@comvi/core#build",
         "@comvi/react#build",
@@ -56,8 +81,7 @@
         "@comvi/svelte#build",
         "@comvi/vue#build",
         "@comvi/next#build",
-        "@comvi/nuxt#build",
-        "@comvi/plugin-fetch-loader#build"
+        "@comvi/nuxt#build"
       ]
     },
     // Every package scripts/bundler-matrix/run.mjs packs into the fixture app
@@ -90,6 +114,13 @@
     "typecheck": {
       "outputs": [],
       "dependsOn": ["^build"]
+    },
+    // packages/next/tests import "@comvi/next/…", which resolves to the package's own dist.
+    // Without its own build first, this ran beside the build the test apps ask for, whose
+    // first step removes dist: "Cannot find module '@comvi/next/middleware'".
+    "@comvi/next#typecheck": {
+      "outputs": [],
+      "dependsOn": ["build", "^build"]
     },
     "dev": {
       "cache": false,

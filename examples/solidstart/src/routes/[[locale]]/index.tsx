@@ -1,11 +1,12 @@
 import { createSignal } from "solid-js";
+import { Title } from "@solidjs/meta";
 import { T, useI18n } from "@comvi/solid";
 import { localePath } from "~/lib/i18n";
 
 // What `<link>` in the catalog becomes: the translator places the tag, the app
 // owns the element.
 const components = {
-  link: { tag: "a", props: { href: "https://comvi.io/docs/i18n/ssr" } },
+  link: { component: "a", props: { href: "https://comvi.io/docs/i18n/ssr" } },
 };
 
 export default function Home() {
@@ -14,6 +15,7 @@ export default function Home() {
 
   return (
     <>
+      <Title>{t("app.title")}</Title>
       <p data-testid="greeting">{t("greeting.hello", { name: "Ada" })}</p>
       <section class="card">
         <div class="counter">

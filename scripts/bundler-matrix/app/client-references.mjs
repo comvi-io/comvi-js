@@ -4,8 +4,8 @@
 // Next's flight loader replaces such a module with client-reference proxies:
 // the server graph keeps its export NAMES and never follows its imports. A
 // plain bundler under `react-server` does follow them, into `react` hooks the
-// `react-server` build does not export, so `@comvi/next/server` (whose
-// `ComviProvider` renders the library's `"use client"` provider) would fail to
+// `react-server` build does not export, so the `@comvi/next` root's server build
+// (whose `I18nProvider` renders the library's `"use client"` boundary) would fail to
 // bundle for a reason Next never hits. Only that transform is modelled:
 // resolution, conditions and `sideEffects` stay stock.
 

@@ -1,8 +1,8 @@
 {
   "name": "@comvi/nuxt",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
-  "description": "Nuxt module for Comvi i18n with type-checked keys, ICU plurals and a <T> component for markup inside translations",
+  "description": "Nuxt module for Comvi i18n: auto-imports, SSR with one handover, locale-prefixed routes and a <T> component for markup inside translations",
   "license": "MIT",
   "author": "Comvi <hello@comvi.io> (https://comvi.io)",
   "repository": {
@@ -10,7 +10,7 @@
     "url": "git+https://github.com/comvi-io/comvi-js.git",
     "directory": "packages/nuxt"
   },
-  "homepage": "https://comvi.io",
+  "homepage": "https://comvi.io/i18n#nuxt",
   "bugs": {
     "url": "https://github.com/comvi-io/comvi-js/issues"
   },
@@ -34,6 +34,7 @@
     "LICENSE"
   ],
   "module": "./dist/module.mjs",
+  "types": "./dist/module.d.mts",
   "exports": {
     ".": {
       "types": "./dist/module.d.mts",
@@ -42,15 +43,10 @@
     "./i18n": {
       "types": "./dist/runtime/i18n.d.ts",
       "import": "./dist/runtime/i18n.js"
-    },
-    "./setup": {
-      "types": "./dist/runtime/setup.d.ts",
-      "import": "./dist/runtime/setup.js"
-    },
-    "./runtime/*": "./dist/runtime/*"
+    }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "publishConfig": {
     "access": "public"
@@ -62,7 +58,7 @@
     "vendor": "node scripts/vendor-locale-routing.mjs",
     "typecheck": "tsc -p tsconfig.typecheck.json && tsc --noEmit -p tsconfig.tests.json",
     "test": "vitest run && pnpm test:types",
-    "test:types": "vitest --typecheck.only --run --typecheck.include='tests/*.test-d.ts' --typecheck.tsconfig=tsconfig.test-types.json && tsc --noEmit -p tsconfig.keys-closed.json && tsc --noEmit -p tsconfig.keys-via-binding.json",
+    "test:types": "vitest --typecheck.only --run --typecheck.include='tests/*.test-d.ts' --typecheck.tsconfig=tsconfig.test-types.json && vitest --typecheck.only --run --typecheck.include='tests/types-typed/*.test-d.ts' --typecheck.tsconfig=tsconfig.test-types-typed.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-typed.json tests/types-typed --dir-only && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault --dir-only",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings=0",
@@ -72,15 +68,16 @@
   "dependencies": {
     "@comvi/core": "workspace:*",
     "@comvi/vue": "workspace:*",
-    "@nuxt/kit": "^3.0.0 || ^4.0.0",
+    "@nuxt/kit": "^3.12.3 || ^4.0.0",
     "h3": "^1.15.11"
   },
   "peerDependencies": {
-    "nuxt": "^3.0.0 || ^4.0.0"
+    "nuxt": "^3.12.3 || ^4.0.0"
   },
   "devDependencies": {
     "@comvi/locale-routing": "workspace:*",
     "@comvi/test-utils": "workspace:*",
+    "@comvi/typegen": "workspace:*",
     "@nuxt/module-builder": "^1.0.3",
     "@nuxt/schema": "^4.6.2",
     "@types/node": "^22.20.5",
@@ -97,6 +94,7 @@
     "typescript": "~6.0.2",
     "vitest": "^5.1.2",
     "vue": "^3.5.44",
-    "vue-router": "^5.4.0"
+    "vue-router": "^5.4.0",
+    "vue-router-4": "npm:vue-router@4.6.4"
   }
 }

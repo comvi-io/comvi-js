@@ -1,0 +1,13 @@
+{
+  // svelte-check of real templates in a project with no `default` namespace (catalogs of
+  // tests/types-nodefault; check.mjs of tests/templates, run with this directory).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "rootDir": "../..",
+    "noUnusedLocals": false
+  },
+  "include": ["./*.svelte", "../types-nodefault/catalogs.d.ts"]
+}

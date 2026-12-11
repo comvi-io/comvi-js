@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { timeoutsFromEnv } from "../core/timeouts";
 import { ApiClient } from "../core/ApiClient";
+import { refuseStranded, strandedRootFiles } from "../core/rootLayout";
 import { TranslationSync } from "../core/TranslationSync";
 import { assertMergePaths, mergeMissing, type MergeReport } from "../core/MissingMerge";
 import {
@@ -11,24 +12,24 @@ import {
   type MtFillResponse,
   type MtJobStatus,
 } from "../core/translateApi";
-import {
-  DEFAULT_FILE_TEMPLATE,
-  DEFAULT_TRANSLATIONS_PATH,
-  isDefaultFileTemplate,
-} from "../defaults";
+import { DEFAULT_FILE_TEMPLATE, DEFAULT_TRANSLATIONS_PATH, DEFAULT_NAMESPACE } from "../defaults";
 import type { ForceMode, TranslationData, TranslationsResponse } from "../types";
 import {
   ErrorCodes,
   EXIT_ACCESS,
   EXIT_FAILURE,
   EXIT_UNAVAILABLE,
+  EXIT_VALIDATION,
   exitCodeFor,
+  exitFlushed,
   TypegenError,
 } from "../utils/errors";
+import { counted } from "../utils/count";
 import { hasOwnKey } from "../utils/dictionary";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { findLocale, localeKey } from "../utils/locales";
 import { runPush, type PushRunResult } from "./push";
+import { guardConsole } from "../utils/printable";
 
 interface TranslateOptions {
   config?: string;
@@ -71,13 +72,18 @@ export function createTranslateCommand(): Command {
     .option("--timeout <duration>", "How long to wait for the jobs, e.g. 90s, 20m, 1h", "20m")
     .option("--format <format>", "Output format: text or json", "text")
     .action(async (options: TranslateOptions) => {
-      process.exit(await runTranslate(options));
+      guardConsole(console);
+      await exitFlushed(await runTranslate(options));
     });
 }
 
-/** One exit code for everything a run collected. Precedence: 3 > 1 > 2 > 0. */
+/**
+ * One exit code for everything a run collected. Precedence: 3 > 4 > 1 > 2 > 0 — what the
+ * user must fix (the key, then a request the platform refused) before what may pass by
+ * running again.
+ */
 export function reduceExitCode(outcomes: readonly number[]): number {
-  for (const code of [EXIT_ACCESS, EXIT_FAILURE, EXIT_UNAVAILABLE]) {
+  for (const code of [EXIT_ACCESS, EXIT_VALIDATION, EXIT_FAILURE, EXIT_UNAVAILABLE]) {
     if (outcomes.includes(code)) return code;
   }
   return 0;
@@ -146,7 +152,7 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
     forceMode,
     allowEmpty: true,
   };
-  const pushDeps = { config, apiClient: api, log: say };
+  const pushDeps = { config, apiClient: api, log: say, layoutChecked: true };
 
   if (options.dryRun) {
     try {
@@ -290,8 +296,10 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
         break;
       }
       case "error": {
-        // Transient failures are retried while polling, so this one is final.
-        outcomes.push(exitCodeFor(track.error) === EXIT_ACCESS ? EXIT_ACCESS : EXIT_FAILURE);
+        // Transient failures are retried while polling, so this one is final: the key (3),
+        // a request the platform refused (4), anything else a failed job (1).
+        const code = exitCodeFor(track.error);
+        outcomes.push(code === EXIT_ACCESS || code === EXIT_VALIDATION ? code : EXIT_FAILURE);
         const reason = track.error instanceof Error ? track.error.message : String(track.error);
         errors.push({
           type: "status_failed",
@@ -315,7 +323,9 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
       namespaces,
     });
   } catch (error) {
-    outcomes.push(exitCodeFor(error) === EXIT_ACCESS ? EXIT_ACCESS : EXIT_UNAVAILABLE);
+    // The scheme's own code: the key (3), a refused request or a wrong route (4), else 2.
+    const code = exitCodeFor(error);
+    outcomes.push(code === EXIT_ACCESS || code === EXIT_VALIDATION ? code : EXIT_UNAVAILABLE);
     const reason = error instanceof Error ? error.message : String(error);
     errors.push({ type: "fetch_failed", message: `${reason}. Nothing was written.` });
   }
@@ -517,7 +527,7 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
   if (failedLocales.length > 0) {
     const count = failedLocales.length;
     console.error(
-      `⚠  ${count} ${count === 1 ? "locale" : "locales"} could not be queued; run \`comvi translate\` again.`,
+      `⚠  ${counted(count, "locale")} could not be queued; run \`comvi translate\` again.`,
     );
   }
   if (stillRunning) {
@@ -606,9 +616,9 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
     );
   }
 
-  const defaultNamespace = isDefaultFileTemplate(fileTemplate)
-    ? await api.fetchDefaultNamespace()
-    : undefined;
+  // `<locale>.json` holds the namespace NAMED `default`, as on the CDN and in typegen,
+  // whichever namespace the project marks as its default.
+  const defaultNamespace = DEFAULT_NAMESPACE;
 
   // The keys to fill come from the local source catalog; a broken file stops
   // the run here, before any MT.
@@ -619,6 +629,15 @@ async function prepare(options: TranslateOptions, say: (line: string) => void) {
   });
   // Only the source was read: any file found is its catalog.
   const sourceLocale = local.locales[0];
+
+  // A root file 0.7 wrote for a renamed default namespace: neither pushed into a new
+  // `default` namespace nor filled from it. Before any push or MT.
+  const stranded = await strandedRootFiles(sync, api, {
+    translationsPath: config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
+    fileTemplate,
+    namespaces: nss.value,
+  });
+  if (stranded) refuseStranded(stranded);
 
   // Every file the run may write is judged now, before any push or MT: two
   // catalogs in one file, or a path out of the tree, exits 4 here.

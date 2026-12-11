@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
-import { useI18n } from "@comvi/next/client";
+import { useI18n } from "@comvi/next";
 import { useName } from "../NameProvider";
 
 /**
  * The client half of the `account` namespace. `useI18n("account")` scopes
- * `t()` to it and loads nothing: the catalog is here because the layout's
- * `<ComviProvider namespaces>` shipped it with the page.
+ * `t()` to it and loads nothing: the catalog is here because the page's
+ * provider shipped it with the page.
  */
 export function Account() {
   const { t } = useI18n("account");
 
   const [name] = useName();
 
-  // Marks the document once React has hydrated it.
+  // A marker the end-to-end suite waits for (the page has hydrated); an app does not need it.
   useEffect(() => {
     document.documentElement.dataset.hydrated = "true";
   }, []);

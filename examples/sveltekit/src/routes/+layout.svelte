@@ -1,55 +1,62 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import { page } from "$app/state";
-  import { createI18n, icuCompiler, setI18nContext, useI18n } from "@comvi/svelte";
-  import { catalogLoader, fallbackLocale, localePath, locales } from "../lib/i18n";
-  import type { LayoutData } from "./$types";
+  import {
+    applyHandover,
+    createI18n,
+    persist,
+    setI18n,
+    useI18n,
+    type Handover,
+  } from "@comvi/svelte";
+  import { options } from "../lib/i18n";
+  import LoadError from "../lib/LoadError.svelte";
+  import Switcher from "../lib/Switcher.svelte";
   import "../app.css";
 
-  let { data, children }: { data: LayoutData; children: Snippet } = $props();
+  let { data, children }: { data: Handover; children: Snippet } = $props();
 
-  // The root layout stays mounted across client navigation, so the instance is
-  // built once, from the first payload.
-  const i18n = untrack(() =>
-    createI18n({
-      locale: data.locale,
-      fallbackLocale,
-      compiler: icuCompiler,
-      messages: data.messages,
-    }).use(catalogLoader()),
-  );
+  // The root layout stays mounted: one instance for the whole visit, from the first data.
+  const i18n = untrack(() => createI18n({ ...options, ...data, plugins: [persist()] }));
+  setI18n(i18n);
+  const ui = useI18n();
 
-  setI18nContext(i18n);
-
-  // Every later payload (a link to /uk, Back) switches the same instance.
+  // A client navigation to another locale brings new data: its catalogs, then its locale.
+  // A plain variable, so `$effect.pre` runs again on new data only.
+  let routeLocale = i18n.locale;
+  let failed = $state<string>();
+  async function switchTo(locale: string) {
+    failed = undefined;
+    routeLocale = locale;
+    if (await i18n.setLocale(locale)) {
+      failed = locale;
+      // A later link to this locale, such as the switcher's, asks the loader again.
+      routeLocale = i18n.locale;
+    }
+  }
   $effect.pre(() => {
-    i18n.addMessages(data.messages);
-    i18n.setLocale(data.locale).catch(() => {});
+    applyHandover(i18n, data.catalogs);
+    if (data.locale !== routeLocale) void switchTo(data.locale);
   });
-
-  const { t, locale, dir } = useI18n();
 
   $effect(() => {
-    document.documentElement.lang = $locale;
-    document.documentElement.dir = $dir;
+    document.documentElement.lang = ui.locale;
+    document.documentElement.dir = ui.dir;
   });
-
-  // This page's path without its locale prefix, for the switcher's links.
-  const path = $derived(page.route.id?.replace("/[[locale]]", "") || "/");
 </script>
 
 <main>
   <header>
-    <h1>{$t("app.title")}</h1>
-    <nav class="switcher" aria-label={$t("app.language")}>
-      {#each locales as code (code)}
-        <a
-          href={localePath(code, path)}
-          data-testid="locale-{code}"
-          aria-current={$locale === code ? "page" : undefined}>{code}</a
-        >
-      {/each}
-    </nav>
+    <h1>{ui.t("app.title")}</h1>
+    <Switcher />
   </header>
+  {#if failed}
+    <p class="note" role="alert" data-testid="load-error">
+      {ui.t("app.load_failed")}
+      <button type="button" data-testid="load-retry" onclick={() => switchTo(failed!)}
+        >{ui.t("app.retry")}</button
+      >
+    </p>
+  {/if}
+  <LoadError />
   {@render children()}
 </main>

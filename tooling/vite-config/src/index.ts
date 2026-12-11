@@ -12,23 +12,14 @@ const sourcePackages: Record<string, string> = {
   "@comvi/react": "packages/react/src/index.ts",
   "@comvi/svelte": "packages/svelte/src/index.ts",
   "@comvi/next": "packages/next/src/index.ts",
-  // Subpath before root: an alias also matches `<key>/…`, so the root key would
-  // swallow `/api`.
-  "@comvi/plugin-fetch-loader/api": "packages/plugin-fetch-loader/src/api.ts",
-  "@comvi/plugin-fetch-loader": "packages/plugin-fetch-loader/src/index.ts",
-  "@comvi/plugin-locale-detector": "packages/plugin-locale-detector/src/index.ts",
-  "@comvi/plugin-in-context-editor": "packages/plugin-in-context-editor/src/index.ts",
 };
 
 /** Package-internal path aliases, re-declared so consuming apps can resolve them. */
-const internalAliases: Record<string, string> = {
-  // Note: '@' alias for plugin-in-context-editor is internal only (not exported to consuming apps)
-};
+const internalAliases: Record<string, string> = {};
 
 /** Packages built by non-Vite tooling, so they must be watched rather than source-imported. */
 const defaultWatchPackages = [
   "@comvi/next", // Uses tsup with "use client" directive
-  "@comvi/plugin-in-context-editor", // Complex Vue plugin with CSS injection
 ];
 
 export interface ComviDevOptions {
@@ -138,16 +129,12 @@ export const treeshakeOptions = {
  */
 export const COMVI_CORE_EXTERNALS = [
   "@comvi/core",
-  "@comvi/core/icu",
-  "@comvi/core/loader",
+  "@comvi/core/cdn",
+  "@comvi/core/format",
+  // The binding seam every wrapper reads the instance through.
+  "@comvi/core/internal",
   "@comvi/core/plugins",
   "@comvi/core/devtools",
-  // The PURE rich-text seam every wrapper `<T>` imports, and its ambient
-  // counterpart. Both must be external: inlining `rich-text` gives the wrapper a
-  // private copy of the `<T>` pipeline that cannot dedupe with the app's
-  // `@comvi/core`, and inlining `tags` re-creates the duplicate-graph bug above.
-  "@comvi/core/rich-text",
-  "@comvi/core/tags",
 ];
 
 export interface LibraryBuildOptions {

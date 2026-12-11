@@ -1,220 +1,381 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../.github/assets/header-logo-dark.png">
-    <img alt="Comvi" src="../../.github/assets/header-logo-light.png" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-dark.png">
+    <img alt="Comvi" src="https://raw.githubusercontent.com/comvi-io/comvi-js/main/.github/assets/header-logo-light.png" width="640">
   </picture>
 </p>
 
 <h1 align="center">@comvi/next</h1>
 
-<p align="center">Next.js App Router bindings for Comvi i18n: server helpers, client hooks, middleware.</p>
+<p align="center">i18n for the Next.js App Router with type-checked translation keys, the locale in the URL, and plurals for every language.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/next"><img src="https://img.shields.io/npm/v/@comvi/next?color=blue" alt="npm"></a>
+  <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next"><img src="https://developer.stackblitz.com/img/open_in_stackblitz_small.svg" alt="Open in StackBlitz"></a>
+  <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://comvi.io/docs/i18n">Documentation</a> · <a href="https://comvi.io/docs/i18n/next">Next.js guide</a> · <a href="https://stackblitz.com/github/comvi-io/comvi-js/tree/main/examples/next">StackBlitz example</a> · <a href="https://github.com/comvi-io/comvi-js/tree/main/packages/next">GitHub</a>
+</p>
 
-`@comvi/next` is the Comvi i18n binding for the Next.js App Router: one config module, a
-next.config plugin that points the library at it, and `t()` in Server and Client Components alike.
-It replaces `@comvi/react` on Next.js and brings `@comvi/core` and the React bindings with it.
+## Why use it
+
+- **A typo in a translation key does not compile.** With `types` on, TypeScript checks every key,
+  and every value a message needs, against your JSON files
+  ([Catch a wrong key](#catch-a-wrong-key-before-the-app-runs)):
+
+  ```text
+  t("greting", { name: "Alice" })
+  error TS2345: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+  ```
+
+- **The locale is in the URL.** A language switcher takes the visitor from `/about` to `/uk/about`
+  and back ([Switch the locale](#switch-the-locale-and-stay-on-the-page)), and the paths
+  themselves can be translated.
+- **A sentence with a link stays one sentence**, in a Server Component and a Client Component
+  alike ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
+- **Plurals follow each language's rules.** You pass a number and get "3 items", "3 товари" or
+  "5 товарів" ([Plurals](#plurals)).
+
+It works on its own, from JSON files in your repository: no account and no service is needed.
 
 ## Install
 
 ```bash
 npm install @comvi/next
-# Peers: next ^15 || ^16, react ^18.2 || ^19
+# Peers: next ^15.5.29 || ^16.4.5, react ^19
+# Node 22 or newer
 ```
 
-## Setup
+## Quick start
 
-Point Next at the config module, in `next.config.ts`:
+Start from a new Next.js app and remove its root layout and home page. The new ones go under
+`src/app/[locale]`:
 
-```ts title="next.config.ts" check=group=quick-start-next-1
-import { withComvi } from "@comvi/next/plugin";
-
-export default withComvi({ config: "./src/i18n/config.ts" })({});
+```bash title="Terminal"
+npx create-next-app@latest my-app --ts --app --src-dir --cache-components
+cd my-app
+npm install @comvi/next
+rm src/app/layout.tsx src/app/page.tsx
 ```
 
-Declare the locales, in `src/i18n/routing.ts`:
+List the locales, the languages of the app, in `src/i18n/routing.ts`:
 
-```ts title="src/i18n/routing.ts" check=group=quick-start-next-1
-import { defineRouting } from "@comvi/next/routing";
+```ts title="src/i18n/routing.ts" check=group=next-1
+import { defineRouting } from "@comvi/next";
 
 export const routing = defineRouting({ locales: ["en", "uk"], defaultLocale: "en" });
 ```
 
-Build the i18n instance, in `src/i18n/config.ts`:
+Give each locale one JSON file with its messages. Such a file is called a _catalog_:
 
-```ts title="src/i18n/config.ts" check=group=quick-start-next-1
-import { createNextI18n } from "@comvi/next";
-import { routing } from "./routing";
-
-export const { i18n } = createNextI18n({
-  ...routing,
-  messages: {
-    en: { greeting: "Hello, {name}!" },
-    uk: { greeting: "Привіт, {name}!" },
-  },
-});
-
-export { routing };
+```json title="src/locales/en.json"
+{ "greeting": "Hello, {name}!" }
 ```
 
-Wrap the tree, in `src/app/[locale]/layout.tsx`:
+```json title="src/locales/uk.json"
+{ "greeting": "Привіт, {name}!" }
+```
 
-```tsx title="src/app/[locale]/layout.tsx" check=group=quick-start-next-1
-import { notFound } from "next/navigation";
-import { hasLocale } from "@comvi/next/routing";
-import { ComviProvider } from "@comvi/next/server";
+Create `getI18n()` in `src/i18n/server.ts`, with the catalogs imported. `timeZone` is required: the
+zone for dates.
+
+```ts title="src/i18n/server.ts" check=group=next-1
+import { createGetI18n } from "@comvi/next";
+import { routing } from "./routing";
+import en from "../locales/en.json";
+import uk from "../locales/uk.json";
+
+export const getI18n = createGetI18n({ ...routing, timeZone: "UTC", messages: { en, uk } });
+```
+
+Replace `next.config.ts` with this one, which wraps the config in `withComvi()` to hand the
+routing to the browser. The two options in it are the scaffold's own:
+
+```ts title="next.config.ts" check=group=next-1
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi()({ cacheComponents: true, partialPrefetching: true });
+```
+
+The layout of every locale, `src/app/[locale]/layout.tsx`, hands the messages to Client
+Components. `getI18n.bindServerHooks({ locale })` loads them: call it at the top of every layout
+and page, with the locale from the URL.
+
+```tsx title="src/app/[locale]/layout.tsx" check=group=next-1
+import { I18nProvider } from "@comvi/next/navigation";
+import { getI18n } from "@/i18n/server";
 import { routing } from "@/i18n/routing";
 
-export default async function LocaleLayout({
-  children,
-  params,
-}: {
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export default async function Layout(props: {
   children: React.ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const { locale } = await params;
-  if (!hasLocale(routing.locales, locale)) notFound();
-
+  const { locale } = await props.params;
+  const { i18n, dir } = await getI18n.bindServerHooks({ locale });
   return (
-    <html lang={locale}>
+    <html lang={locale} dir={dir}>
       <body>
-        <ComviProvider locale={locale}>{children}</ComviProvider>
+        <I18nProvider i18n={i18n} routing={routing}>
+          {props.children}
+        </I18nProvider>
       </body>
     </html>
   );
 }
 ```
 
-`createNextI18n` builds the i18n instance, and `withComvi` points the library at the module that
-exports it; it wraps an object or a function config, and a relative `config` path resolves
-against the directory you run `next` in. The server helpers and `<ComviProvider>` read the i18n
-instance from there, so you write no registration module and no `"use client"` wrapper.
-`<ComviProvider>` loads the locale's catalogs on the server and hands them to the client's i18n
-instance, so Client Components render the right language on the first paint. Without a `proxy.ts`
-(Next.js 16) or `middleware.ts` (Next.js 15) the only routes are `/en` and `/uk`; see
-[Locale routing](https://comvi.io/docs/i18n/guides/next-routing).
+The home page, `src/app/[locale]/page.tsx`:
 
-## Use in components
+```tsx title="src/app/[locale]/page.tsx" check=group=next-1
+import { getI18n } from "@/i18n/server";
 
-Call `t()` in a Server Component, in `src/app/[locale]/page.tsx`:
-
-```tsx title="src/app/[locale]/page.tsx" check=group=quick-start-next-1
-import Link from "next/link";
-import { getI18n } from "@comvi/next/server";
-
-export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const { t } = await getI18n({ locale });
-
-  return (
-    <div>
-      <h1>{t("greeting", { name: "Alice" })}</h1>
-      <Link href={locale === "en" ? "/uk" : "/en"}>Switch</Link>
-    </div>
-  );
+export default async function Home(props: { params: Promise<{ locale: string }> }) {
+  const { locale } = await props.params;
+  const { t } = await getI18n.bindServerHooks({ locale });
+  return <h1>{t("greeting", { name: "Alice" })}</h1>;
 }
 ```
 
-In a Server Component `getI18n({ locale })` returns `t`, `hasTranslation` and `locale`, bound to
-the locale you pass. Pass it explicitly: Next can render the page before the layout. In a Client
-Component `useI18n()`, `<T>` and the other React hooks come from `@comvi/next/client`, under
-`<ComviProvider>`. `formatNumber`, `formatDate`, `formatCurrency` and `formatRelativeTime` are on
-all three entries and take the instance first: `formatRelativeTime(i18n, -2, 'hour')`.
+The proxy, `src/proxy.ts`, reads the locale from the URL of each request. Its `matcher` leaves
+files, `/api` and Next's own paths alone:
 
-## Load from Comvi
-
-```bash
-npm install @comvi/plugin-fetch-loader
-```
-
-Compose the loader in `src/i18n/config.ts`:
-
-```ts title="src/i18n/config.ts" check=group=next-2
-import { createNextI18n } from "@comvi/next";
-import { cdnLoader } from "@comvi/plugin-fetch-loader";
-import { routing } from "./routing";
-
-export const { i18n } = createNextI18n({ ...routing }).use(
-  cdnLoader({ cdnUrl: "https://cdn.comvi.io/<project-token>" }),
-);
-
-export { routing };
-```
-
-The inline catalog goes; every other file stays as it is. `<ComviProvider>` fetches the locale on
-the server and seeds the client with it, so the first paint never races the CDN. The CDN URL is on
-[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). If your keys use ICU
-(`{count, plural, …}`), add `compiler: icuCompiler` as on
-[Plurals and ICU](https://comvi.io/docs/i18n/pluralization); the platform and the compiler are
-independent.
-
-### How it works
-
-`withComvi` aliases the internal specifier `@comvi/next/config` to your config module, so
-`@comvi/next/server` (`getI18n`, `<ComviProvider>`, `loadMessages`) and `@comvi/next/client`
-(`useI18n`, `<T>`, the other React hooks) find the same i18n instance without you passing it
-around. The module is bundled into the server build and into the client build, so it must be
-client-safe; `@comvi/next/server` imports `server-only`, so a Client Component that imports it
-fails `next build`. The other entries are `/routing` (`defineRouting`, `hasLocale`), `/navigation`
-(localized `<Link>` and router), `/proxy` and `/middleware` (the request handler) and `/plugin`
-(`withComvi`).
-
-Never compose a locale detector on this i18n instance: the config module is process-wide on the
-server, so the first request's headers would pin the locale for everyone. Scope it to the client
-with `nextPlugin(localeDetectorPlugin(…), { runtime: 'client' })`; see
-[Plugin scoping](https://comvi.io/docs/i18n/guides/next-server-client#plugin-scoping). To make
-the app visible to the Comvi browser extension, add `.use(devtools())` to the `createNextI18n`
-result, with `devtools` imported from `@comvi/next`; on the server it does nothing.
-
-## Routing
-
-Next.js 16 renamed the `middleware.ts` file convention to `proxy.ts`, with the same handler. Import
-`createMiddleware` from `@comvi/next/proxy` there and export it as the default (or as `proxy`):
-
-```ts title="src/proxy.ts"
+```ts title="src/proxy.ts" check=group=next-1
 import { createMiddleware } from "@comvi/next/proxy";
 import { routing } from "./i18n/routing";
 
 export default createMiddleware(routing);
 
-export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)"],
-};
+export const config = { matcher: ["/((?!api(?:/|$)|_next/|_vercel/|.*\\..*).*)"] };
 ```
 
-On Next.js 15, name the file `middleware.ts` and import from `@comvi/next/middleware`; the two
-subpaths export the same function.
+On Next.js 15 this file is `src/middleware.ts`, importing from `@comvi/next/middleware`.
 
-The handler redirects to the locale prefix `defineRouting` describes (`localePrefix` is
-`as-needed` by default) and remembers the choice in a cookie. `localeCookie` is a routing option:
-a name, `{ name, maxAge, secure, sameSite, domain }`, or `false` to persist nothing (default
-`NEXT_LOCALE`). `localeDetection` is an option of `createMiddleware` itself, passed next to the
-routing config: `{ order, queryParam, headerName, resolveAcceptLanguage }`, or `false` to leave
-the URL path alone in charge. A client-side switch through `<Link locale>` or the router from
-`@comvi/next/navigation` writes the cookie too, with the name and attributes of the `routing`
-export of your config module; that is why `src/i18n/config.ts` re-exports `routing`. Without that
-export the switch writes the default `NEXT_LOCALE` cookie, whatever the middleware was told.
+Run `npm run dev` and open `http://localhost:3000`. On a visit with no saved locale cookie, a
+browser set to English shows "Hello, Alice!", and a browser set to Ukrainian is sent to `/uk`,
+which reads "Привіт, Alice!". English is the default locale, so its URLs have no prefix.
 
-A loader that needs server-only code cannot live in the client-safe config module. Build that
-i18n instance with `createNextI18nFromInstance` from `@comvi/next/server`, or hand one over with
-`setI18n(i18n)` from the same entry, and wrap `<I18nProvider>` in your own `"use client"` component.
+A larger app is in
+[examples/next](https://github.com/comvi-io/comvi-js/tree/main/examples/next).
+
+## Catch a wrong key before the app runs
+
+Pass `types` to `withComvi()` in `next.config.ts`:
+
+```ts title="next.config.ts" check=group=next-typed
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({
+  cacheComponents: true,
+  partialPrefetching: true,
+});
+```
+
+`next dev` and `next build` now write `src/types/i18n.d.ts`. For the catalogs above it
+contains:
+
+<!-- prettier-ignore -->
+```ts title="src/types/i18n.d.ts" check=group=next-typed
+import '@comvi/next';
+
+declare module '@comvi/next' {
+  interface Catalogs {
+    "default": {
+      "greeting": { "name": string | number };
+    };
+  }
+}
+
+export {};
+```
+
+Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
+`greting` for `greeting`:
+
+```tsx title="src/app/[locale]/Greeting.tsx" check=group=next-typed check=expect-error=TS2345
+import { useI18n } from "@comvi/next";
+
+export function Greeting() {
+  const { t } = useI18n();
+  // A typo on purpose: "greting". The catalog has "greeting".
+  return <h1>{t("greting", { name: "Alice" })}</h1>;
+}
+```
+
+Your editor underlines it, and `next build` reports it until you correct the key:
+
+```text
+./src/app/[locale]/Greeting.tsx:6:17
+Type error: Argument of type '"greting"' is not assignable to parameter of type '"greeting" | NotAKey'.
+```
+
+A call that leaves out `name` is an error too.
+
+## Switch the locale and stay on the page
+
+A second page needs its own message. Add `about` to each catalog, next to `greeting`:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас"
+}
+```
+
+Then the page that shows it, `src/app/[locale]/about/page.tsx`:
+
+```tsx title="src/app/[locale]/about/page.tsx" check=group=next-1
+import { getI18n } from "@/i18n/server";
+
+export default async function About(props: { params: Promise<{ locale: string }> }) {
+  const { locale } = await props.params;
+  const { t } = await getI18n.bindServerHooks({ locale });
+  return <h1>{t("about")}</h1>;
+}
+```
+
+`useSwitchLocalePath()` gives the URL of the page on screen in another locale:
+
+```tsx title="src/app/[locale]/LocaleSwitcher.tsx" check=group=next-1
+"use client";
+import { Link, useSwitchLocalePath } from "@comvi/next/navigation";
+
+export function LocaleSwitcher() {
+  const switchLocalePath = useSwitchLocalePath();
+  return (
+    <nav>
+      <Link href={switchLocalePath("en")} locale="en">
+        English
+      </Link>
+      <Link href={switchLocalePath("uk")} locale="uk">
+        Українська
+      </Link>
+    </nav>
+  );
+}
+```
+
+In `src/app/[locale]/layout.tsx`, import `LocaleSwitcher` from `./LocaleSwitcher` and put
+`<LocaleSwitcher />` above `{props.children}`. On `/about` the links are `/about` and
+`/uk/about`. Click "Українська" and the page reads "Про нас" at `/uk/about`. There the English
+link is `/en/about`: click it, and the page reads "About us" at `/about` again. A cookie
+remembers the choice.
+
+## A link or bold text inside a sentence
+
+Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each
+catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us",
+  "terms": "Read the <link>terms</link> <b>in full</b>."
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>."
+}
+```
+
+The `<T>` component renders such a message. A prop with the tag's name renders that tag, and
+`components` maps a tag to an element:
+
+```tsx title="src/app/[locale]/Terms.tsx" check=group=next-1
+import { T } from "@comvi/next";
+
+export function Terms() {
+  return (
+    <p>
+      <T
+        i18nKey="terms"
+        link={(chunks) => <a href="/terms">{chunks}</a>}
+        components={{ b: "strong" }}
+      />
+    </p>
+  );
+}
+```
+
+In `src/app/[locale]/page.tsx`, import `Terms` from `./Terms` and return
+`<><h1>{t("greeting", { name: "Alice" })}</h1><Terms /></>`. It renders:
+
+```html
+<p>Read the <a href="/terms">terms</a> <strong>in full</strong>.</p>
+```
+
+`Terms` has no `"use client"`: here it renders on the server, and inside a Client Component the
+same code renders in the browser.
+
+## Plurals
+
+A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
+
+```json title="src/locales/en.json"
+{
+  "greeting": "Hello, {name}!",
+  "about": "About us",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "cart": "{count, plural, one {# item} other {# items}}"
+}
+```
+
+```json title="src/locales/uk.json"
+{
+  "greeting": "Привіт, {name}!",
+  "about": "Про нас",
+  "terms": "Прочитайте <link>умови</link> <b>повністю</b>.",
+  "cart": "{count, plural, one {# товар} few {# товари} many {# товарів} other {# товару}}"
+}
+```
+
+`{count, plural, …}` lists one wording per plural form of the language, and `#` stands for the
+number. English has two forms, Ukrainian four. In `src/app/[locale]/page.tsx`,
+`{t("cart", { count })}` renders, for each count:
+
+| `t("cart", { count })` | 1       | 3        | 5         | 21       |
+| ---------------------- | ------- | -------- | --------- | -------- |
+| English                | 1 item  | 3 items  | 5 items   | 21 items |
+| Ukrainian              | 1 товар | 3 товари | 5 товарів | 21 товар |
+
+`select`, ordinals and exact values such as `=0` are in
+[Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## When the app grows
+
+| You want to                                                   | You use                                                                                           | Guide                                                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Translate the URLs too, `/uk/pro-nas` in place of `/uk/about` | the `pathnames` option                                                                            | [Localized pathnames](https://comvi.io/docs/i18n/guides/next-routing#localized-pathnames)                                   |
+| Serve each language on its own domain                         | the `domains` option                                                                              | [Domains](https://comvi.io/docs/i18n/guides/next-routing#domains)                                                           |
+| Open the site in the visitor's language                       | the `localeDetection` option                                                                      | [Choose where the locale comes from](https://comvi.io/docs/i18n/guides/next-routing#choose-where-the-locale-comes-from)     |
+| Help search engines find each language of a page              | `getAlternates()`                                                                                 | [Canonical and hreflang](https://comvi.io/docs/i18n/guides/next-routing#canonical-and-hreflang)                             |
+| Show a translated "page not found"                            | `global-not-found.tsx`                                                                            | [Not-found pages](https://comvi.io/docs/i18n/guides/next-server-client#not-found-pages)                                     |
+| Load the translations from a CDN or from Comvi                | `cdn()`                                                                                           | [Load translations on demand](https://comvi.io/docs/i18n/loading-translations)                                              |
+| Translate in a Route Handler or a Server Action               | `getI18n()`                                                                                       | [Route Handlers and Server Actions](https://comvi.io/docs/i18n/guides/next-server-client#route-handlers-and-server-actions) |
+| Format numbers, money and dates for the language on screen    | `useFormat()` in a Client Component; `formatDate(i18n, …)` and the other formatters on the server | [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting)                                                 |
 
 ## Read next
 
-- [Next.js guide](https://comvi.io/docs/i18n/next): `withComvi`, `<ComviProvider>`, `loadMessages()`, two runtimes, errors.
-- [Next.js API reference](https://comvi.io/docs/i18n/api/next): every export of every entry.
-
-## Contributing
-
-Bug reports, docs fixes and pull requests are welcome.
-[CONTRIBUTING.md](https://github.com/comvi-io/comvi-js/blob/main/CONTRIBUTING.md) explains the setup
-and what CI checks.
+[API reference](https://comvi.io/docs/i18n/api/next) ·
+[Limitations](https://comvi.io/docs/i18n/limitations#react-and-nextjs) ·
+[Coming from 0.7](https://github.com/comvi-io/comvi-js/blob/main/MIGRATION.md)
 
 ## License
 

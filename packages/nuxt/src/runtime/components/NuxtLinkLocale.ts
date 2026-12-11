@@ -1,8 +1,9 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
-import { useRuntimeConfig } from "#app";
-import { useLocalePath } from "../composables/useLocalePath";
-import { serializeLocaleCookie } from "../utils/locale-path";
+import { useLocaleUrl } from "../composables/useLocalePath";
+import { isExternalTarget } from "../utils/locale-path";
+import { useLocale } from "../utils/locale";
+import { routing as baked } from "#build/comvi.routing";
 
 /**
  * Prefixes the `to` prop with the current or specified locale, following the
@@ -15,6 +16,10 @@ import { serializeLocaleCookie } from "../utils/locale-path";
  * <NuxtLinkLocale to="/about" locale="de">Über uns</NuxtLinkLocale>
  * ```
  */
+/** What never lands on the inert `<a>`: handlers, link targets and NuxtLink's own props. */
+const NOT_ON_A =
+  /^(on[A-Z].*|href|target|rel|download|custom|active-?[cC]lass|exact-?[aA]ctive-?[cC]lass|prefetch|no-?[pP]refetch|replace|external|no-?[rR]el|prefetch-?[oO]n|prefetched-?[cC]lass)$/;
+
 export default defineComponent({
   name: "NuxtLinkLocale",
 
@@ -36,46 +41,60 @@ export default defineComponent({
   },
 
   setup(props, { slots, attrs }) {
-    const localePath = useLocalePath();
-    const { localeCookie, locales } = useRuntimeConfig().public.comvi;
+    const localeUrl = useLocaleUrl();
+    const { locales, defaultLocale } = baked;
+    const current = useLocale();
 
-    // A link that names a locale is a locale switch, and the cookie is the
-    // record of the user's choice: the click writes it BEFORE the navigation.
-    // The route middleware resolves a URL that names no locale (the default
-    // locale's under `as-needed`, every URL under `never`) from this cookie,
-    // and would otherwise answer with the locale being switched away from.
-    // Written straight to `document.cookie`: a `useCookie()` ref is flushed
-    // asynchronously, and the middleware reads the document's value.
-    const recordLocale = () => {
-      const { locale } = props;
-      if (!locale || !localeCookie || !locales.includes(locale)) return;
-      document.cookie = serializeLocaleCookie(
-        localeCookie,
-        locale,
-        // A browser drops a `Secure` cookie set from a plain-HTTP page.
-        localeCookie.secure && location.protocol === "https:",
-      );
-    };
-
+    // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
+    // in every mode, so it works in a new tab and from a copied URL;
+    // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
-      return localePath(props.to, props.locale);
+      // A locale outside `locales` has no URL (`localeUrl` gives "", as `useSwitchLocalePath`):
+      // the inert link, never a raw prefix.
+      const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
+      // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
+      // never the current page or the locale's home.
+      if (props.to === "" || (typeof props.to === "object" && props.to.path === "")) return "";
+      return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
     });
 
+    // No URL in that locale (the page's path there is another page's): an inert link, never a
+    // link to another page : a plain `<a>` without
+    // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
+    // slot gets NuxtLink's slot props, inert.
     return () => {
-      const { onClick, ...rest } = attrs as { onClick?: (event: MouseEvent) => void };
+      const to = localizedTo.value;
+      // a locale served on another domain is an absolute URL on its home: an external link
+      // (a document load there, no client-side routing, no prefetch).
+      if (to !== "")
+        return h(
+          NuxtLink,
+          isExternalTarget(to) ? { ...attrs, to, external: true } : { ...attrs, to },
+          slots,
+        );
+      if (attrs.custom !== undefined && attrs.custom !== false)
+        return slots.default?.({
+          href: undefined,
+          navigate: () => {},
+          route: undefined,
+          rel: null,
+          target: null,
+          isExternal: false,
+          isActive: false,
+          isExactActive: false,
+          prefetch: () => {},
+          prefetched: false,
+          shouldPrefetch: false,
+        });
       return h(
-        NuxtLink,
+        "a",
         {
-          ...rest,
-          to: localizedTo.value,
-          onClick: (event: MouseEvent) => {
-            onClick?.(event);
-            // No `defaultPrevented` check: `RouterLink` has already called
-            // `preventDefault()` on every click it turns into a navigation.
-            recordLocale();
-          },
+          ...Object.fromEntries(Object.entries(attrs).filter(([k]) => !NOT_ON_A.test(k))),
+          role: "link",
+          "aria-disabled": "true",
+          "data-comvi-disabled": "",
         },
-        slots,
+        slots.default?.(),
       );
     };
   },

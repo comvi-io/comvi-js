@@ -6,8 +6,8 @@
 // fails a tarball without one.
 import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 export function copyLicense(root) {
   const license = path.join(root, "LICENSE");
@@ -24,7 +24,7 @@ export function copyLicense(root) {
   return copied.sort();
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const copied = copyLicense(root);
   console.log(`copy-license: LICENSE copied into ${copied.length} packages`);

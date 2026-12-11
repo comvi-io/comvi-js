@@ -1,36 +1,33 @@
-export { createI18n, I18n } from "@comvi/core";
-export { formatNumber, formatDate, formatCurrency, formatRelativeTime } from "@comvi/core";
-export type * from "@comvi/core";
+/**
 
-export { createNextI18n } from "./createNextI18n";
-export type {
-  CreateNextI18nOptions,
-  CreateNextI18nResult,
-  UseInstanceIdentityError,
-} from "./createNextI18n";
-
-// The two Next-scoped installers for `result.use(…)`, beside the factory
-// whose result they are written for.
-export { nextPlugin, nextPluginLazy } from "./nextPlugin";
-export type { NextPluginOptions, LazyPluginModule, LazyPluginLoader } from "./nextPlugin";
-
-// The same capability toolkit `/client` and `/server` carry, so a shared
-// `i18n/config.ts` — imported by BOTH runtimes, which rules out the
-// `"use client"` entry and the `next/headers`-bound one — composes onto
-// `createNextI18n(…)` from this one specifier. The composed root reaches the
-// loader and plugins subpaths already, and under `sideEffects: false` the
-// names an app does not call (`devtools`, `icuCompiler`) are pruned.
-export { icuCompiler } from "@comvi/core/icu";
-export { attachLoader, loader } from "@comvi/core/loader";
-export { definePlugin, plugins } from "@comvi/core/plugins";
+ * `@comvi/next`, default condition: what a Client Component (and its server-side render)
+ * resolves. A Server Component resolves `index.server.ts` (the `react-server` condition);
+ * `root.ts` declares both for TypeScript, which reads one `types` target.
+ *
+ * `I18nProvider` here is `@comvi/react`'s `{ i18n }` provider; the server one renders the
+ * payload boundary (`client/I18nProvider.tsx`), which no entry exports. The routing-aware
+ * client APIs (`<Link>`, the navigation hooks, `<LocaleParams>`, the routed provider) are
+ * `@comvi/next/navigation`'s.
+ */
+export { createI18n, I18nProvider, T, useI18n, useLocale } from "@comvi/react";
+export { useFormat } from "@comvi/react/format";
+export { I18nClientOptions } from "./client/I18nClientOptions";
+export { defineRouting, hasLocale, createGetPathname } from "./routing/defineRouting";
+export { getAlternates } from "./routing/alternates";
+// Development only (empty in production): `Link`, `LocaleParams` and the navigation hooks
+// throw "import from @comvi/next/navigation".
+export * from "./routing/tombstones";
+export { domains } from "./routing/domains";
+export { negotiate } from "@comvi/core";
+export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
+export { detect, persist } from "@comvi/core/plugins";
 export { devtools } from "@comvi/core/devtools";
-export type { DevtoolsOptions } from "@comvi/core/devtools";
-
-// Published so a consumer can name the type of `result.i18n` without reaching
-// for `CreateNextI18nResult<D>["i18n"]`.
-export type { NextComposedI18n } from "./composedInstance";
-
-export type { RoutingConfig, LocalePrefixMode } from "./routing/types";
-export type { MiddlewareConfig } from "./middleware/types";
-export type { GetI18nOptions } from "./server/types";
-export type { I18nProviderProps } from "./client/I18nProvider";
+export {
+  formatNumber,
+  formatCurrency,
+  formatDate,
+  formatDateRange,
+  formatRelativeTime,
+  formatList,
+  displayName,
+} from "@comvi/core/format";

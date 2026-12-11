@@ -133,6 +133,14 @@ export function copyTree(from, to) {
  * The temp install's `.npmrc`; why each line is there is spelled out where
  * `verifyExample` writes it. Exported so `examples:e2e` installs the same way.
  */
+/**
+ * pnpm's metadata cache of a temp install, inside the temp copy: the candidate registry runs on
+ * a random port, and pnpm keys its metadata cache by host and port, so a shared cache can hand a
+ * later run the integrity of an earlier candidate on the same port (seen once, 2026-11-06). The
+ * package store stays the shared, content-addressed one.
+ */
+export const isolatedCache = (dir) => `cache-dir=${path.join(dir, ".pnpm-cache")}\n`;
+
 export const EXAMPLE_NPMRC = [
   "ignore-workspace=true",
   "node-linker=hoisted",
@@ -381,7 +389,8 @@ export function exampleKind(manifest, name = "an example") {
  * and its own built-in `/_not-found`. The examples have a second page (the
  * e2e suite navigates to it), so "first load" is reported for the landing
  * page: the one route whose path is nothing but dynamic segments
- * (`/page` or `/[locale]/page`). Zero or several such routes is a question
+ * (`/page` or `/[locale]/page`), a catch-all (`[...rest]`, which answers unknown
+ * paths) not counted. Zero or several such routes is a question
  * this cannot answer, and it refuses rather than reporting whichever key
  * happened to come first.
  */
@@ -400,7 +409,7 @@ export function nextPageRoute(manifest) {
       .slice(0, -"/page".length)
       .split("/")
       .filter(Boolean)
-      .every((segment) => /^\[.+\]$/.test(segment)),
+      .every((segment) => /^\[(?!\.\.\.|\[)[^\]]+\]$/.test(segment)),
   );
   if (landing.length !== 1) {
     throw new Error(
@@ -788,7 +797,7 @@ async function verifyExample(example, packages, options) {
     // and never to npmjs.org: scripts/examples-e2e/candidate-registry.mjs.
     fs.writeFileSync(
       path.join(target, ".npmrc"),
-      `${EXAMPLE_NPMRC}@comvi:registry=${options.registryUrl}\n`,
+      `${EXAMPLE_NPMRC}${isolatedCache(target)}@comvi:registry=${options.registryUrl}\n`,
     );
     const env = exampleInstallEnv(kind);
     assertPinnedPnpm(target, { env });
@@ -869,7 +878,6 @@ async function main(argv) {
     console.error("no examples found under examples/");
     return 2;
   }
-
   if (options.build) runOrThrow("pnpm", ["build"], { cwd: REPO_ROOT });
   if (options.pack) {
     cleanTarballs(REPO_ROOT);

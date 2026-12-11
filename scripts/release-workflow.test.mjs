@@ -11,14 +11,14 @@
  * parser. The guard's own shell is executed, so its verdict is tested and not
  * only its presence.
  *
- * The jsDelivr purge of the GA `publish` job is pinned the same way: its shell
- * runs here against a stub `curl`, so no request leaves the machine.
+ * The GA `promote` job is pinned the same way: its steps, and that it asks
+ * jsDelivr to purge nothing. So is the staged release: each path stages on
+ * npm in one job and promotes in another, both behind the `npm-publish`
+ * environment's approval.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -78,7 +78,19 @@ function runGuard(ref) {
 test("the workflow has the jobs this file reasons about", () => {
   assert.deepEqual(
     [...jobs.keys()],
-    ["rc-pack", "rc-verify", "rc-publish", GUARD, "version", "pack", "verify", "publish"],
+    [
+      "ci-green",
+      "rc-pack",
+      "rc-verify",
+      "rc-stage",
+      "rc-promote",
+      GUARD,
+      "version",
+      "pack",
+      "verify",
+      "stage",
+      "promote",
+    ],
   );
 });
 
@@ -111,7 +123,7 @@ test("the GA guard runs on every event except a dispatch that sets rc", () => {
   );
 });
 
-for (const name of ["version", "pack", "verify", "publish"]) {
+for (const name of ["version", "pack", "verify", "stage", "promote"]) {
   test(`GA job \`${name}\` waits for the guard, so a refused ref skips it`, () => {
     assert.equal(
       ancestry(jobs, name).has(GUARD),
@@ -122,11 +134,13 @@ for (const name of ["version", "pack", "verify", "publish"]) {
 }
 
 test("every job that is not behind the GA guard is behind rc-pack, which needs the rc input", () => {
+  // `ci-green` is the one other job: read-only, it publishes nothing and gates both paths.
   const unguarded = [...jobs.keys()].filter(
-    (name) => name !== GUARD && !ancestry(jobs, name).has(GUARD),
+    (name) => name !== GUARD && name !== "ci-green" && !ancestry(jobs, name).has(GUARD),
   );
+  assert.match(jobs.get("ci-green").text, /permissions:\n {6}actions: read\n {6}contents: read\n/);
 
-  assert.deepEqual(unguarded, ["rc-pack", "rc-verify", "rc-publish"]);
+  assert.deepEqual(unguarded, ["rc-pack", "rc-verify", "rc-stage", "rc-promote"]);
   assert.deepEqual(
     unguarded.filter((name) => !ancestry(jobs, name).has(RC_ROOT)),
     [],
@@ -138,32 +152,35 @@ test("every job that is not behind the GA guard is behind rc-pack, which needs t
 });
 
 test("the RC jobs do not wait for the GA guard: the rehearsal runs from any ref", () => {
-  const behindGuard = ["rc-pack", "rc-verify", "rc-publish"].filter((name) =>
+  const behindGuard = ["rc-pack", "rc-verify", "rc-stage", "rc-promote"].filter((name) =>
     ancestry(jobs, name).has(GUARD),
   );
 
   assert.deepEqual(behindGuard, []);
 });
 
-test("the job that publishes under `latest` also names main in its own condition", () => {
+test("the jobs that stage and promote under `latest` also name main in their own condition", () => {
   const latest = [...jobs.values()].filter((job) => /--tag latest\b/.test(job.text));
 
   assert.deepEqual(
     latest.map((job) => [job.name, job.if]),
-    [["publish", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"]],
+    [
+      ["stage", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"],
+      ["promote", "needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'"],
+    ],
   );
 });
 
 // ---------------------------------------------------------------------------
-// The jsDelivr purge. The devtools() editor loader requests one file under
-// `@latest`; the release asks jsDelivr to drop its edge copy once npm has the
-// whole train. The request is never allowed to fail a release that is already
-// on npm.
+// jsDelivr. The extension bakes the workspace `@comvi/editor` version into its
+// build and asks the core's devtools handle for exactly that version, so the
+// editor file it loads is `https://cdn.jsdelivr.net/npm/@comvi/editor@<exact
+// version>/dist/standalone.iife.js`, never `@latest`. jsDelivr caches an exact
+// version permanently, and its purge "does not affect exact-version links"
+// (README of github.com/jsdelivr/jsdelivr, "Caching" and "Purge cache"). A
+// version npm has just published has no edge copy to drop, so the release asks
+// jsDelivr for nothing.
 // ---------------------------------------------------------------------------
-
-const PURGE_STEP = "Purge jsDelivr's @latest editor file";
-const PURGE_URL =
-  "https://purge.jsdelivr.net/npm/@comvi/plugin-in-context-editor@latest/dist/standalone.iife.js";
 
 /** The steps of a job, in order: each one's name and its text. */
 function readSteps(job) {
@@ -173,158 +190,42 @@ function readSteps(job) {
     .map((text) => ({ name: text.slice(0, text.indexOf("\n")), text }));
 }
 
-function purgeStep() {
-  const step = readSteps(jobs.get("publish")).find((s) => s.name === PURGE_STEP);
-  assert.ok(step, `the publish job has no \`${PURGE_STEP}\` step`);
-  return step;
+function readRepoFile(relative) {
+  return fs.readFileSync(fileURLToPath(new URL(`../${relative}`, import.meta.url)), "utf8");
 }
 
-const PURGED =
-  '{"id":"x","status":"finished","paths":{"/npm/x":{"throttled":false,"providers":{"CF":true,"FY":true}}}}';
+test("the release workflow sends no request to jsDelivr's purge API", () => {
+  assert.deepEqual(workflow.match(/purge\.jsdelivr\.net\S*/g) ?? [], []);
+});
 
-/**
- * Runs the purge step's shell with `curl` and `sleep` replaced by stubs.
- * `curlExits` is the exit status of each call in turn and `bodies` what each
- * successful call prints (in both, the last entry repeats). Returns the
- * shell's result and the arguments of every `curl` call.
- */
-function runPurge(t, { curlExits, body = PURGED, bodies = [body] }) {
-  const script = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(purgeStep().text)?.[1];
-  assert.ok(script, `\`${PURGE_STEP}\` has no \`run: |\` body`);
-
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-purge-"));
-  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
-  const calls = path.join(bin, "calls");
-  fs.writeFileSync(calls, "");
-  bodies.forEach((text, index) => fs.writeFileSync(path.join(bin, `body-${index + 1}`), text));
-  fs.writeFileSync(
-    path.join(bin, "curl"),
+test("the GA promote job goes from the promotion straight to the GitHub Release", () => {
+  assert.deepEqual(
+    readSteps(jobs.get("promote")).map((step) => step.name),
     [
-      "#!/bin/bash",
-      `echo "$*" >> "${calls}"`,
-      `n=$(wc -l < "${calls}" | tr -d ' ')`,
-      `exits=(${curlExits.join(" ")})`,
-      "status=${exits[$((n - 1))]:-${exits[${#exits[@]}-1]}}",
-      `file="${bin}/body-$n"; [ -f "$file" ] || file="${bin}/body-${bodies.length}"`,
-      'if [ "$status" = 0 ]; then cat "$file"; else echo "curl: (22) refused" >&2; fi',
-      'exit "$status"',
-      "",
-    ].join("\n"),
-    { mode: 0o755 },
+      "Checkout",
+      "Setup Node.js",
+      "Ensure npm 11.21.0+ for OIDC trusted publishing and dist-tags",
+      "Download the candidate (from pack)",
+      "Promote the approved versions to latest",
+      "Create combined GitHub Release",
+    ],
   );
-  fs.writeFileSync(path.join(bin, "sleep"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
-
-  // `sleep` is a stub, so a loop that never ends spins until this timeout kills
-  // it; the assertion turns that into a failure instead of a hung run.
-  const result = spawnSync("bash", ["-eo", "pipefail", "-c", script.replace(/^ {10}/gm, "")], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: 20_000,
-    env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-  });
-  assert.equal(result.error, undefined, `the purge step did not end: ${result.error}`);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  return { ...result, curl: fs.readFileSync(calls, "utf8").split("\n").filter(Boolean) };
-}
-
-test("the purge step sits in the GA publish job right after the publish, behind published == 'true'", () => {
-  const steps = readSteps(jobs.get("publish"));
-  const index = steps.findIndex((step) => step.name === PURGE_STEP);
-
-  assert.equal(steps[index - 1]?.name, "Publish the verified tarballs");
-  assert.match(steps[index].text, /^ {8}if: steps\.publish\.outputs\.published == 'true'$/m);
 });
 
-test("the purge step cannot fail or stall the job: continue-on-error and a step timeout", () => {
-  const step = purgeStep();
+// The premise of the two tests above. If the extension ever asks for a version
+// alias, a new release reaches users only when jsDelivr's alias cache expires,
+// and a purge of that alias belongs in the publish job again.
+test("the extension loads the editor at the exact version it was built with, never an alias", () => {
+  const config = readRepoFile("apps/chrome-extension/vite.config.ts");
+  const detector = readRepoFile("apps/chrome-extension/src/content/detector.ts");
 
-  assert.match(step.text, /^ {8}continue-on-error: true$/m);
-  assert.match(step.text, /^ {8}timeout-minutes: 5$/m);
-});
-
-test("the workflow requests the purge of the @latest editor file and its status, nothing else, and only in the GA publish job", () => {
-  const urls = workflow.match(/https:\/\/purge\.jsdelivr\.net\/\S*?(?=["'\s])/g);
-  const jobsWithPurge = [...jobs.values()]
-    .filter((job) => /purge\.jsdelivr\.net/.test(job.text))
-    .map((job) => job.name);
-
-  assert.deepEqual(urls, [PURGE_URL, "https://purge.jsdelivr.net/status/$id"]);
-  assert.deepEqual(jobsWithPurge, ["publish"]);
-});
-
-test("the purge takes no secret: the step has no env and names no token", () => {
-  const step = purgeStep();
-
-  assert.doesNotMatch(step.text, /^ {8}env:|secrets\.|[Tt]oken=|Authorization/m);
-});
-
-test("purge accepted on the first request → exit 0, one bounded curl call, no warning", (t) => {
-  const result = runPurge(t, { curlExits: [0] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 1);
-  assert.match(result.curl[0], /--fail\b.*--max-time 30\b/);
-  assert.equal(result.curl[0].endsWith(PURGE_URL), true, result.curl[0]);
-  assert.doesNotMatch(result.stdout, /::warning/);
-});
-
-test("purge refused once, then accepted → exit 0 after a single retry, no warning", (t) => {
-  const result = runPurge(t, { curlExits: [22, 0] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 2);
-  assert.doesNotMatch(result.stdout, /::warning/);
-});
-
-test("purge refused twice → exit 0 with a ::warning naming the URL and the 12 hours, and no third request", (t) => {
-  const result = runPurge(t, { curlExits: [22] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 2);
-  assert.match(result.stdout, /^::warning title=jsDelivr purge failed::.*12 hours/m);
-  assert.equal(result.stdout.includes(PURGE_URL), true, result.stdout);
-});
-
-test("purge answered but throttled → exit 0 with a ::warning, not a success line", (t) => {
-  const result = runPurge(t, {
-    curlExits: [0],
-    body: '{"status":"finished","paths":{"/npm/x":{"throttled":true}}}',
-  });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 1);
-  assert.match(result.stdout, /^::warning title=jsDelivr purge throttled::/m);
-  assert.doesNotMatch(result.stdout, /accepted the purge/);
-});
-
-// Anything but a finished purge on every provider must leave a warning: the
-// rollout tells the owner to purge by hand only when the log warns.
-for (const [answer, body] of [
-  ["an HTML challenge page", "<html><title>Just a moment...</title></html>"],
-  ["an empty body", ""],
-  ["a failed status", '{"status":"failed"}'],
-  ["a pending status that carries no id", '{"status":"pending"}'],
-  [
-    "a provider that did not purge",
-    '{"status":"finished","paths":{"/npm/x":{"throttled":false,"providers":{"CF":false,"FY":true}}}}',
-  ],
-]) {
-  test(`purge answered with ${answer} → exit 0 with a ::warning, never "accepted"`, (t) => {
-    const result = runPurge(t, { curlExits: [0], body });
-
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(result.curl.length, 1);
-    assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::.*12 hours/m);
-    assert.doesNotMatch(result.stdout, /accepted the purge/);
-  });
-}
-
-test("a response line that begins with :: is printed behind a prefix, not as a workflow command", (t) => {
-  const result = runPurge(t, { curlExits: [0], body: "::error::forged" });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^jsDelivr: ::error::forged$/m);
-  assert.doesNotMatch(result.stdout, /^::error/m);
+  assert.match(
+    config,
+    /readFileSync\(resolve\(__dirname, "\.\.\/\.\.\/packages\/editor\/package\.json"\)/,
+  );
+  assert.match(config, /__COMVI_EDITOR_VERSION__: JSON\.stringify\(editorVersion\)/);
+  assert.match(detector, /load\.call\(handle, EDITOR_VERSION\)/);
+  assert.doesNotMatch(detector, /load\.call\(handle\)|["']latest["']/);
 });
 
 // ---------------------------------------------------------------------------
@@ -349,226 +250,8 @@ test("the GA pack job checks the release notes on a release commit, before it in
   assert.equal(names.indexOf(NOTES_STEP) < names.indexOf("Pack the candidate"), true);
 });
 
-test("the job that publishes waits for the job that checks the notes", () => {
-  assert.equal(ancestry(jobs, "publish").has("pack"), true);
-});
-
-// jsDelivr's own purge page gets an `id` back and polls /status/<id> until the
-// status is "finished", so "pending" is a normal first answer.
-const PENDING =
-  '{"id":"aB3_x-9","status":"pending","paths":{"/npm/x":{"throttled":false,"providers":{"CF":true,"FY":true}}}}';
-const STATUS_URL = "https://purge.jsdelivr.net/status/aB3_x-9";
-
-test("purge pending, then finished on the status URL → accepted, no warning, one status request", (t) => {
-  const result = runPurge(t, { curlExits: [0], bodies: [PENDING, PURGED] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 2);
-  assert.match(result.curl[1], /--fail\b.*--max-time 30\b/);
-  assert.equal(result.curl[1].endsWith(STATUS_URL), true, result.curl[1]);
-  assert.match(result.stdout, /accepted the purge/);
-  assert.doesNotMatch(result.stdout, /::warning/);
-});
-
-test("purge pending on every answer, each with throttled false and every provider true → five status requests, then a ::warning, never accepted", (t) => {
-  const result = runPurge(t, { curlExits: [0], bodies: [PENDING] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 6);
-  assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-  assert.doesNotMatch(result.stdout, /accepted the purge/);
-});
-
-for (const id of ["../x", "a b", "a?b=c", ""]) {
-  test(`purge pending with the id ${JSON.stringify(id)} → no URL is built from it, ::warning`, (t) => {
-    const result = runPurge(t, {
-      curlExits: [0],
-      bodies: [`{"id":"${id}","status":"pending"}`, PURGED],
-    });
-
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(result.curl.length, 1);
-    assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-    assert.doesNotMatch(result.stdout, /accepted the purge/);
-  });
-}
-
-test("purge pending, then the status request fails → ::warning, no further request", (t) => {
-  const result = runPurge(t, { curlExits: [0, 22], bodies: [PENDING, PURGED] });
-
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(result.curl.length, 2);
-  assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-  assert.doesNotMatch(result.stdout, /accepted the purge/);
-});
-
-test("a 3 MB answer → the step still ends in exit 0 with a ::warning, and prints 2000 characters of it", (t) => {
-  const result = runPurge(t, { curlExits: [0], body: "x".repeat(3 * 1024 * 1024) });
-
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^jsDelivr: x{2000}$/m);
-  assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-});
-
-// The answer is JSON and is read as JSON: how it is spaced, ordered or
-// extended must not change the verdict, and a value of the wrong type is not
-// the value.
-const entry = (throttled, providers) => ({ throttled, providers });
-const answer = (status, paths, extra = {}) => ({ id: "x", status, paths, ...extra });
-const FAILED_PROVIDER = answer("finished", { "/npm/x": entry(false, { CF: false, FY: true }) });
-
-for (const [spacing, body] of [
-  [
-    "a tab after the colon",
-    '{"status":"finished","paths":{"/npm/x":{"throttled":false,"providers":\t{"CF":false,"FY":true}}}}',
-  ],
-  [
-    "a tab before the value",
-    '{"status":"finished","paths":{"/npm/x":{"throttled":false,"providers":{"CF":\tfalse,"FY":true}}}}',
-  ],
-  ["pretty-printed", JSON.stringify(FAILED_PROVIDER, null, 2)],
-  ["tab-indented", JSON.stringify(FAILED_PROVIDER, null, "\t")],
-  [
-    "providers before throttled",
-    '{"paths":{"/npm/x":{"providers":{"FY":true,"CF":false},"throttled":false}},"status":"finished"}',
-  ],
-]) {
-  test(`a provider that did not purge, ${spacing} → ::warning, never "accepted"`, (t) => {
-    const result = runPurge(t, { curlExits: [0], body });
-
-    assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-    assert.doesNotMatch(result.stdout, /accepted the purge/);
-  });
-}
-
-for (const [shape, body] of [
-  ["pretty-printed", JSON.stringify(JSON.parse(PURGED), null, 2)],
-  ["tab-indented", JSON.stringify(JSON.parse(PURGED), null, "\t")],
-  [
-    "keys in another order",
-    '{"paths":{"/npm/x":{"providers":{"FY":true,"CF":true},"throttled":false}},"status":"finished","id":"x"}',
-  ],
-  [
-    "with keys this step does not know",
-    JSON.stringify(
-      answer(
-        "finished",
-        { "/npm/x": { ...entry(false, { CF: true }), took: 12 } },
-        { region: { a: false } },
-      ),
-    ),
-  ],
-]) {
-  test(`a finished purge on every provider, ${shape} → accepted, no warning`, (t) => {
-    const result = runPurge(t, { curlExits: [0], body });
-
-    assert.match(result.stdout, /accepted the purge/);
-    assert.doesNotMatch(result.stdout, /::warning/);
-  });
-}
-
-for (const [shape, body] of [
-  ["a JSON string", '"finished"'],
-  ["an array", `[${PURGED}]`],
-  ["null", "null"],
-  ["a number", "200"],
-  ["two JSON values", `${PURGED} ${PURGED}`],
-  ["no paths", JSON.stringify(answer("finished", {}))],
-  ["paths as an array", JSON.stringify(answer("finished", [entry(false, { CF: true })]))],
-  ["a path with no providers", JSON.stringify(answer("finished", { "/npm/x": entry(false, {}) }))],
-  [
-    'throttled as the string "false"',
-    JSON.stringify(answer("finished", { "/npm/x": entry("false", { CF: true }) })),
-  ],
-  [
-    'a provider as the string "true"',
-    JSON.stringify(answer("finished", { "/npm/x": entry(false, { CF: "true" }) })),
-  ],
-  [
-    "a provider as the number 1",
-    JSON.stringify(answer("finished", { "/npm/x": entry(false, { CF: 1 }) })),
-  ],
-  [
-    "a failed status beside purged paths",
-    JSON.stringify(answer("failed", { "/npm/x": entry(false, { CF: true }) })),
-  ],
-  ["status as a number", JSON.stringify(answer(200, { "/npm/x": entry(false, { CF: true }) }))],
-  [
-    "one path of two not purged",
-    JSON.stringify(
-      answer("finished", { "/a": entry(false, { CF: true }), "/b": entry(false, { CF: false }) }),
-    ),
-  ],
-]) {
-  test(`purge answered with ${shape} → ::warning, never "accepted"`, (t) => {
-    const result = runPurge(t, { curlExits: [0], body });
-
-    assert.equal(result.curl.length, 1);
-    assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-    assert.doesNotMatch(result.stdout, /accepted the purge/);
-  });
-}
-
-test('purge throttled, pretty-printed and with the string "true" elsewhere → the throttled ::warning', (t) => {
-  const body = JSON.stringify(answer("finished", { "/npm/x": entry(true, { CF: true }) }), null, 2);
-
-  const result = runPurge(t, { curlExits: [0], body });
-
-  assert.match(result.stdout, /^::warning title=jsDelivr purge throttled::/m);
-});
-
-for (const [what, id] of [
-  ["65 characters long", "a".repeat(65)],
-  ["a number", 12345],
-  ["with a newline", "abc\n../x"],
-]) {
-  test(`purge pending with an id ${what} → no URL is built from it, ::warning`, (t) => {
-    const result = runPurge(t, {
-      curlExits: [0],
-      bodies: [JSON.stringify({ id, status: "pending" }), PURGED],
-    });
-
-    assert.equal(result.curl.length, 1);
-    assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-  });
-}
-
-test("purge pending with a 64-character id, pretty-printed → polled on its status URL", (t) => {
-  const id = "a".repeat(64);
-
-  const result = runPurge(t, {
-    curlExits: [0],
-    bodies: [JSON.stringify({ status: "pending", id }, null, 2), PURGED],
-  });
-
-  assert.equal(result.curl.length, 2);
-  assert.equal(result.curl[1].endsWith(`https://purge.jsdelivr.net/status/${id}`), true);
-  assert.match(result.stdout, /accepted the purge/);
-});
-
-test("the id comes from the first answer: status answers without one are still polled, five times, on the same URL", (t) => {
-  const result = runPurge(t, {
-    curlExits: [0],
-    bodies: ['{"id":"abc","status":"pending"}', '{"status":"pending"}'],
-  });
-
-  assert.equal(result.curl.length, 6);
-  assert.deepEqual(
-    result.curl.slice(1).map((call) => call.split(" ").at(-1)),
-    Array(5).fill("https://purge.jsdelivr.net/status/abc"),
-  );
-  assert.match(result.stdout, /^::warning title=jsDelivr purge not confirmed::/m);
-});
-
-test("a status answer that names another id does not move the poll to it", (t) => {
-  const result = runPurge(t, {
-    curlExits: [0],
-    bodies: ['{"id":"abc","status":"pending"}', '{"id":"other","status":"pending"}', PURGED],
-  });
-
-  assert.equal(result.curl.length, 3);
-  assert.equal(result.curl[2].endsWith("https://purge.jsdelivr.net/status/abc"), true);
-  assert.match(result.stdout, /accepted the purge/);
+test("the jobs that stage and promote wait for the job that checks the notes", () => {
+  for (const name of ["stage", "promote"]) assert.equal(ancestry(jobs, name).has("pack"), true);
 });
 
 // The GA `version` job: changesets/action opens the release PR through
@@ -590,7 +273,26 @@ function releasePrStep() {
 test("the release PR step runs changesets/action v2", () => {
   const { step } = releasePrStep();
 
-  assert.match(step.text, /^ {8}uses: changesets\/action@v2$/m);
+  assert.match(step.text, /^ {8}uses: changesets\/action@[0-9a-f]{40} # v2\.\d+\.\d+$/m);
+});
+
+test("every action in every workflow is pinned to a commit, with its version in a comment, and every workflow declares its token's permissions", () => {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  const files = fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
+  assert.ok(files.length >= 4);
+  for (const name of files) {
+    const text = fs.readFileSync(dir + name, "utf8");
+    const uses = text.split("\n").filter((line) => /^\s*(- )?uses:/.test(line));
+    assert.ok(uses.length > 0, `${name}: no uses: line found`);
+    for (const line of uses)
+      assert.match(
+        line,
+        /^\s*(- )?uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
+        `${name}: a tag can be moved to other code; pin the commit: ${line.trim()}`,
+      );
+    assert.match(text, /^permissions:/m, `${name}: no top-level permissions block`);
+    assert.doesNotMatch(text, /^permissions: *write-all/m, `${name}: write-all at the top level`);
+  }
 });
 
 test("the release PR step versions through `pnpm release:version` and has no publish script", () => {
@@ -613,4 +315,239 @@ test("the release PR step passes its token as the github-token input, not as env
   assert.equal(inputs["github-token"], "${{ secrets.GITHUB_TOKEN }}");
   assert.doesNotMatch(step.text, /^ {8}env:/m);
   assert.doesNotMatch(step.text, /^ {10}GITHUB_TOKEN:/m);
+});
+
+test("every job that stages or promotes waits for a green CI run of the SAME commit (release review R)", () => {
+  const jobs = readJobs(workflow);
+  for (const name of ["stage", "promote", "rc-stage", "rc-promote"])
+    assert.ok(ancestry(jobs, name).has("ci-green"), `${name} does not wait for ci-green`);
+  const gate = jobs.get("ci-green");
+  assert.ok(gate, "no ci-green job");
+  // It reads the CI workflow's runs for this commit, and only a success lets it pass.
+  assert.match(gate.text, /--workflow ci\.yml/);
+  assert.match(gate.text, /--commit "\$SHA"/);
+  assert.match(gate.text, /SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(gate.text, /success/);
+  assert.match(gate.text, /exit 1/);
+});
+
+test("the jobs that hold npm's OIDC token run in the npm-publish environment, and no other job does", () => {
+  const jobs = [...workflow.matchAll(/^ {2}([a-z-]+):\n((?: {4}.*\n|\n)+)/gm)].map(
+    ([, name, body]) => ({
+      name,
+      idToken: /^ {6}id-token: write$/m.test(body),
+      environment: /^ {4}environment: (\S+)$/m.exec(body)?.[1],
+    }),
+  );
+  const holders = jobs.filter((job) => job.idToken).map((job) => job.name);
+  assert.deepEqual(holders.sort(), ["promote", "rc-promote", "rc-stage", "stage"]);
+  for (const job of jobs)
+    assert.equal(
+      job.environment,
+      job.idToken ? "npm-publish" : undefined,
+      `${job.name}: environment ${job.environment}`,
+    );
+});
+
+// ---------------------------------------------------------------------------
+// Staged publishing. Each path stages on npm in one job (nothing becomes
+// public until the owner approves each stage on npm) and promotes in a second
+// job of the same environment, whose approval means "I approved the stages".
+// ---------------------------------------------------------------------------
+
+const PATHS = [
+  { stage: "rc-stage", promote: "rc-promote", pack: "rc-pack", verify: "rc-verify", tag: "next" },
+  { stage: "stage", promote: "promote", pack: "pack", verify: "verify", tag: "latest" },
+];
+
+/** A job's `permissions:` block as `{ scope: level }`. */
+function permissionsOf(name) {
+  const block =
+    /^ {4}permissions:\n((?: {6}[\w-]+: \w+\n)+)/m.exec(jobs.get(name)?.text + "\n")?.[1] ?? "";
+  return Object.fromEntries(
+    [...block.matchAll(/^ {6}([\w-]+): (\w+)$/gm)].map(([, k, v]) => [k, v]),
+  );
+}
+
+/** A job-level `key: value` line. */
+const jobField = (name, key) =>
+  new RegExp(`^ {4}${key}: (.+)$`, "m").exec(jobs.get(name)?.text ?? "")?.[1];
+
+for (const { stage, promote, pack, verify, tag } of PATHS) {
+  test(`${stage} → ${promote}: the job graph, the environment, the conditions`, () => {
+    assert.deepEqual(jobs.get(stage).needs, [pack, verify, "ci-green"]);
+    assert.deepEqual(jobs.get(promote).needs, [pack, stage]);
+    for (const name of [stage, promote]) assert.equal(jobField(name, "environment"), "npm-publish");
+    // Nothing to release (pending false): neither runs, so promote never waits for an approval in vain.
+    const pending = `needs.${pack}.outputs.pending == 'true'`;
+    const expected = tag === "latest" ? `${pending} && github.ref == 'refs/heads/main'` : pending;
+    assert.equal(jobs.get(stage).if, expected);
+    assert.equal(jobs.get(promote).if, expected);
+  });
+
+  test(`${stage} → ${promote}: the least permissions; only the GA promote job may write (tags, GitHub Release)`, () => {
+    assert.deepEqual(permissionsOf(stage), { contents: "read", "id-token": "write" });
+    assert.deepEqual(permissionsOf(promote), {
+      contents: tag === "latest" ? "write" : "read",
+      "id-token": "write",
+    });
+  });
+
+  test(`${stage} → ${promote}: stage runs \`stage\` (GA: --check-tags, read-only), promote runs \`promote\` with a 20-minute bound`, () => {
+    const sums = `--dir release-candidate --expect-sums "$SUMS" --tag ${tag}`;
+    const git = tag === "latest" ? " --git-tag --push-tags" : "";
+    const check = tag === "latest" ? " --check-tags" : "";
+    assert.match(
+      jobs.get(stage).text,
+      new RegExp(
+        `^ {8}run: node scripts/publish-candidate\\.mjs stage ${sums.replace(/[$"]/g, "\\$&")}${check}$`,
+        "m",
+      ),
+    );
+    assert.match(
+      jobs.get(promote).text,
+      new RegExp(
+        `^ {8}run: node scripts/publish-candidate\\.mjs promote ${sums.replace(/[$"]/g, "\\$&")}${git}$`,
+        "m",
+      ),
+    );
+    assert.equal(jobField(promote, "timeout-minutes"), "20");
+    for (const name of [stage, promote]) {
+      assert.match(
+        jobs.get(name).text,
+        new RegExp(`SUMS: \\$\\{\\{ needs\\.${pack}\\.outputs\\.sums \\}\\}`),
+      );
+      // npm 11.15.0 is the first with `npm stage`; 11.21.0 the first whose OIDC token covers dist-tag.
+      assert.match(jobs.get(name).text, /^ {8}run: npm install -g npm@11\.21\.0$/m);
+    }
+  });
+}
+
+test("no job publishes without staging: publish-candidate runs only pack, verify, stage and promote, and no job runs npm publish", () => {
+  const commands = [...workflow.matchAll(/publish-candidate\.mjs (\S+)/g)].map(
+    ([, command]) => command,
+  );
+  assert.deepEqual([...new Set(commands)].sort(), ["pack", "promote", "stage", "verify"]);
+  assert.equal(commands.filter((command) => command === "stage").length, 2);
+  assert.doesNotMatch(workflow, /\bnpm publish\b|pnpm publish|changeset publish/);
+});
+
+test("the GitHub Release is created by the GA promote job, after a complete promotion, from what it published", () => {
+  const step = readSteps(jobs.get("promote")).find(
+    (s) => s.name === "Create combined GitHub Release",
+  );
+  assert.match(step.text, /^ {8}if: steps\.publish\.outputs\.published == 'true'$/m);
+  // The step runs the release script, with the promoted set and the job's own token.
+  assert.match(step.text, /^ {8}run: node \.github\/scripts\/create-combined-release\.mjs$/m);
+  assert.match(
+    step.text,
+    /^ {10}PUBLISHED_PACKAGES: \$\{\{ steps\.publish\.outputs\.publishedPackages \}\}$/m,
+  );
+  assert.match(step.text, /^ {10}GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$/m);
+  assert.match(step.text, /^ {10}COMVI_RELEASE_TARBALLS_DIR: release-candidate$/m);
+  assert.ok(
+    fs.existsSync(
+      fileURLToPath(new URL("../.github/scripts/create-combined-release.mjs", import.meta.url)),
+    ),
+  );
+  assert.match(
+    readSteps(jobs.get("promote")).find((s) => s.name === "Promote the approved versions to latest")
+      .text,
+    /^ {8}id: publish$/m,
+  );
+  assert.equal(
+    readSteps(jobs.get("stage")).some((s) => /GitHub Release/.test(s.name)),
+    false,
+  );
+});
+
+test("concurrency: one group per ref and per path (GA, or that rc number), with cancel-in-progress: false", () => {
+  // `inputs.rc` exists on workflow_dispatch only; a push is the GA path.
+  assert.match(workflow, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}rc:\n/m);
+  assert.match(
+    workflow,
+    /^concurrency:\n {2}group: release-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.rc \|\| 'ga' \}\}\n {2}cancel-in-progress: false\n/m,
+  );
+});
+
+test("concurrency: rc-promote and promote set one job-level group across every ref and rc number, with cancel-in-progress: false", () => {
+  // Two promotes moving dist-tags at once (an rc on a branch, GA on main) could
+  // leave `next` or `latest` on either's versions.
+  for (const name of ["rc-promote", "promote"])
+    assert.match(
+      jobs.get(name).text,
+      /^ {4}concurrency:\n {6}group: release-promote\n {6}cancel-in-progress: false$/m,
+      name,
+    );
+  // No other job takes the group: a stage never waits behind a promote.
+  const holders = [...jobs.values()].filter((job) => /group: release-promote/.test(job.text));
+  assert.deepEqual(holders.map((job) => job.name).sort(), ["promote", "rc-promote"]);
+});
+
+// ---------------------------------------------------------------------------
+// Every workflow, and the version matrix (.github/workflows/version-matrix.yml): weekly and by
+// hand, read-only, no secrets, publishes nothing.
+// ---------------------------------------------------------------------------
+
+function readWorkflows() {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  return fs
+    .readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .map((name) => ({ name, text: fs.readFileSync(dir + name, "utf8") }));
+}
+
+test("no workflow runs on pull_request_target", () => {
+  for (const { name, text } of readWorkflows())
+    assert.doesNotMatch(text, /pull_request_target/, `${name}: pull_request_target`);
+});
+
+test("one action, one pinned commit, across every workflow", () => {
+  const pins = new Map();
+  for (const { name, text } of readWorkflows())
+    for (const [, action, pin] of text.matchAll(/^\s*(?:- )?uses: ([\w./-]+)@(\S+ # \S+)$/gm)) {
+      if (!pins.has(action)) pins.set(action, new Map());
+      pins.get(action).set(pin, [...(pins.get(action).get(pin) ?? []), name]);
+    }
+  for (const [action, byPin] of pins)
+    assert.equal(byPin.size, 1, `${action} is pinned differently: ${JSON.stringify([...byPin])}`);
+});
+
+const matrixWorkflow = readRepoFile(".github/workflows/version-matrix.yml");
+
+test("the version matrix runs weekly and by hand, never on a push or a pull request", () => {
+  const on = matrixWorkflow.slice(
+    matrixWorkflow.indexOf("\non:\n") + 1,
+    matrixWorkflow.indexOf("\npermissions:"),
+  );
+  assert.deepEqual(
+    [...on.matchAll(/^ {2}([\w-]+):/gm)].map(([, event]) => event),
+    ["schedule", "workflow_dispatch"],
+  );
+  assert.match(on, /^ {4}- cron: "[^"]+"$/m);
+});
+
+test("the version matrix holds a read-only token, no secret and no publish step", () => {
+  assert.match(matrixWorkflow, /^permissions:\n {2}contents: read\n\n/m);
+  // No job widens it.
+  assert.equal(matrixWorkflow.match(/permissions:/g).length, 1);
+  assert.doesNotMatch(matrixWorkflow, /secrets\.|id-token|environment:/);
+  assert.doesNotMatch(
+    matrixWorkflow,
+    /\b(?:npm|pnpm|yarn) (?:publish|dist-tag)\b|changeset publish/,
+  );
+});
+
+test("the version matrix runs one job per group of scripts/version-matrix/cases.mjs", async () => {
+  const { GROUPS } = await import("./version-matrix/cases.mjs");
+  const groups = /^ {8}group: \[(.+)\]$/m
+    .exec(matrixWorkflow)?.[1]
+    .split(",")
+    .map((g) => g.trim());
+  assert.deepEqual(groups, GROUPS);
+  assert.match(
+    matrixWorkflow,
+    /^ {8}run: node scripts\/version-matrix\/run\.mjs --only "\$GROUP" --dir "\$RUNNER_TEMP\/version-matrix"$/m,
+  );
+  assert.match(matrixWorkflow, /^ {10}GROUP: \$\{\{ matrix\.group \}\}$/m);
 });

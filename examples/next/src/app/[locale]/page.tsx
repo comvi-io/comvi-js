@@ -1,14 +1,29 @@
+import type { Metadata } from "next";
+import { getAlternates } from "@comvi/next";
 import { Link } from "@comvi/next/navigation";
-import { getI18n } from "@comvi/next/server";
+import { getI18n } from "@/i18n/server";
+import { routing } from "@/i18n/routing";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { StartGreeting } from "./StartGreeting";
 
-/** The whole integration on one screen: a title, a switcher, one translated line. */
-export default async function StartPage({ params }: { params: Promise<{ locale: string }> }) {
+type Props = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  // A Server Component has no hooks: `getI18n({ locale })` returns a `t` bound
-  // to this request's locale.
   const { t } = await getI18n({ locale });
+  return {
+    title: { absolute: t("app.title") },
+    description: t("demo.start.intro"),
+    // The canonical URL in this locale, and one hreflang link per locale.
+    alternates: getAlternates(routing, { locale, href: "/" }),
+  };
+}
+
+/** The whole integration on one screen: a title, a switcher, one translated line. */
+export default async function StartPage({ params }: Props) {
+  const { locale } = await params;
+  // Binds this request's locale and returns a `t` bound to it.
+  const { t } = await getI18n.bindServerHooks({ locale });
 
   return (
     <main>

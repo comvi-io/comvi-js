@@ -1,11 +1,23 @@
 import { promises as fs } from "fs";
 import { dirname, resolve } from "path";
-import { DEFAULT_FILE_TEMPLATE, DEFAULT_TRANSLATIONS_PATH, isValidFileTemplate } from "../defaults";
-import type { ComviConfig, GeneratorOptions } from "../types";
+import {
+  DEFAULT_FILE_TEMPLATE,
+  DEFAULT_OUTPUT_PATH,
+  DEFAULT_TRANSLATIONS_PATH,
+  isValidFileTemplate,
+} from "../defaults";
+import type { ComviConfig } from "../types";
 import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
-import { isHttpUrl } from "./apiBaseUrl";
-import { timeoutsFromEnv } from "./timeouts";
+import {
+  API_URL_RULE,
+  envSource,
+  isApiUrl,
+  KEY_DESTINATION_FIX,
+  keyMayGo,
+  type ApiSource,
+} from "./apiBaseUrl";
+import { dotenvSourceOf } from "./EnvLoader";
 import { isModuleSpecifier } from "@comvi/typegen";
 
 async function fileExists(path: string): Promise<boolean> {
@@ -42,7 +54,6 @@ const KNOWN_CONFIG_FIELDS: ReadonlySet<string> = new Set<keyof ComviConfig>([
   "apiKey",
   "apiBaseUrl",
   "outputPath",
-  "strictParams",
   "augment",
   "translationsPath",
   "fileTemplate",
@@ -67,11 +78,54 @@ const FORCE_MODES: readonly string[] = ["override", "keep", "ask", "abort"];
 /** What to write instead, for the fields people are likely to carry over. */
 const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   languages: 'use "locales"',
-  defaultNsName: "the default namespace is read from the TMS, so delete it",
+  defaultNsName: '`<locale>.json` holds the namespace named "default", so delete it',
+  strictParams: "generated params are always required: pass them to t()",
+  defaultParams: "removed in 0.8, every generated param is required: pass params to t()",
 };
 
 export class ConfigLoader {
   private static readonly CONFIG_FILENAME = ".comvirc.json";
+
+  /** The directory of the file each loaded config came from (the working directory without one). */
+  private static readonly dirs = new WeakMap<ComviConfig, string>();
+
+  /** The paths as the file writes them, before {@link resolvePaths}. */
+  private static readonly written = new WeakMap<ComviConfig, Partial<ComviConfig>>();
+
+  /**
+   * `key` as the config file writes it (its default when it does not), relative to the
+   * config's directory: the same text from any working directory, for a report to print.
+   */
+  static writtenPath(config: ComviConfig, key: "translationsPath" | "outputPath"): string {
+    const value = (this.written.get(config) ?? config)[key];
+    return value ?? (key === "translationsPath" ? DEFAULT_TRANSLATIONS_PATH : DEFAULT_OUTPUT_PATH);
+  }
+
+  /**
+   * The project directory of a loaded config: the directory of its `.comvirc.json`, or the
+   * working directory when the command runs on defaults. The schema file and the app's
+   * `package.json` are found there.
+   */
+  static dirOf(config: ComviConfig): string {
+    return this.dirs.get(config) ?? resolve(process.cwd());
+  }
+
+  /**
+   * The config's paths are the project's, so they resolve from the directory of the file
+   * (it is found by walking up: a command may start in a subdirectory, and `-c` may name a
+   * file elsewhere). Every command resolves a path from the working directory, so from
+   * anywhere else they are made absolute; a flag's path is the shell's and stays as typed.
+   * From the config's own directory nothing changes.
+   */
+  private static resolvePaths(config: ComviConfig, dir: string): void {
+    this.written.set(config, {
+      translationsPath: config.translationsPath,
+      outputPath: config.outputPath,
+    });
+    if (dir === resolve(process.cwd())) return;
+    config.translationsPath = resolve(dir, config.translationsPath ?? DEFAULT_TRANSLATIONS_PATH);
+    config.outputPath = resolve(dir, config.outputPath ?? DEFAULT_OUTPUT_PATH);
+  }
 
   /**
    * Find the nearest `.comvirc.json` by walking up from `startDir`.
@@ -122,8 +176,18 @@ export class ConfigLoader {
       filePath = resolve(configPath);
       try {
         await fs.access(filePath);
-      } catch {
-        throw new TypegenError(`Config file not found: ${filePath}`, ErrorCodes.CONFIG_NOT_FOUND);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        // Only a path that names nothing is a missing file. Anything else (a directory on the
+        // path without search permission, a symlink loop) hides a file that may exist: that is
+        // a file that cannot be read.
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          throw new TypegenError(`Config file not found: ${filePath}`, ErrorCodes.CONFIG_NOT_FOUND);
+        }
+        throw new TypegenError(
+          `Invalid configuration in ${filePath}: it cannot be read (${(error as Error).message})`,
+          ErrorCodes.CONFIG_INVALID,
+        );
       }
     } else {
       filePath = await this.findConfigFile();
@@ -137,6 +201,7 @@ export class ConfigLoader {
           this.applyEnvironmentOverrides(defaults);
         }
         this.validateConfig(defaults, requireApiKey);
+        if (requireApiKey) this.checkKeyDestination(defaults, "");
         return defaults;
       }
       if (!filePath) {
@@ -148,7 +213,13 @@ export class ConfigLoader {
     }
 
     try {
-      const content = await fs.readFile(filePath, "utf-8");
+      const content = await fs.readFile(filePath, "utf-8").catch((error: unknown) => {
+        // A file that cannot be read (a directory, no permission) is an invalid configuration.
+        throw new TypegenError(
+          `Invalid configuration in ${filePath}: it cannot be read (${error instanceof Error ? error.message : String(error)})`,
+          ErrorCodes.CONFIG_INVALID,
+        );
+      });
       const parsed: unknown = JSON.parse(content);
 
       // Valid JSON is not yet a config: `null` or `[]` would reach
@@ -176,7 +247,11 @@ export class ConfigLoader {
       }
 
       this.validateConfig(config, requireApiKey);
+      if (requireApiKey) this.checkKeyDestination(config, filePath);
 
+      const dir = dirname(filePath);
+      this.resolvePaths(config, dir);
+      this.dirs.set(config, dir);
       return config;
     } catch (error) {
       if (error instanceof TypegenError) {
@@ -190,6 +265,34 @@ export class ConfigLoader {
       }
       throw error;
     }
+  }
+
+  /**
+   * The key goes to `apiBaseUrl` only when `keyMayGo` says its source may send it there. The
+   * config file's own values are what is left when the environment set neither variable.
+   */
+  private static checkKeyDestination(config: ComviConfig, filePath: string): void {
+    const url = config.apiBaseUrl;
+    if (url === undefined) return;
+    const key: ApiSource = process.env.COMVI_API_KEY ? envSource("COMVI_API_KEY") : "file";
+    const origin: ApiSource = process.env.COMVI_API_BASE_URL
+      ? envSource("COMVI_API_BASE_URL")
+      : "file";
+    if (origin === "shell") return;
+    const named = (name: string, field: string, source: ApiSource) =>
+      source === "shell"
+        ? name
+        : source === "dotenv"
+          ? `${name} in ${dotenvSourceOf(name)}`
+          : `"${field}" in ${filePath}`;
+    const originNamed = named("COMVI_API_BASE_URL", "apiBaseUrl", origin);
+    if (!keyMayGo(key, origin, url))
+      throw new TypegenError(
+        `Invalid configuration: ${originNamed} would receive the API key from ${named("COMVI_API_KEY", "apiKey", key)}. ` +
+          `${KEY_DESTINATION_FIX}, or remove ${origin === "dotenv" ? "COMVI_API_BASE_URL from that .env" : "apiBaseUrl from the file"}.`,
+        ErrorCodes.CONFIG_INVALID,
+      );
+    noticeApiOrigin(url, origin === "dotenv" ? originNamed : "apiBaseUrl in .comvirc.json");
   }
 
   /** Lets sensitive values such as the API key stay out of version control. */
@@ -212,7 +315,10 @@ export class ConfigLoader {
       (!config.apiKey || typeof config.apiKey !== "string" || config.apiKey.trim() === "")
     ) {
       errors.push("apiKey is required");
-      errors.push("  Set COMVI_API_KEY environment variable or add to .comvirc.json");
+      // Never advise the config file: it is committed.
+      errors.push(
+        "  Set the COMVI_API_KEY environment variable (or COMVI_API_KEY=... in a .env file kept out of git)",
+      );
     }
 
     if (errors.length > 0) {
@@ -266,9 +372,10 @@ export class ConfigLoader {
     }
 
     this.assertOptionalNonEmptyString(config.apiBaseUrl, "apiBaseUrl");
-    if (config.apiBaseUrl !== undefined && !isHttpUrl(config.apiBaseUrl)) {
+    if (config.apiBaseUrl !== undefined && !isApiUrl(config.apiBaseUrl)) {
+      // The value is never printed: a refused URL may carry a password.
       throw new TypegenError(
-        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be an http(s) URL, received ${describe(config.apiBaseUrl)}`,
+        `Invalid configuration: "apiBaseUrl"${envApplied && process.env.COMVI_API_BASE_URL ? " (from COMVI_API_BASE_URL)" : ""} must be ${API_URL_RULE}`,
         ErrorCodes.CONFIG_INVALID,
       );
     }
@@ -284,10 +391,7 @@ export class ConfigLoader {
    * catalogs onto one file; one that does not end in `.json` is written but
    * never read, so a later push sees an empty catalog.
    */
-  private static validateFileTemplate(
-    template: string | undefined,
-    namespaceOptional: boolean,
-  ): void {
+  static validateFileTemplate(template: string | undefined, namespaceOptional: boolean): void {
     if (template === undefined || isValidFileTemplate(template, namespaceOptional)) return;
 
     const namespaceRule = namespaceOptional ? "at most one {namespace}" : "one {namespace}";
@@ -305,8 +409,10 @@ export class ConfigLoader {
       return;
     }
 
+    // A URL-carrying field is named by its type only: the value may hold a token or a password.
+    const received = key === "apiBaseUrl" ? typeNameOf(value) : describe(value);
     throw new TypegenError(
-      `Invalid configuration: "${key}" must be a non-empty string, received ${describe(value)}`,
+      `Invalid configuration: "${key}" must be a non-empty string, received ${received}`,
       ErrorCodes.CONFIG_INVALID,
     );
   }
@@ -316,17 +422,14 @@ export class ConfigLoader {
    *
    * A JSON string is truthy, so `"emptyDir": "false"` used to read as "yes,
    * clear the directory" — the option that deletes the local catalog, set to
-   * the exact opposite of what the file says. The same mistake in
-   * `strictParams` silently turned strict parameters back on. Both are
-   * refused during `load`, which runs before any command opens a socket or
-   * touches the translations directory.
+   * the exact opposite of what the file says. It is refused during `load`,
+   * which runs before any command opens a socket or touches the translations
+   * directory.
    *
    * `push.forceMode` is the other destructive switch, checked here against
    * the four modes so a typo fails before any command runs.
    */
   private static validateSwitches(config: ComviConfig): void {
-    this.assertOptionalBoolean(config.strictParams, "strictParams");
-
     const pull = this.assertOptionalSection(config.pull, "pull");
     this.assertOptionalBoolean(pull?.emptyDir, "pull.emptyDir");
 
@@ -440,25 +543,6 @@ export class ConfigLoader {
     return trimmed;
   }
 
-  /** Only valid after validation, which is what guarantees `apiKey` is set. */
-  static toGeneratorOptions(config: ComviConfig): GeneratorOptions {
-    if (!config.apiKey) {
-      throw new TypegenError(
-        "API key is required. Set COMVI_API_KEY environment variable.",
-        ErrorCodes.CONFIG_INVALID,
-      );
-    }
-
-    return {
-      apiKey: config.apiKey,
-      apiBaseUrl: config.apiBaseUrl || "https://api.comvi.io",
-      outputPath: config.outputPath || "src/types/i18n.d.ts",
-      strictParams: config.strictParams ?? true,
-      augment: config.augment,
-      ...timeoutsFromEnv(),
-    };
-  }
-
   /**
    * A `.comvirc.json` is hand-edited JSON the type checker never sees, so a
    * field the config does not have fails here, by name, instead of being
@@ -497,15 +581,12 @@ export class ConfigLoader {
   static async create(config: Partial<ComviConfig>, outputPath?: string): Promise<string> {
     const filePath = outputPath || this.defaultConfigPath();
 
-    // Build config object - apiKey is NOT included by default (use env var instead).
+    // Never the API key (the file is committed; COMVI_API_KEY is read at runtime).
     // namespaces/locales are persisted only when set so init doesn't bake an
     // empty filter into a fresh config (treat undefined as "all").
     const configToWrite: Record<string, unknown> = {
-      // Only include apiKey if explicitly provided (not recommended for security)
-      ...(config.apiKey ? { apiKey: config.apiKey } : {}),
       apiBaseUrl: config.apiBaseUrl || "https://api.comvi.io",
-      outputPath: config.outputPath || "src/types/i18n.d.ts",
-      strictParams: config.strictParams ?? true,
+      outputPath: config.outputPath || DEFAULT_OUTPUT_PATH,
       translationsPath: config.translationsPath || DEFAULT_TRANSLATIONS_PATH,
       fileTemplate: config.fileTemplate || DEFAULT_FILE_TEMPLATE,
       format: config.format || "json",
@@ -539,4 +620,24 @@ export class ConfigLoader {
       throw error;
     }
   }
+}
+
+let noticed = false;
+
+/**
+ * The API key goes to `apiBaseUrl`. When a checkout file (`.comvirc.json` or a `.env`: anyone who
+ * can change the repository can change it) points it at another origin than the default, say
+ * where, on stderr, once per run. COMVI_API_BASE_URL from the shell is the developer's own and
+ * prints nothing.
+ */
+function noticeApiOrigin(apiBaseUrl: string, where: string): void {
+  const origin = new URL(apiBaseUrl).origin;
+  if (noticed || origin === "https://api.comvi.io") return;
+  noticed = true;
+  console.error(`ℹ  The API key is sent to ${origin} (${where})`);
+}
+
+/** Tests: a new run. */
+export function resetApiOriginNotice(): void {
+  noticed = false;
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const { t } = useI18n();
 
-// Rendered as text and never as markup: try `?name=<b>Grace</b>`.
+// Rendered as text and never as markup: type `<b>Grace</b>` into the field.
 const name = useVisitorName();
 </script>
 

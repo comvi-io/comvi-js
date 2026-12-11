@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const forbiddenPackageEntries = [
   ".DS_Store",
@@ -532,7 +532,7 @@ export async function checkPackageContracts({ root = process.cwd(), log = consol
   return { errors, summaries };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { errors, summaries } = await checkPackageContracts();
 
   if (errors.length > 0) {

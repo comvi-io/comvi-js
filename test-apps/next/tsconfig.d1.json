@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/i18n/routing": ["./src/i18n/routing-d1.ts"],
+      "@/i18n/middleware-variant": ["./src/i18n/middleware-variant-d1.ts"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "**/*.mts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next-d1/types/**/*.ts",
+    ".next-d1p/types/**/*.ts",
+    ".next-d2/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next/types/**/*.ts",
+    "next-env.d.ts",
+    ".next-d1m/types/**/*.ts"
+  ]
+}

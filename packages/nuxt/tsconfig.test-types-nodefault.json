@@ -1,0 +1,5 @@
+{
+  // `useTranslation()` with generated catalogs that declare NO `default` (tests/types-nodefault).
+  "extends": "./tsconfig.test-types.json",
+  "include": ["./tests/types-nodefault/*.ts"]
+}

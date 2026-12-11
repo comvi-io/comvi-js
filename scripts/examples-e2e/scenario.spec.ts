@@ -268,6 +268,11 @@ type BrowserErrors = {
   errors: string[];
   /** Watch another page (a second browser context, as in step m) the same way. */
   watch: (page: Page) => void;
+  /**
+   * Allow Chromium's report of a request this test refused on purpose (steps j2, w3):
+   * `net::ERR_FAILED` for a URL matching `pattern`, and nothing else.
+   */
+  allowRefused: (pattern: RegExp) => void;
 };
 
 /**
@@ -283,11 +288,19 @@ const test = base.extend<{ browserErrors: BrowserErrors }>({
     async ({ page }, use, testInfo) => {
       const errors: string[] = [];
       const lines: string[] = [];
+      const refused: RegExp[] = [];
+      const refusedOnPurpose = (entry: ConsoleMessage) =>
+        entry.text() === "Failed to load resource: net::ERR_FAILED" &&
+        refused.some((pattern) => pattern.test(entry.location().url));
       const watch = (target: Page) => {
         target.on("console", (entry) => {
           const where = entry.location().url;
           lines.push(`${entry.type()}: ${entry.text()}${where ? ` (${where})` : ""}`);
-          if (entry.type() === "error" && !allowedNetworkMessage(entry)) {
+          if (
+            entry.type() === "error" &&
+            !allowedNetworkMessage(entry) &&
+            !refusedOnPurpose(entry)
+          ) {
             errors.push(`console.error: ${entry.text()}${where ? ` (${where})` : ""}`);
           }
         });
@@ -297,7 +310,7 @@ const test = base.extend<{ browserErrors: BrowserErrors }>({
         });
       };
       watch(page);
-      await use({ errors, watch });
+      await use({ errors, watch, allowRefused: (pattern) => refused.push(pattern) });
       const step = testInfo.title.split(":")[0];
       fs.appendFileSync(CONSOLE_LOG, lines.map((line) => `[${step}] ${line}\n`).join(""));
       if (errors.length > 0) {
@@ -397,42 +410,39 @@ test("a: the initial render shows real text, never a raw key", async ({ page }) 
 test("a2: the instance is published on window.__COMVI__", async ({ page }) => {
   await open(page);
   await ready(page);
-  // The queue the browser extension reads: `devtools()` pushes `{ v, i }`, `i`
-  // being the live instance. An example that does not compose it leaves it empty.
+  // The queue the browser extension reads (protocol 2 — `contracts/chrome-extension-proxy.json`,
+  // `discovery` and `handle`): `devtools()` pushes `{ v, i, x }`, `i` being the live
+  // instance and `x` the handle the editor drives it through. `x.load()` is never called
+  // here, so the scenario requests nothing from jsDelivr; nothing else is left on the page
+  // (0.8 has no editor-loader slot and no instance id).
   const published = await page.evaluate(() => {
     const queue = (window as unknown as { __COMVI__?: unknown }).__COMVI__;
-    const entries = Array.isArray(queue) ? (queue as Array<{ i?: { instanceId?: unknown } }>) : [];
-    return entries.map((entry) => ({
-      instanceId: typeof entry.i?.instanceId === "string" ? entry.i.instanceId : null,
-    }));
+    const entries = Array.isArray(queue)
+      ? (queue as Array<{ v?: unknown; i?: Record<string, unknown>; x?: Record<string, unknown> }>)
+      : [];
+    return {
+      entries: entries.map((entry) => ({
+        v: typeof entry.v,
+        t: typeof entry.i?.t,
+        instanceId: entry.i ? "instanceId" in entry.i : null,
+        x: entry.x ? Object.keys(entry.x).sort() : null,
+        p: entry.x?.p,
+        kind: entry.x?.kind,
+      })),
+      slot: Symbol.for("comvi.devtools.editorLoader") in globalThis,
+    };
   });
-  expect(published, "instances on window.__COMVI__").toHaveLength(1);
-  expect(published[0].instanceId, "the published instance's id").toMatch(/^comvi-\d+$/);
-
-  // The editor loader `devtools()` installs beside it (protocol 1 —
-  // `contracts/chrome-extension-proxy.json`, `editorLoader`): the browser
-  // extension calls its `load()`. The slot is only read here, `load()` is never
-  // called, so the scenario requests nothing from jsDelivr. The slot's `url`
-  // is the salt-free one; the hourly query is added inside `load()`.
-  const loader = await page.evaluate(() => {
-    const slot = (globalThis as unknown as Record<symbol, unknown>)[
-      Symbol.for("comvi.devtools.editorLoader")
-    ] as { protocol?: unknown; editorVersion?: unknown; url?: unknown; load?: unknown } | undefined;
-    return slot
-      ? {
-          protocol: slot.protocol,
-          editorVersion: slot.editorVersion,
-          url: slot.url,
-          load: typeof slot.load,
-        }
-      : null;
-  });
-  expect(loader, "the editor loader slot").toEqual({
-    protocol: 1,
-    editorVersion: "latest",
-    url: "https://cdn.jsdelivr.net/npm/@comvi/plugin-in-context-editor@latest/dist/standalone.iife.js",
-    load: "function",
-  });
+  expect(published.entries, "instances on window.__COMVI__").toEqual([
+    {
+      v: "string",
+      t: "function",
+      instanceId: false,
+      x: ["kind", "load", "mark", "p", "read", "state"],
+      p: 2,
+      kind: "comvi",
+    },
+  ]);
+  expect(published.slot, "the 0.7 editor-loader slot").toBe(false);
 });
 
 test("b: the switcher changes en → uk → de", async ({ page }) => {
@@ -486,7 +496,9 @@ test("e: catalogs load lazily, one per visited locale", async ({ page }) => {
   await switchTo(page, "uk");
   await expect(line).toHaveText(fetched("uk", ["en", "uk"]));
   await switchTo(page, "de");
-  await expect(line).toHaveText(fetched("de", ["en", "uk", "de"]));
+  // Next (0.8): the browser fetches no catalog; each locale's page carries its
+  // own and its fallback's (`en`), handed over by the server, and nothing else.
+  await expect(line).toHaveText(fetched("de", KIND === "next" ? ["en", "de"] : ["en", "uk", "de"]));
 });
 
 test("f: SSR — plain-HTTP /uk is already translated, then hydrates", async ({ page, request }) => {
@@ -513,6 +525,12 @@ test("f: SSR — plain-HTTP /uk is already translated, then hydrates", async ({ 
 });
 
 test("h: a second page is translated and the locale survives navigation", async ({ page }) => {
+  if (env("E2E_FRAMEWORK") === "svelte") {
+    // sv-router shows the start page for a path no route has: its body, header and footer agree.
+    await page.goto("/nope");
+    await expect(page.locator(".intro")).toHaveText(message("en", "demo.start.intro"));
+    await expect(page.locator("footer")).toHaveCount(0);
+  }
   await open(page);
   await switchTo(page, "uk");
   await page.getByTestId("nav-about").click();
@@ -553,9 +571,9 @@ test("j: a catalog is requested only when its locale is first needed", async ({ 
   const hinted: string[] = [];
   const record = async (request: Request) => {
     if (!pattern.test(request.url())) return;
-    // Nuxt writes `<link rel="prefetch">` for every dynamic chunk by default:
-    // an idle-priority download HINT, not a load — the module is not run until
-    // the import asks for it, and that import is then served from the cache.
+    // A `<link rel="prefetch">` is an idle-priority download HINT, not a load —
+    // the module is not run until the import asks for it, and that import is
+    // then served from the cache.
     const purpose =
       (await request.headerValue("sec-purpose")) ?? (await request.headerValue("purpose"));
     (purpose?.includes("prefetch") ? hinted : early).push(request.url());
@@ -578,6 +596,9 @@ test("j: a catalog is requested only when its locale is first needed", async ({ 
   }
   page.off("request", record);
   expect(early, `uk's catalog (${pattern}) was loaded before uk was chosen`).toEqual([]);
+  // Nuxt hints every dynamic import of its entry; @comvi/nuxt takes the catalogs out, so a
+  // visitor downloads only the locales it uses.
+  if (KIND === "nuxt") expect(hintedUrls, `a prefetch hint for uk's catalog`).toEqual([]);
 
   // A prefetched chunk is imported from the cache, which fires no request; for
   // everything else the request on the click IS the proof.
@@ -586,6 +607,73 @@ test("j: a catalog is requested only when its locale is first needed", async ({ 
   await page.getByTestId("locale-uk").click();
   if (onDemand) await onDemand;
   await expect(page.getByTestId("greeting")).toHaveText(greeting("uk"));
+});
+
+/**
+ * Every request for a catalog from the moment this is called (`armed`), from the CDN and
+ * from the bundled `fallback` both, fails as a network error does. `release()` lets them
+ * through again. `files` are the catalog's possible URLs: the CDN's under `--cdn`, and the
+ * bundled chunk, which is the CDN loader's fallback or the only loader.
+ */
+async function refuseCatalog(page: Page, browserErrors: BrowserErrors, files: RegExp[]) {
+  let refusing = true;
+  const matches = (url: URL) => files.some((pattern) => pattern.test(url.href));
+  for (const pattern of files) browserErrors.allowRefused(pattern);
+  await page.route(matches, (route) => (refusing ? route.abort("failed") : route.fallback()));
+  return {
+    release: () => {
+      refusing = false;
+    },
+  };
+}
+
+/** The URLs `locale:ns`'s catalog may come from in this build: the CDN's, then the bundle's. */
+function catalogFiles(locale: Shown, ns: "default" | "account"): RegExp[] {
+  const cdnFile = ns === "default" ? `${locale}.json` : `${ns}/${locale}.json`;
+  const key = ns === "default" ? locale : `${locale}:${ns}`;
+  const chunk =
+    KIND === "vite"
+      ? // Vite names a chunk after the file: `en.json` and `account/en.json` are both `en-<hash>.js`.
+        new RegExp(`/assets/${locale}-[^/]+\\.js$`)
+      : new RegExp(`${escapeRegExp(CATALOG_CHUNKS[key] ?? `no chunk for ${key}`)}$`);
+  return CDN_URL ? [new RegExp(`^${escapeRegExp(`${CDN_URL}/${cdnFile}`)}$`), chunk] : [chunk];
+}
+
+/** The error a failed load shows, in `locale`, with its retry button. */
+async function expectLoadError(page: Page, locale: Shown): Promise<void> {
+  await expect(page.getByTestId("load-error")).toContainText(message(locale, "app.load_failed"));
+  await expect(page.getByTestId("load-retry")).toHaveText(message(locale, "app.retry"));
+}
+
+test("j2: a switch whose catalog cannot load keeps the page and offers a retry", async ({
+  page,
+  browserErrors,
+}) => {
+  test.skip(KIND === "next", "the browser loads no catalog: the server renders each locale's page");
+  test.skip(KIND === "nuxt", "a switch is a navigation to the locale's URL");
+  await open(page);
+  await ready(page);
+  await expect(page.getByTestId("load-error")).toHaveCount(0);
+  const refused = await refuseCatalog(page, browserErrors, catalogFiles("uk", "default"));
+
+  await page.getByTestId("locale-uk").click();
+  await expectLoadError(page, "en");
+  // The switch did not happen: the page is English in full, under `lang="en"`.
+  await expect(page.getByTestId("greeting")).toHaveText(greeting("en"));
+  await expect(page.getByTestId("locale-uk")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  expect(rawKeysIn(await pageText(page)), "raw keys after the failed switch").toEqual([]);
+
+  if (!CDN_URL) {
+    // Chromium keeps a failed `import()` failed for the life of the document, so the
+    // bundled catalog is not fetched again until a reload: the retry is the CDN's.
+    return;
+  }
+  refused.release();
+  await page.getByTestId("load-retry").click();
+  await expect(page.getByTestId("greeting")).toHaveText(greeting("uk"));
+  await expect(page.getByTestId("locale-uk")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("load-error")).toHaveCount(0);
 });
 
 test("k2: CDN down — the bundled fallback imports serve the catalogs", async ({ page }) => {
@@ -610,6 +698,14 @@ test("k2: CDN down — the bundled fallback imports serve the catalogs", async (
       failed.length,
       `no failed request to ${CDN_URL} — was the CDN ever tried?`,
     ).toBeGreaterThan(0);
+  } else {
+    // Next's server hands the browser the catalogs it holds: they must be the fallback's
+    // catalog, not a JSON module ingested as one (whose `default` export would add a
+    // `default.` copy of every key; webpack's named exports hide the rest of the damage).
+    const html = await (await page.request.get(page.url())).text();
+    expect(html, "the handed-over catalog holds a module's `default` export").not.toContain(
+      "default.app.title",
+    );
   }
 });
 
@@ -679,6 +775,12 @@ test("n: <html lang> and dir follow the locale, rtl for ar", async ({ page }) =>
   await switchTo(page, "uk");
   await expect(html).toHaveAttribute("lang", "uk");
   await expect(html).toHaveAttribute("dir", "ltr");
+  if (SSR) {
+    // The page's translated <title> follows the locale too (Next: generateMetadata; Nuxt: useHead).
+    await expect(page).toHaveTitle(
+      `${message("uk", "page.features.title")} · ${message("uk", "app.title")}`,
+    );
+  }
   await switchTo(page, "ar");
   await expect(html).toHaveAttribute("lang", "ar");
   await expect(html).toHaveAttribute("dir", "rtl");
@@ -725,23 +827,23 @@ test("q: an HTML-like parameter renders as text, creates no element, runs nothin
   page,
   request,
 }) => {
-  const target = `${START}?name=${encodeURIComponent(PAYLOAD)}`;
-  if (SSR) {
-    // The HTML that leaves the server holds no tag made from the parameter.
-    // Nuxt renders the query on the server, so its server HTML must ALSO show
-    // the payload as text — otherwise "no <img>" would pass just because the
-    // server ignored ?name=. Next prerenders these pages and never sees the
-    // query, so for Next the server check is inherently vacuous; its client
-    // render below is the real test.
+  if (KIND === "nuxt") {
+    // The runner's copy of nuxt starts the name from `?name=` (NUXT_QUERY_NAME_VARIANT): the
+    // server renders the payload, and its HTML must show it as text and hold no tag made from it.
+    const target = `${START}?name=${encodeURIComponent(PAYLOAD)}`;
     const html = await (await request.get(target)).text();
     const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, "");
     expect(markup, "an <img> made from the parameter in the server HTML").not.toMatch(/<img\b/i);
-    if (KIND === "nuxt") {
-      expect(visibleText(html), "the payload as text in Nuxt's server HTML").toContain(
-        greeting(localeOf(START), PAYLOAD),
-      );
-    }
+    expect(visibleText(html), "the payload as text in Nuxt's server HTML").toContain(
+      greeting(localeOf(START), PAYLOAD),
+    );
+    // The browser hydrates from the state payload: still the text, still no element.
+    await page.goto(target);
+    await ready(page);
+    await expect(page.getByTestId("greeting")).toHaveText(greeting(localeOf(START), PAYLOAD));
+    await expect(page.locator("img")).toHaveCount(0);
   }
+  // The value comes from where a visitor types it: the Parameters card's input.
   // Every request for the payload's `src` is answered here, in arrival order,
   // with a body no browser decodes as an image: an <img> made from the
   // parameter would fire its `onerror`, and nothing reaches the app's server
@@ -754,12 +856,13 @@ test("q: an HTML-like parameter renders as text, creates no element, runs nothin
       return route.fulfill({ status: 200, contentType: "text/plain", body: "" });
     },
   );
-  await page.goto(target);
+  await page.goto(START);
+  await ready(page);
   const locale = localeOf(START);
   const line = page.getByTestId("greeting");
+  await page.getByTestId("name-input").fill(PAYLOAD);
   // 1. The literal text, angle brackets and all.
   await expect(line).toHaveText(greeting(locale, PAYLOAD));
-  await ready(page);
   // 2. No element from the parameter, in the greeting or anywhere else.
   await expect(line.locator("*")).toHaveCount(0);
   await expect(page.locator("img")).toHaveCount(0);
@@ -1061,13 +1164,24 @@ const cdn = {
     let state: CdnState = { held: [], hanging: [] };
     while (Date.now() < deadline) {
       state = await cdn.state();
-      if (locales.every((locale) => state[kind].includes(locale))) return;
+      // A locale named twice waits for two requests of it (two server renders of one locale).
+      const count = (list: string[], locale: string) => list.filter((l) => l === locale).length;
+      if (locales.every((locale) => count(state[kind], locale) >= count(locales, locale))) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     throw new Error(
       `barrier: ${locales.join(" and ")} never all ${kind} at the mock CDN within ` +
         `${timeoutMs / 1000}s (${kind}: [${state[kind].join(", ")}])`,
     );
+  },
+  /** The barrier's other half: resolves once no request for `locale` is `kind` any more (answered or aborted). */
+  async gone(kind: keyof CdnState, locale: string, timeoutMs = 8_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!(await cdn.state())[kind].includes(locale)) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`barrier: ${locale} still ${kind} at the mock CDN after ${timeoutMs / 1000}s`);
   },
   /** Answers every withheld request for the catalog `key`; resolves once the answers are written. */
   async release(key: string): Promise<void> {
@@ -1081,7 +1195,8 @@ const cdn = {
 /**
  * Where the CDN-steering steps run: a page the SERVER renders per request.
  * Next's `[locale]` pages are prerendered, so its runtime server never loads a
- * catalog for them; `/<locale>/live` is the same page under `force-dynamic`.
+ * catalog for them; `/<locale>/live` is the same page under `force-dynamic`,
+ * added to the runner's copy under `--cdn` only (`NEXT_LIVE_VARIANT` in lib.mjs).
  * Nuxt renders every request (nothing in the example is prerendered), so its
  * own `/<locale>` is that page. The five Vite examples have one page, `/`.
  */
@@ -1178,8 +1293,11 @@ for (const [step, first] of [
     // one render's `addMessages` must not cancel the other's load of the same
     // catalog into a render without it.
     const twin = request.get(livePath("uk"));
-    // Both server renders are now waiting on their catalog at the same time.
-    await cdn.inFlight("held", ["uk", "de"]);
+    // Every server render is now waiting on its catalog. Next (0.8) renders each request with
+    // an instance of its own, so the twin asks the CDN for uk too: the barrier waits for both
+    // uk requests, or the twin's could arrive after uk's release, stay held and time out into
+    // the bundled fallback (seen once in CI on 4527bf9f).
+    await cdn.inFlight("held", KIND === "next" ? ["uk", "de", "uk"] : ["uk", "de"]);
 
     const html = {} as Record<"uk" | "de", string>;
     await cdn.release(first);
@@ -1266,10 +1384,13 @@ for (const [step, first] of [
 }
 
 /**
- * The examples whose binding queues locale switches (`@comvi/vue`'s
- * `setLocale` runs one switch after the other): vue, and nuxt on top of it.
+ * The examples on the 0.8 core: `setLocale(de)` aborts the loads of the switch it
+ * supersedes, so uk's request is cancelled the moment de is chosen and its answer can
+ * never land. Next's browser fetches no catalog: the stale answer is the server's.
  */
-const QUEUED_SWITCHES = ["vue", "nuxt"].includes(env("E2E_FRAMEWORK"));
+const ABORTS_SUPERSEDED = ["react", "vanilla", "vue", "solid", "svelte", "nuxt"].includes(
+  env("E2E_FRAMEWORK"),
+);
 
 test("u: client race — en → uk → de with uk's catalog answered last stays de", async ({ page }) => {
   test.skip(!CDN_CONTROL, NEEDS_CDN);
@@ -1311,15 +1432,10 @@ test("u: client race — en → uk → de with uk's catalog answered last stays 
   await cdn.inFlight("held", ["uk"]);
   await page.getByTestId("locale-de").click();
 
-  if (QUEUED_SWITCHES) {
-    // The Vue binding queues `setLocale`: de's catalog is not even requested
-    // while uk's is outstanding, so uk cannot be answered after de. Proven,
-    // not assumed: a second later only uk is in flight. uk then applies in
-    // its turn and de replaces it, which is what the checks below hold.
-    await page.waitForTimeout(1_000);
-    expect((await cdn.state()).held, "requests in flight while uk is held").toEqual(["uk"]);
-    await cdn.release("uk");
+  if (ABORTS_SUPERSEDED) {
     await cdn.inFlight("held", ["de"]);
+    // uk's request is aborted by the client, not answered: the mock no longer holds it.
+    await cdn.gone("held", "uk");
     await cdn.release("de");
     await expect(page.getByTestId("greeting")).toHaveText(greeting("de"));
   } else {
@@ -1332,6 +1448,9 @@ test("u: client race — en → uk → de with uk's catalog answered last stays 
   }
   if (KIND === "next") {
     await within(staleRsc, 10_000, "the stale /uk/live RSC request never settled");
+  } else if (ABORTS_SUPERSEDED) {
+    // No uk catalog ever arrived: the "fetched" line never lists it.
+    await expect(page.getByTestId("fetched")).not.toHaveText(/\buk\b/);
   } else {
     // The client loader stores the late catalog (it is a valid uk catalog),
     // and only the locale switch it belonged to is discarded: the "fetched"
@@ -1405,11 +1524,23 @@ for (const [step, fault] of [
   });
 }
 
-// ── the `account` namespace (w, x, y, z) ──────────────────────────────────
+// ── the `account` namespace (w, w2, x, y, z) ──────────────────────────────
 //
 // Every example's second page renders a second namespace, `account`, that no
 // `ns` list names: it loads when that page is first shown. The texts are
 // literals above (`SIGNED_IN`, `DEVICES`, `ACCOUNT_ONLY_EN`).
+//
+// On the 0.8 core (lot 4c) a namespace is active while a component holds it
+// (`useI18n("account")` in react and vue): a switch on the second page loads
+// it with the default namespace. Vanilla has no component to hold it: its page
+// calls `i18n.load("account")`, which keeps nothing active, so a switch loads
+// the default namespace, and the page then loads `account` for the new locale
+// and shows its loading row meanwhile (never the old language's rows).
+const LOADS_AFTER_SWITCH = env("E2E_FRAMEWORK") === "vanilla";
+/** The 0.8 examples: a namespace with no consumer left is not loaded by a switch (lot 4c). */
+const RELEASES_NAMESPACES = ["react", "next", "vanilla", "vue", "solid", "svelte", "nuxt"].includes(
+  env("E2E_FRAMEWORK"),
+);
 
 /** What the second page watches: its default-namespace body and the three `account` rows. */
 const ABOUT_WATCHED: Watched = {
@@ -1545,6 +1676,8 @@ test("w: the account namespace loads on the second page only, once", async ({ pa
     `no request for the account namespace (${accountRequest("en")})`,
   ).toBeGreaterThan(0);
   expect(opened.loads.length, `loads of the account namespace: ${opened.loads}`).toBeLessThan(2);
+  // No catalog is hinted in Nuxt (step j): the navigation's load is the download.
+  if (KIND === "nuxt") expect(opened.hints, "prefetches of the account namespace").toEqual([]);
 
   if (KIND !== "next") {
     // Leaving and coming back renders from the cache: nothing is fetched
@@ -1556,6 +1689,71 @@ test("w: the account namespace loads on the second page only, once", async ({ pa
     await expectAccount(page, "en");
     expect((await namespaceLoads()).loads, "the namespace was fetched again").toEqual(opened.loads);
   }
+});
+
+test("w2: a namespace no page holds is not loaded by a switch; its page loads it on return", async ({
+  page,
+}) => {
+  test.skip(!RELEASES_NAMESPACES, "a 0.7 binding keeps an activated namespace for good");
+  // The key scenario of lot 4c: the second page (account) → the first page →
+  // a switch there loads the default namespace only; back on the second page,
+  // `account` loads for the new locale and renders it.
+  const watching = watchRequests(page, accountRequest("uk"));
+  // Bundled Vite names uk's default chunk like its account chunk (step w).
+  const shared = KIND === "vite" && !CDN_URL ? 1 : 0;
+  await open(page);
+  await ready(page);
+  await page.getByTestId("nav-about").click();
+  await expectAccount(page, "en");
+  await page.getByTestId("nav-home").click();
+  await expect(page.getByTestId("greeting")).toHaveText(greeting("en"));
+  await switchTo(page, "uk");
+  await expect(page.getByTestId("greeting")).toHaveText(greeting("uk"));
+  expect(
+    (await watching.seen()).loads,
+    "uk:account loaded by a switch nobody needed it for",
+  ).toHaveLength(shared);
+  await page.getByTestId("nav-about").click();
+  await expectAccount(page, "uk");
+  expect(accountKeysIn(await pageText(page)), "raw account keys").toEqual([]);
+  expect((await watching.seen()).loads, "uk:account loaded once, on return").toHaveLength(
+    shared + 1,
+  );
+});
+
+test("w3: a second page whose namespace cannot load offers a retry in place of its rows", async ({
+  page,
+  browserErrors,
+}) => {
+  test.skip(KIND === "next", "the browser loads no catalog: the server renders the namespace");
+  // Nuxt declares every catalog chunk as a prefetch hint, downloaded before the click: it is
+  // refused from the first request on. Vite names `account/en.json` like `en.json`, so there
+  // the refusal starts once the first page has its own catalog.
+  const early = KIND === "nuxt" && !CDN_URL;
+  const refused = early
+    ? await refuseCatalog(page, browserErrors, catalogFiles("en", "account"))
+    : null;
+  await open(page);
+  await ready(page);
+  const refusal =
+    refused ?? (await refuseCatalog(page, browserErrors, catalogFiles("en", "account")));
+
+  await page.getByTestId("nav-about").click();
+  await expect(page).toHaveURL(new RegExp(`${escapeRegExp(aboutPath("en"))}$`));
+  await expectLoadError(page, "en");
+  await expect(page.getByTestId("about-body")).toHaveText(message("en", "about.body"));
+  await expect(page.getByTestId("account-signed-in")).toHaveCount(0);
+  expect(accountKeysIn(await pageText(page)), "raw account keys on the second page").toEqual([]);
+  expect(rawKeysIn(await pageText(page)), "raw keys on the second page").toEqual([]);
+
+  if (!CDN_URL) {
+    // As in j2: a failed bundled `import()` is not fetched again before a reload.
+    return;
+  }
+  refusal.release();
+  await page.getByTestId("load-retry").click();
+  await expectAccount(page, "en");
+  await expect(page.getByTestId("load-error")).toHaveCount(0);
 });
 
 test("x: every DOM state of the second page during en → uk → de is one whole language", async ({
@@ -1578,7 +1776,20 @@ test("x: every DOM state of the second page during en → uk → de is one whole
   let previous: Shown = "en";
   for (const target of ["uk", "de"] as const) {
     const button = page.getByTestId(`locale-${target}`);
-    if (steered) {
+    if (steered && LOADS_AFTER_SWITCH) {
+      // The switch waits for the default namespace only; then the page asks for
+      // `account` in the new locale, its rows not rendered until it lands.
+      await cdn.mode({ hold: [target, `${target}:account`] });
+      await button.click();
+      await cdn.inFlight("held", [target]);
+      await expect(page.getByTestId("about-body")).toHaveText(message(previous, "about.body"));
+      await expectAccount(page, previous);
+      await cdn.release(target);
+      await cdn.inFlight("held", [`${target}:account`]);
+      await expect(page.getByTestId("about-body")).toHaveText(message(target, "about.body"));
+      await expect(page.getByTestId("account-signed-in")).toHaveCount(0);
+      await cdn.release(`${target}:account`);
+    } else if (steered) {
       await cdn.mode({ hold: [target, `${target}:account`] });
       const defaultCatalog = page.waitForEvent("requestfinished", (finished) =>
         catalogRequest(target).test(finished.url()),

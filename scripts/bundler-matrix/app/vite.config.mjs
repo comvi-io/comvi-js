@@ -9,13 +9,10 @@
 // list (webpack's equivalent is `--json` stats `modules[].identifier`).
 //
 // `@sveltejs/vite-plugin-svelte` is the standard consumer configuration for a
-// svelte app and is REQUIRED here: rollup/rolldown must load and parse a
-// module before tree-shaking can drop it, and `@comvi/svelte` publishes
-// `dist/T.svelte` as source. It only transforms `.svelte` files, so the
-// non-svelte fixtures are unaffected. (Webpack's leg needs no equivalent — it
-// prunes the unused `T.svelte` re-export via `sideEffects: false` WITHOUT
-// resolving it, which makes that leg a strictly louder gate: if <T> ever
-// re-entered the graph, the webpack build would fail outright.)
+// svelte app and is REQUIRED here: `@comvi/svelte` publishes `dist/T.svelte` and its
+// rune modules (`*.svelte.js`) as source. It only transforms those, so the
+// non-svelte fixtures are unaffected. (Webpack has no svelte loader here: the Svelte
+// cases are vite-only, `bundlers` in run.mjs.)
 import fs from "node:fs";
 import path from "node:path";
 import { defaultClientConditions, defineConfig } from "vite";
@@ -29,6 +26,8 @@ export default defineConfig(({ mode }) => {
   // Extra resolve conditions a case declares (`conditions` in run.mjs), ahead
   // of Vite's defaults. Unset for every case that models a plain consumer.
   const conditions = process.env.BM_CONDITIONS ? process.env.BM_CONDITIONS.split(",") : [];
+  // Where run.mjs executes this bundle: "browser" (Chromium) or "node" (server cases).
+  const browser = process.env.BM_RUNTIME === "browser";
 
   return {
     logLevel: "warn",
@@ -40,6 +39,10 @@ export default defineConfig(({ mode }) => {
       __VUE_OPTIONS_API__: "true",
       __VUE_PROD_DEVTOOLS__: "false",
       __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
+      // A Vite APP build replaces `process.env.NODE_ENV` in client code; library mode
+      // leaves it for the consumer, and a browser has no `process`. Browser bundles get
+      // the app's replacement; the node-run (server) cases keep library mode's output.
+      ...(browser && { "process.env.NODE_ENV": JSON.stringify(mode) }),
     },
     plugins: [
       svelte(),

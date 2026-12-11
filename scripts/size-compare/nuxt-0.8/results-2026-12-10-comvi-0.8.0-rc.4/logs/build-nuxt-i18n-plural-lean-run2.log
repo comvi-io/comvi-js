@@ -1,0 +1,23 @@
+Building Nuxt for production...
+● Loading Nuxt config
+● Nuxt 4.7.1 (with Nitro 2.14.0, Vite 8.4.2 and Vue 3.5.47)
+● Setting up modules
+● Preparing app
+● Deploy target: node-server
+● Generating types
+● Building
+
+ WARN  The css.devSourcemap option is deprecated. Please use dev.sourcemap.css instead.
+
+● Bundling client
+
+ WARN  The css.devSourcemap option is deprecated. Please use dev.sourcemap.css instead.
+
+● Bundling server
+● Bundling nitro
+◆ Client (vite) built in 297ms · 251.04 kB (90.96 kB gzip)
+  Server (vite) built in 171ms · 262.62 kB
+  Nitro (rollup) built in 1.40s · 1.47 MB
+◆ Build complete in 3.06s
+  config 169ms · modules 196ms · app 268ms · types 113ms · build 2.31s
+◆ You can preview this build using npx nuxt preview

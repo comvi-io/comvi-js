@@ -38,13 +38,11 @@ describe("ConfigLoader", () => {
     apiKey: "test-api-key",
     apiBaseUrl: "https://api.test.com",
     outputPath: "src/types/i18n.d.ts",
-    strictParams: true,
   };
 
   const mockConfigWithoutApiKey = {
     apiBaseUrl: "https://api.test.com",
     outputPath: "src/types/i18n.d.ts",
-    strictParams: true,
   };
 
   beforeEach(() => {
@@ -64,8 +62,37 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load(configPath);
 
-      expect(result).toEqual(mockConfig);
+      // Read from another directory: its paths resolve from /project (C5).
+      expect(result).toEqual({
+        ...mockConfig,
+        outputPath: resolve("/project/src/types/i18n.d.ts"),
+        translationsPath: resolve("/project/src/locales"),
+      });
+      expect(ConfigLoader.dirOf(result)).toBe(resolve("/project"));
       expect(mockReadFile).toHaveBeenCalledWith(resolve(configPath), "utf-8");
+    });
+
+    it("leaves the paths as written when the working directory is the config's", async () => {
+      vi.spyOn(process, "cwd").mockReturnValue(resolve("/project"));
+      mockAccess.mockResolvedValueOnce(undefined);
+      mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfig));
+
+      const result = await ConfigLoader.load("/project/.comvirc.json");
+
+      expect(result).toEqual(mockConfig);
+      expect(result.translationsPath).toBeUndefined();
+      expect(ConfigLoader.dirOf(result)).toBe(resolve("/project"));
+    });
+
+    it("keeps an absolute path as written, from any directory", async () => {
+      mockAccess.mockResolvedValueOnce(undefined);
+      mockReadFile.mockResolvedValueOnce(
+        JSON.stringify({ ...mockConfig, translationsPath: resolve("/elsewhere/i18n") }),
+      );
+
+      const result = await ConfigLoader.load("/project/.comvirc.json");
+
+      expect(result.translationsPath).toBe(resolve("/elsewhere/i18n"));
     });
 
     it.each([
@@ -77,7 +104,7 @@ describe("ConfigLoader", () => {
       [
         "defaultNsName",
         "common",
-        '".comvirc.json" field "defaultNsName" is not an option: the default namespace is read from the TMS, so delete it.',
+        '".comvirc.json" field "defaultNsName" is not an option: `<locale>.json` holds the namespace named "default", so delete it.',
       ],
       ["outputDir", "src/types", '".comvirc.json" field "outputDir" is not an option.'],
     ])(
@@ -133,7 +160,12 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load();
 
-      expect(result).toEqual(mockConfig);
+      // Found one directory up: its paths are that directory's (C5).
+      expect(result).toEqual({
+        ...mockConfig,
+        outputPath: resolve(process.cwd(), "..", "src/types/i18n.d.ts"),
+        translationsPath: resolve(process.cwd(), "..", "src/locales"),
+      });
       expect(mockReadFile).toHaveBeenCalledWith(
         resolve(process.cwd(), "..", ".comvirc.json"),
         "utf-8",
@@ -147,7 +179,7 @@ describe("ConfigLoader", () => {
     });
 
     it("should throw error if specified config file not found", async () => {
-      mockAccess.mockRejectedValueOnce(new Error("Not found"));
+      mockAccess.mockRejectedValueOnce(Object.assign(new Error("Not found"), { code: "ENOENT" }));
 
       await expect(ConfigLoader.load("/non-existent/.comvirc.json")).rejects.toThrow(
         "Config file not found",
@@ -193,12 +225,18 @@ describe("ConfigLoader", () => {
       expect(mockReadFile).toHaveBeenCalledWith(resolve("/", ".comvirc.json"), "utf-8");
     });
 
-    it("propagates a non-JSON read failure without reporting invalid JSON", async () => {
+    it("reports a non-JSON read failure as an invalid configuration, not invalid JSON", async () => {
       mockAccess.mockResolvedValueOnce(undefined);
       const readError = new Error("EISDIR: illegal operation on a directory, read");
       mockReadFile.mockRejectedValueOnce(readError);
 
-      await expect(ConfigLoader.load("/project/.comvirc.json")).rejects.toBe(readError);
+      const error = await rejectionOf(ConfigLoader.load("/project/.comvirc.json"));
+
+      expect(error).toBeInstanceOf(TypegenError);
+      expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
+      expect((error as TypegenError).message).toBe(
+        "Invalid configuration in /project/.comvirc.json: it cannot be read (EISDIR: illegal operation on a directory, read)",
+      );
     });
 
     it("rejects a whitespace-only apiKey with the full guidance message", async () => {
@@ -211,7 +249,9 @@ describe("ConfigLoader", () => {
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toContain("Invalid configuration");
       expect((error as TypegenError).message).toMatch(/ {2}- apiKey is required\n/);
-      expect((error as TypegenError).message).toContain("COMVI_API_KEY");
+      expect((error as TypegenError).message).toContain("COMVI_API_KEY environment variable");
+      // The file is committed: the advice never sends the key there.
+      expect((error as TypegenError).message).not.toContain(".comvirc.json");
     });
 
     it("rejects a non-string apiKey", async () => {
@@ -301,9 +341,7 @@ describe("ConfigLoader", () => {
         "{namespace}/{namespace}/{languageTag}.json",
         'string "{namespace}/{namespace}/{languageTag}.json"',
       ],
-      ["apiBaseUrl", 5, "number 5"],
-      ["apiBaseUrl", "not a url", 'string "not a url"'],
-      ["apiBaseUrl", "ftp://api.comvi.io", 'string "ftp://api.comvi.io"'],
+      ["apiBaseUrl", 5, "number"],
     ])("rejects %s = %j as CONFIG_INVALID naming the field", async (field, value, received) => {
       const error = await rejectionOf(loadWith({ [field]: value }));
 
@@ -312,6 +350,18 @@ describe("ConfigLoader", () => {
       expect((error as TypegenError).message).toContain(`"${field}"`);
       expect((error as TypegenError).message).toContain(`received ${received}`);
     });
+
+    // A refused URL is never printed (it may carry a password): the field and its form only.
+    it.each(["not a url", "ftp://api.comvi.io"])(
+      "rejects apiBaseUrl = %j naming the field and the form, not the value",
+      async (value) => {
+        const error = await rejectionOf(loadWith({ apiBaseUrl: value }));
+        expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
+        expect((error as TypegenError).message).toBe(
+          'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password',
+        );
+      },
+    );
   });
 
   describe("namespaces / locales filter validation", () => {
@@ -395,7 +445,7 @@ describe("ConfigLoader", () => {
 
     const switches: Array<[key: string, config: (value: unknown) => Record<string, unknown>]> = [
       ["pull.emptyDir", (value) => ({ pull: { emptyDir: value } })],
-      ["strictParams", (value) => ({ strictParams: value })],
+      ["check.strict", (value) => ({ check: { strict: value } })],
     ];
 
     describe.each(switches)("%s", (key, configFor) => {
@@ -418,11 +468,14 @@ describe("ConfigLoader", () => {
       });
 
       it.each([true, false])("accepts %s", async (value) => {
-        await expect(loadWith(configFor(value))).resolves.toBeDefined();
+        await expect(loadWith(configFor(value))).resolves.toMatchObject(configFor(value));
       });
 
       it("accepts the field being absent", async () => {
-        await expect(loadWith({})).resolves.toBeDefined();
+        const [section, field] = key.split(".");
+        const loaded = (await loadWith({})) as unknown as Record<string, Record<string, unknown>>;
+        expect(loaded.apiKey).toBe("k");
+        expect(loaded[section]?.[field]).toBeUndefined();
       });
     });
 
@@ -514,7 +567,9 @@ describe("ConfigLoader", () => {
     it.each([["override"], ["keep"], ["ask"], ["abort"]])(
       "accepts push.forceMode %s",
       async (value) => {
-        await expect(loadWith({ push: { forceMode: value } })).resolves.toBeDefined();
+        await expect(loadWith({ push: { forceMode: value } })).resolves.toMatchObject({
+          push: { forceMode: value },
+        });
       },
     );
   });
@@ -547,64 +602,15 @@ describe("ConfigLoader", () => {
     );
   });
 
-  describe("toGeneratorOptions", () => {
-    it("should convert config to generator options with defaults", () => {
-      const config: ComviConfig = {
-        apiKey: "test-key",
-      };
-
-      const result = ConfigLoader.toGeneratorOptions(config);
-
-      expect(result).toEqual({
-        apiKey: "test-key",
-        apiBaseUrl: "https://api.comvi.io",
-        outputPath: "src/types/i18n.d.ts",
-        strictParams: true,
-      });
-    });
-
-    it("should use custom values when provided", () => {
-      const result = ConfigLoader.toGeneratorOptions(mockConfig);
-
-      expect(result).toEqual({
-        apiKey: "test-api-key",
-        apiBaseUrl: "https://api.test.com",
-        outputPath: "src/types/i18n.d.ts",
-        strictParams: true,
-      });
-    });
-
-    it("should handle strictParams being false", () => {
-      const config = { ...mockConfig, strictParams: false };
-      const result = ConfigLoader.toGeneratorOptions(config);
-
-      expect(result.strictParams).toBe(false);
-    });
-
-    it("should default strictParams to true when undefined", () => {
-      const config = { ...mockConfig };
-      delete config.strictParams;
-
-      const result = ConfigLoader.toGeneratorOptions(config);
-
-      expect(result.strictParams).toBe(true);
-    });
-
-    it("should throw when the config has no apiKey", () => {
-      expect(() => ConfigLoader.toGeneratorOptions({} as ComviConfig)).toThrow(
-        "API key is required",
-      );
-    });
-  });
-
   describe("create", () => {
-    it("should create config file with apiKey when explicitly provided", async () => {
+    // Release security review M2: the file is committed, the key never goes into it.
+    it("never writes the apiKey, even when one is given", async () => {
       mockWriteFile.mockResolvedValueOnce(undefined);
 
       const result = await ConfigLoader.create({ apiKey: "explicit-key" });
 
       expect(result).toBe(resolve(process.cwd(), ".comvirc.json"));
-      expect(writtenConfig().apiKey).toBe("explicit-key");
+      expect(writtenConfig().apiKey).toBeUndefined();
     });
 
     it("should create config WITHOUT apiKey when not provided", async () => {
@@ -650,10 +656,8 @@ describe("ConfigLoader", () => {
       await ConfigLoader.create({ apiKey: "test-key" });
 
       expect(writtenConfig()).toEqual({
-        apiKey: "test-key",
         apiBaseUrl: "https://api.comvi.io",
         outputPath: "src/types/i18n.d.ts",
-        strictParams: true,
         translationsPath: "./src/locales",
         fileTemplate: "{namespace}/{languageTag}.json",
         format: "json",
@@ -683,7 +687,6 @@ describe("ConfigLoader", () => {
           "{",
           '  "apiBaseUrl": "https://api.comvi.io",',
           '  "outputPath": "src/types/i18n.d.ts",',
-          '  "strictParams": true,',
           '  "translationsPath": "./src/locales",',
           '  "fileTemplate": "{namespace}/{languageTag}.json",',
           '  "format": "json",',
@@ -724,6 +727,8 @@ describe("ConfigLoader", () => {
   describe("environment variable overrides", () => {
     it("should use apiKey from COMVI_API_KEY when not in config", async () => {
       vi.stubEnv("COMVI_API_KEY", "env-api-key");
+      // The file's custom origin, confirmed by the developer's own variable.
+      vi.stubEnv("COMVI_API_BASE_URL", mockConfig.apiBaseUrl);
 
       mockAccess.mockResolvedValueOnce(undefined);
       mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfigWithoutApiKey));
@@ -735,6 +740,8 @@ describe("ConfigLoader", () => {
 
     it("should override config apiKey with COMVI_API_KEY", async () => {
       vi.stubEnv("COMVI_API_KEY", "env-api-key");
+      // The file's custom origin, confirmed by the developer's own variable.
+      vi.stubEnv("COMVI_API_BASE_URL", mockConfig.apiBaseUrl);
 
       mockAccess.mockResolvedValueOnce(undefined);
       mockReadFile.mockResolvedValueOnce(JSON.stringify(mockConfig));
@@ -910,7 +917,7 @@ describe("ConfigLoader", () => {
     });
 
     it("keeps an explicit missing path CONFIG_NOT_FOUND when optional", async () => {
-      mockAccess.mockRejectedValue(new Error("Not found"));
+      mockAccess.mockRejectedValue(Object.assign(new Error("Not found"), { code: "ENOENT" }));
 
       const error = await rejectionOf(
         ConfigLoader.load("/missing/.comvirc.json", { optional: true, requireApiKey: false }),
@@ -928,7 +935,11 @@ describe("ConfigLoader", () => {
 
       const result = await ConfigLoader.load("/project/.comvirc.json", { requireApiKey: false });
 
-      expect(result).toEqual(mockConfigWithoutApiKey);
+      expect(result).toEqual({
+        ...mockConfigWithoutApiKey,
+        outputPath: resolve("/project/src/types/i18n.d.ts"),
+        translationsPath: resolve("/project/src/locales"),
+      });
     });
 
     it("does not read COMVI_API_KEY or COMVI_API_BASE_URL when requireApiKey is false", async () => {
@@ -965,7 +976,7 @@ describe("ConfigLoader", () => {
 
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toBe(
-        'Invalid configuration: "apiBaseUrl" must be an http(s) URL, received string "ftp://api.comvi.io"',
+        'Invalid configuration: "apiBaseUrl" must be an https URL (http only for localhost), without user:password',
       );
     });
 

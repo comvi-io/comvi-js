@@ -188,13 +188,15 @@ test("expectation: connect pages look for the CDN wording, Vanilla also in the c
   assert.equal(expectation("react", "connect-comvi").text, "Hello from the CDN, Alice!");
   assert.equal(expectation("next", "quick-start").path, "/");
   assert.deepEqual(expectation("next", "connect-comvi").switchTo, {
-    link: "Switch",
+    link: "uk",
     path: "/uk",
     text: "Привіт з CDN, Alice!",
   });
   assert.equal(expectation("react", "quick-start").switchTo, undefined);
   assert.equal(TOOLCHAIN.next.serve(3000).host, "localhost");
   assert.match(expectation("vanilla", "quick-start").where, /console/);
+  assert.equal(expectation("vanilla", "quick-start").text, "Привіт, Alice!");
+  assert.equal(expectation("vanilla", "connect-comvi").text, "Привіт з CDN, Alice!");
 });
 
 test("expectation: Nuxt's and Next's server-rendered <html> carry the default locale", () => {

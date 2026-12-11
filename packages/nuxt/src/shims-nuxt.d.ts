@@ -1,14 +1,12 @@
 type ComviRuntimeConfig = {
-  public: import("./types").NuxtI18nRuntimeConfig & {
-    [key: string]: unknown;
-  };
-  comvi: import("./types").NuxtI18nPrivateRuntimeConfig["comvi"] & {
-    [key: string]: unknown;
-  };
+  public: { [key: string]: unknown };
+  app?: { baseURL?: string };
   [key: string]: unknown;
 };
 
 type NuxtRouteLike = {
+  name?: unknown;
+  matched?: readonly { aliasOf?: unknown }[];
   path: string;
   fullPath: string;
   params: Record<string, string | string[] | undefined>;
@@ -18,6 +16,10 @@ type NuxtRouteLike = {
 interface ImportMeta {
   dev: boolean;
   server: boolean;
+  /** Vite's client build of the Nuxt app (`true` there; absent in Nitro) */
+  client?: boolean;
+  /** Nitro's: the server build a prerender runs (`nuxi generate`, `routeRules` prerender) */
+  prerender?: boolean;
   hot?: {
     dispose(callback: () => void): void;
   };
@@ -32,12 +34,14 @@ declare namespace NodeJS {
 declare module "#app" {
   export interface NuxtPayload {
     state?: Record<string, unknown>;
+    serverRendered?: boolean;
     [key: string]: unknown;
   }
 
   export interface NuxtApp {
     vueApp: {
       use(plugin: unknown): unknown;
+      runWithContext<T>(fn: () => T): T;
     };
     payload: NuxtPayload;
     /**
@@ -45,9 +49,14 @@ declare module "#app" {
      * per-request instance to the Nitro teardown through this event's context.
      * Nuxt's own type has `event` required; optional is the safer shim.
      */
-    ssrContext?: { event?: import("h3").H3Event; [key: string]: unknown };
+    ssrContext?: {
+      event?: import("h3").H3Event & { node?: { req?: { url?: string } } };
+      url?: string;
+      [key: string]: unknown;
+    };
     hook(name: string, callback: (...args: unknown[]) => unknown): void;
-    $i18n: import("@comvi/vue").AnyVueI18n;
+    $i18n: import("@comvi/vue").VueI18n;
+    isHydrating?: boolean;
     [key: string]: unknown;
   }
 
@@ -79,13 +88,29 @@ declare module "#app" {
     to: string,
     options?: {
       redirectCode?: number;
+      external?: boolean;
     },
   ): unknown;
   export function useRoute(): NuxtRouteLike;
+  export function abortNavigation(error?: Error): unknown;
   export function useRouter(): {
     resolve(to: import("vue-router").RouteLocationRaw): import("vue-router").RouteLocationResolved;
+    afterEach(
+      hook: (
+        to: import("vue-router").RouteLocationNormalized,
+        from: unknown,
+        failure?: { type: number } | void,
+      ) => void,
+    ): () => void;
+    onError(hook: () => void): () => void;
+    options?: { strict?: boolean };
   };
   export function useHead(input: unknown): void;
+  export function createError(input: {
+    statusCode: number;
+    statusMessage?: string;
+    fatal?: boolean;
+  }): Error;
   export function useRequestURL(): URL;
 }
 

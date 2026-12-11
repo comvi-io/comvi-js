@@ -1,70 +1,82 @@
-// THREE RULES this file exists to keep:
-//
-//   1. NAMED re-exports only, never `export *`. A star re-export is a name set
-//      webpack can only resolve by keeping the source module, and
-//      `optimization.usedExports` is off in development — that is how
-//      `@comvi/vue`'s `export * from "@comvi/core"` once kept the whole core
-//      root entry alive in webpack dev. `export type *` is erased before any
-//      bundler sees it and is therefore fine.
-//   2. ONE hop, and never through another wrapper: webpack development
-//      reconnects a single `export … from` across one `sideEffects: false`
-//      package, but not a two-package chain. So every core binding below comes
-//      straight from `@comvi/core` or one of its pure subpaths, never relayed
-//      through another `@comvi/*`.
-//   3. Relative specifiers carry the emitted `.js` extension: `svelte-package`
-//      copies them verbatim into `dist`, and `@comvi/svelte` is
-//      `"type": "module"`, so webpack (and Node's own ESM resolver) treat an
-//      extensionless request as unresolvable — "fully specified" is the rule
-//      for strict ESM.
-//
-// `@comvi/core/tags` is deliberately NOT re-exported, and nothing here imports
-// it either: it is the one side-effectful subpath, so naming it would put
-// ambient tag registration in every graph.
+/**
+ * @comvi/svelte — the Svelte 5 binding of the 0.8 core: `setI18n()`, `useI18n()`,
+ * `<T>`, `handover()` for a server render and `applyHandover()` for a later payload.
+ * `createI18n` is re-exported, so a Svelte app imports one package; `@comvi/svelte/format` adds
+ * `useFormat()`.
+ */
+import type { TComponent } from "./binding";
+import TComponentImpl from "./T.svelte";
 
 export { createI18n } from "@comvi/core";
-// `I18n` is a TYPE here: `createI18n(o)` and `new I18n(o)` build the same
-// object, so the class VALUE is `@comvi/core`'s to export, not a binding's.
-export type { I18n } from "@comvi/core";
-
-// Standalone formatters, for code outside a component.
-export { formatNumber, formatDate, formatCurrency, formatRelativeTime } from "@comvi/core";
-
-export { setI18nContext, useI18nInstance } from "./context.js";
-export type { SetI18nContextOptions } from "./context.js";
-export { useI18n } from "./useI18n.js";
-export type {
-  SvelteRawTranslationFunction,
-  SvelteTextTranslationFunction,
-  UseI18nReturn,
-} from "./useI18n.js";
-
-// Context readers, NOT stores.
-export { useI18nLoader, useI18nPlugins } from "./capabilities.js";
-export type { UseI18nLoaderReturn, UseI18nPluginsReturn } from "./capabilities.js";
-
-export {
-  createLocaleStore,
-  createLoadingStore,
-  createInitializingStore,
-  createInitializedStore,
-  createCacheRevisionStore,
-  createDefaultParamsStore,
-  createDefaultNamespaceStore,
-} from "./stores.js";
-
-export { default as T } from "./T.svelte";
-// `ComponentHandler` (one entry of the map) stays internal, as solid's does.
-export type { ComponentMap, TProps } from "./types";
-
-// The capability toolkit. Each is a named binding under `sideEffects: false`,
-// so the subpaths an app never calls stay out of its graph. `loader(map)` /
-// `plugins()` / `devtools()` are the configured installers for `i18n.use(…)`;
-// the `attach*` functions are themselves installers, so `.use(attachLoader)`
-// works too.
-export { icuCompiler } from "@comvi/core/icu";
-export { attachLoader, loader } from "@comvi/core/loader";
-export { definePlugin, plugins } from "@comvi/core/plugins";
+export { handover } from "@comvi/core/internal";
+export { applyHandover } from "./handover";
+// What an app needs beside the binding, so it imports this one package: the loaders, locale
+// detection and persistence, the devtools hook, the formatters. Re-exports of core's own
+// functions (no copy); an app that does not use one carries none of its code.
+export { negotiate } from "@comvi/core";
+export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
+export { detect, persist } from "@comvi/core/plugins";
 export { devtools } from "@comvi/core/devtools";
+export {
+  formatNumber,
+  formatCurrency,
+  formatDate,
+  formatDateRange,
+  formatRelativeTime,
+  formatList,
+  displayName,
+} from "@comvi/core/format";
+export { setI18n } from "./context.svelte.js";
+export { useI18n } from "./binding";
 
-export type * from "@comvi/core";
-export type { DevtoolsOptions } from "@comvi/core/devtools";
+/**
+ * Renders one message; params are props. A tag renders through its entry in `components`
+ * (`components={{ b: "strong" }}`, nested tags render too), else a snippet of its name
+ * (`{#snippet link(children)}<a href="/terms">{children}</a>{/snippet}`, `children` the tag's
+ * text), else as text; an entry that is `undefined` leaves the tag to the next. `<T>` takes no
+ * handler: a function prop is a snippet. Every prop but `i18nKey`, `components` and the per-call
+ * options `ns`, `locale` and `markers` is a message param. `ns` is explicit: `<T>` never takes
+ * the namespace of a `useI18n(ns)` above it; `useI18n(ns).T` is the bound one. `<T>` reads only:
+ * `useI18n("account")` in the component (or `i18n.load`, the `namespaces` option) loads it.
+ * `markers={false}` opts the message out of an in-context editor session.
+ */
+export const T = TComponentImpl as unknown as TComponent;
+
+export type {
+  BoundT,
+  Children,
+  TagComponent,
+  TagSnippet,
+  TComponent,
+  UntypedParams,
+  UseI18n,
+} from "./binding";
+export type { Handover } from "@comvi/core/internal";
+export type {
+  ApiOptions,
+  CatalogStore,
+  CatalogStoreOptions,
+  CdnFallback,
+  CdnOptions,
+} from "@comvi/core/cdn";
+export type { DetectOptions, DetectSource, PersistOptions } from "@comvi/core/plugins";
+export type { RelativeTimeOptions } from "@comvi/core/format";
+export type {
+  Catalog,
+  I18n,
+  I18nError,
+  I18nErrorCode,
+  I18nOptions,
+  CatalogInput,
+  Loader,
+  OnError,
+  Plugin,
+  // A generated comvi.d.ts that augments @comvi/svelte imports Tag from it (typegen v2).
+  Catalogs,
+  // A wrapper hook's namespace parameter: `<N extends NsArg<string>>(ns: N) => useI18n(ns)`.
+  NsArg,
+  Tag,
+  // A key or its params: the core's own. A wrapper's `t` is `UseI18n<"shop">["t"]`.
+  KeysOf,
+  ParamsFor,
+} from "@comvi/core";

@@ -1,209 +1,157 @@
 "use client";
 
-import { useLayoutEffect, useEffect } from "react";
-import { I18nProvider as ReactI18nProvider } from "@comvi/react";
+import { createElement, useContext, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createI18n,
+  I18nHandover,
+  I18nProvider as Provider,
+  type I18n,
+  type I18nOptions,
+  type Plugin,
+} from "@comvi/react";
+import { reporter, VER } from "@comvi/core/internal";
+import { useCommit, useOuterI18n } from "@comvi/react/internal";
+import type { Handover } from "@comvi/core/ssr";
+import { BrowserOptionsContext } from "./context";
+// Every report (the core's too) names the package the app installed: set by the modules a
+// Next.js app runs (the client provider and options, the server helper), never by the root,
+// whose re-exports a middleware bundles.
+reporter("@comvi/next", "@comvi/react");
 
-// useLayoutEffect warns when it runs during SSR.
-const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
-import type { I18nProviderProps as ReactI18nProviderProps, MessagesMap } from "@comvi/react";
-import type { RoutingConfig } from "../routing/types";
-import { RoutingProvider } from "../routing/context";
-
-export type { MessagesMap } from "@comvi/react";
-
-// react's SSR render locale and switch target are omitted: this provider sets
-// both from its own `locale` prop, so passing them here would be overridden.
-// `messages` is redeclared below with what it means here.
-export interface I18nProviderProps extends Omit<
-  ReactI18nProviderProps,
-  "ssrLocale" | "targetLocale" | "messages"
-> {
-  /** Locale passed from server (from params.locale) */
-  locale: string;
-
-  /**
-   * The catalogs the server loaded for `locale`, from `loadMessages()`. The
-   * render that receives them already translates in `locale`, and they are
-   * in the i18n instance before its locale moves, so the browser never
-   * fetches a catalog the server just delivered. A server render reads them
-   * without writing the shared i18n instance.
-   *
-   * @example
-   * ```tsx
-   * const messages = await loadMessages(locale);
-   * <I18nProvider i18n={i18n} locale={locale} messages={messages}>
-   * ```
-   */
-  messages?: MessagesMap;
-
-  /**
-   * Routing configuration for locale prefixing and pathnames.
-   * Pass the `routing` value returned by createNextI18n().
-   */
-  routing?: RoutingConfig;
-}
+declare const __DEV__: boolean;
 
 /**
- * Reports through `i18n.reportError` on misconfiguration so devs get a
- * meaningful diagnostic instead of a silent fallback.
- *
- * Called in render on the server and from the layout effect in the browser:
- * a `[locale]` segment outside `routing.locales` is a server-side routing
- * mistake, and it should reach `onError` where the server logs are rather than
- * waiting for a browser to hydrate.
+ * The settings of the request's instance the browser instance must share, handed over as
+ * data by the server `<I18nProvider>`.
  */
-function validateLocale(
-  i18n: import("@comvi/core").WrapperI18nInstance,
-  locale: string,
-  routing: RoutingConfig | undefined,
-): boolean {
-  if (routing && !routing.locales.includes(locale)) {
-    i18n.reportError(
-      new Error(
-        `[@comvi/next] <I18nProvider>: locale "${locale}" is not in routing.locales (${routing.locales.join(", ")}). Skipping locale sync.`,
-      ),
-      { source: "init", locale },
-    );
-    return false;
-  }
-  return true;
+export type ServerSettings = Pick<I18nOptions, "fallbackLocale" | "formats">;
+
+/** INTERNAL: what the server `<I18nProvider>` renders this boundary with. Not exported by the root. */
+export interface BoundaryProps {
+  /** `handover(i18n)` of the request's instance. */
+  payload: Handover;
+  settings?: ServerSettings;
+  children?: ReactNode;
 }
 
-/**
- * The ONE place `i18n.locale` is assigned. Its one caller is the layout
- * effect, gated on `validateLocale`; effects never run on the server.
- */
-function applyLocale(i18n: import("@comvi/core").WrapperI18nInstance, locale: string): void {
-  if (i18n.locale !== locale) {
-    i18n.locale = locale;
-  }
-}
+/** Development: each Next-specific warning is shown once per page load. */
+let warnedDetect = false;
+let warnedSwitch = false;
 
 /**
- * I18nProvider for Next.js App Router.
- *
- * Syncs the server locale onto the client i18n instance, preventing hydration
- * mismatches. Translations should be pre-loaded in the instance via the
- * `messages` option in `createI18n()`.
- *
- * With `withComvi({ config })` in `next.config`, `<ComviProvider>` from
- * `@comvi/next/server` renders this component for you, and you write no
- * wrapper. The manual setup — an instance built in a server-only module with
- * `createNextI18nFromInstance` or handed over with `setI18n()` — renders it
- * from a `"use client"` wrapper that imports the instance itself: Next.js
- * cannot pass a class instance from a Server Component to a Client Component,
- * so a layout may not hand `i18n` across the RSC boundary.
- *
- * @example
- * ```tsx
- * // app/[locale]/ClientProvider.tsx
- * "use client";
- *
- * import { I18nProvider } from '@comvi/next/client';
- * import type { MessagesMap } from '@comvi/next/client';
- * import { i18n } from '@/i18n/config';
- *
- * export function ClientProvider({
- *   children,
- *   locale,
- *   messages,
- * }: {
- *   children: React.ReactNode;
- *   locale: string;
- *   messages?: MessagesMap;
- * }) {
- *   return (
- *     <I18nProvider i18n={i18n} locale={locale} messages={messages}>
- *       {children}
- *     </I18nProvider>
- *   );
- * }
- * ```
- *
- * @example
- * ```tsx
- * // app/[locale]/layout.tsx — a Server Component; no i18n import here
- * import { ClientProvider } from './ClientProvider';
- *
- * export default async function LocaleLayout({
- *   children,
- *   params,
- * }: {
- *   children: React.ReactNode;
- *   params: Promise<{ locale: string }>;
- * }) {
- *   const { locale } = await params;
- *
- *   return (
- *     <html lang={locale}>
- *       <body>
- *         <ClientProvider locale={locale}>{children}</ClientProvider>
- *       </body>
- *     </html>
- *   );
- * }
- * ```
+ * A provider of the locale the provider above renders: its catalogs go into that instance, and
+ * its `null` slot keeps a catalog the instance holds (rule 9) whatever provider is above.
  */
-export function I18nProvider({
-  children,
-  i18n,
-  locale,
-  messages,
-  autoInit = true,
-  routing,
-  ...props
-}: I18nProviderProps) {
-  // Nothing here writes the i18n instance during render. The App Router
-  // instance lives at module scope and is shared by every concurrent request
-  // in the server process, and a client render React abandons must leave it
-  // as it was. The request's locale and catalog reach the tree through the
-  // React provider instead: `ssrLocale` and `targetLocale` render in `locale`,
-  // `messages` translate before the i18n instance holds them.
-  //
-  // A locale outside `routing.locales` is reported, never applied and never
-  // rendered in: the tree stays in the i18n instance's locale on the server
-  // and on the client alike. The report runs in render on the server only, so
-  // a misrouted segment reaches `onError` where the server logs are; the
-  // browser reports it from the layout effect.
-  const routed = !routing || routing.locales.includes(locale);
-  if (typeof window === "undefined") validateLocale(i18n, locale, routing);
+const Joined = ({ payload, children }: BoundaryProps): ReactElement =>
+  createElement(I18nHandover, { catalogs: payload.catalogs, k: 1 } as never, children);
 
-  // The one locale write, at commit, on the first mount and on every new
-  // `locale` (client navigation, HMR). The React provider's layout effect is a
-  // child's, so it has added `messages` first: the guarded `setLocale` the
-  // write starts finds the catalog cached and loads nothing.
-  useIsomorphicLayoutEffect(() => {
-    if (validateLocale(i18n, locale, routing)) {
-      applyLocale(i18n, locale);
+/**
+ * Sets the plugins of an owned instance up in its layout effect. Rendered as the provider's
+ * FIRST child: React runs layout effects child-first and siblings in order, so this one runs
+ * before every layout and passive effect of the components below the provider (a child that
+ * switches the locale on mount is heard by `persist()`).
+ */
+const Setup = ({ own, use }: { own: I18n; use: readonly Plugin[] }): null => {
+  useCommit(() => {
+    const downs: (void | (() => void))[] = [];
+    const off = () => {
+      for (const d of downs.reverse())
+        try {
+          // Only a function: an async `setup` (JS or a cast) left a promise here.
+          if (typeof d == "function") d();
+        } catch (e) {
+          setTimeout(() => {
+            throw e;
+          });
+        }
+    };
+    try {
+      for (const p of use)
+        // The locale is the URL's: Next detects it in middleware, not in the browser. The
+        // built-in detector is told by its mark, not its name: a plugin of the app named
+        // "detect" is set up, the detector renamed is not.
+        if (!(p as Plugin & { [VER]?: 1 })[VER]) {
+          downs.push(p.setup(own));
+          // Development only: a promise is no teardown (cleanup would skip it silently). A
+          // function with a `then` (a callable mock) is a teardown.
+          if (__DEV__) {
+            const d = downs[downs.length - 1] as unknown;
+            // `in`, so a `then` getter is not run here
+            if (typeof d == "object" && d && "then" in d) {
+              // Observed, so a rejection later is not a second, unhandled error after this one;
+              // through a fresh promise of its own (its getter read once, its own `catch` never
+              // used), so a `then` that is no function or that throws cannot hide the error below.
+              new Promise((r) => r(d)).catch(() => {});
+              throw TypeError(
+                `[${reporter()}] plugin "${p.name}": setup() returned a promise; it must return the teardown function (or nothing) synchronously`,
+              );
+            }
+          }
+        } else if (__DEV__ && !warnedDetect) {
+          warnedDetect = true;
+          console.warn(
+            "[@comvi/next] detect() is not set up in Next.js: the locale is the URL's, detected in middleware (`createMiddleware({ ...routing, localeDetection })`). persist() and devtools() work as usual.",
+          );
+        }
+    } catch (e) {
+      // What the earlier plugins set up is torn down before the throw.
+      off();
+      throw e;
     }
-  }, [i18n, locale, routing]);
+    return off;
+  }, [own]);
+  return null;
+};
 
-  // `autoInit` runs the React provider's `ensureInitialized` → `i18n.init()`,
-  // which loads the default namespace at the i18n instance's configured
-  // locale: the static default from `createNextI18n()`, since no render writes
-  // it.
-  const content = (
-    <ReactI18nProvider
-      i18n={i18n}
-      autoInit={autoInit}
-      ssrLocale={routed ? locale : i18n.locale}
-      targetLocale={routed ? locale : undefined}
-      messages={messages}
-      ssrInitialIsLoading={false}
-      ssrInitialIsInitializing={false}
-      {...props}
-    >
-      {children}
-    </ReactI18nProvider>
+/**
+ * A provider with an instance of its own: created in render from data only (no plugin, no
+ * pinned namespace, so a render React discards starts nothing), its plugins set up in the
+ * commit by `Setup`, before any effect below (a descendant's load, a child's switch), and torn
+ * down when React disconnects the effect (Strict Mode and `<Activity>` set them up again).
+ * Plugins are the OUTERMOST provider's: a nested one isolated on another locale (a preview)
+ * gets none, so its `persist()` never writes the app's cookie. The instance is never
+ * destroyed: once unmounted, nothing references it.
+ */
+const Owner = ({ payload, settings, children }: BoundaryProps): ReactElement => {
+  // Exactly these four (rule 11): anything else an `<I18nClientOptions>` got is not forwarded.
+  const { onError, missing, loader, plugins } = useContext(BrowserOptionsContext) || {};
+  const top = !useOuterI18n();
+  const [[own, use]] = useState(() => {
+    const i = createI18n({ onError, missing, loader, ...settings, ...payload, namespaces: [] });
+    if (__DEV__) {
+      const set = i.setLocale;
+      i.setLocale = (l) => {
+        if (!warnedSwitch) {
+          warnedSwitch = true;
+          console.warn(
+            "[@comvi/next] setLocale() on a Next.js instance: in Next.js the locale is the URL's, switched by navigation (<Link locale>, useLocalizedRouter()). It switches this instance only; a nested <I18nProvider> of the old locale gets an instance of its own.",
+          );
+        }
+        return set(l);
+      };
+    }
+    return [i, (top && plugins) || []] as const;
+  });
+  return createElement(
+    Provider,
+    { i18n: own },
+    createElement(Setup, { own, use }),
+    createElement(I18nHandover, { catalogs: payload.catalogs, locale: payload.locale }, children),
   );
+};
 
-  return routing ? (
-    <RoutingProvider routing={routing} locale={locale}>
-      {content}
-    </RoutingProvider>
-  ) : (
-    content
-  );
+/**
+ * INTERNAL: the browser side of a server `<I18nProvider>`, a client reference it renders with
+ * the request's payload. Decided on EVERY render: with a provider above that renders this
+ * locale now, it JOINS that instance (hands its catalogs in, never a locale); otherwise it owns
+ * an instance, isolated, created from `{ onError, missing, loader }` of an `<I18nClientOptions>`
+ * above with the server's settings and payload. The two are different components, so a change
+ * of mode remounts the subtree; the routed boundary (`routing/Boundary`) keeps its
+ * `RoutingProvider` outside it. A later payload of the same mode (`router.refresh()`, a
+ * whole-app switch) reaches the instance through `<I18nHandover>`: nothing remounts. It holds
+ * no routing: an app without locale routing loads none of it.
+ */
+export function I18nProvider(props: BoundaryProps): ReactElement {
+  const outer = useOuterI18n();
+  return createElement(outer && outer[1] === props.payload.locale ? Joined : Owner, props);
 }
-
-I18nProvider.displayName = "I18nProvider";

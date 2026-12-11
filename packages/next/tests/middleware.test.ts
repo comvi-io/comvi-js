@@ -1,13 +1,26 @@
 import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createMiddleware } from "../src/middleware/createMiddleware";
-import type { LocaleDetectionSource } from "../src/middleware/types";
+import type { LocaleDetectionSource, MiddlewareConfig } from "../src/middleware/types";
 
 const RECOMMENDED_MATCHER =
-  "/((?!api|_next|_vercel|.*\\.(?:avif|bmp|css|csv|eot|gif|ico|jpeg|jpg|js|json|map|mjs|mp3|mp4|otf|pdf|png|svg|txt|ttf|wav|webm|webmanifest|webp|woff|woff2|xml|zip)$).*)";
+  "/((?!api(?:/|$)|_next/|_vercel/|.*\\.(?:avif|bmp|css|csv|eot|gif|ico|jpeg|jpg|js|json|map|mjs|mp3|mp4|otf|pdf|png|svg|txt|ttf|wav|webm|webmanifest|webp|woff|woff2|xml|zip)$).*)";
+
+/**
+ * These blocks test how detection reads its sources on an unprefixed path, which
+ * under `as-needed` happens on every path only with `redirectOn: "all"` (routing
+ * contract 2.4; the default `"root"` is the subject of routing-policy-contract.test.ts).
+ */
+function onEveryPath(config: MiddlewareConfig) {
+  const { localeDetection } = config;
+  return createMiddleware({
+    ...config,
+    localeDetection: localeDetection === false ? false : { redirectOn: "all", ...localeDetection },
+  });
+}
 
 describe("middleware locale prefix handling", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
@@ -17,6 +30,7 @@ describe("middleware locale prefix handling", () => {
     const request = new NextRequest("https://example.com/en/about");
     const response = middleware(request);
 
+    expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://example.com/about");
     expect(response.headers.get("x-comvi-locale")).toBe("en");
   });
@@ -29,6 +43,7 @@ describe("middleware locale prefix handling", () => {
     });
     const response = middleware(request);
 
+    expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://example.com/fr/about");
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
   });
@@ -49,13 +64,16 @@ describe("middleware locale prefix handling", () => {
     const request = new NextRequest("https://example.com/about");
     const response = middleware(request);
 
+    // Accepted property (owner, 24.11): no preference → the default locale, no redirect.
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBe(null);
     expect(response.headers.get("x-middleware-rewrite")).toBe("https://example.com/en/about");
     expect(response.headers.get("x-middleware-request-x-comvi-locale")).toBe("en");
     expect(response.headers.get("x-comvi-locale")).toBe("en");
   });
 
   it("removes locale prefix in never mode", () => {
-    const neverMiddleware = createMiddleware({
+    const neverMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "never",
@@ -68,7 +86,7 @@ describe("middleware locale prefix handling", () => {
   });
 
   it("always adds locale prefix when missing", () => {
-    const alwaysMiddleware = createMiddleware({
+    const alwaysMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "always",
@@ -81,7 +99,7 @@ describe("middleware locale prefix handling", () => {
   });
 
   it("always mode redirects root path without trailing slash", () => {
-    const alwaysMiddleware = createMiddleware({
+    const alwaysMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "always",
@@ -97,14 +115,14 @@ describe("middleware locale prefix handling", () => {
 describe("middleware locale detection priority", () => {
   // The middleware closure is immutable, so one instance serves every case
   // that does not need its own configuration.
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
   });
 
   it("cookie locale takes priority over Accept-Language", () => {
-    const trilingual = createMiddleware({
+    const trilingual = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -117,12 +135,22 @@ describe("middleware locale detection priority", () => {
         "accept-language": "fr;q=1.0,en;q=0.5",
       },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
     const response = trilingual(request);
 
     // The cookie wins over Accept-Language.
     expect(response.headers.get("x-comvi-locale")).toBe("de");
     expect(response.headers.get("location")).toBe("https://example.com/de/about");
+  });
+
+  it("a cookie alone redirects the default locale's unprefixed URL to its prefix", () => {
+    const request = new NextRequest("https://example.com/about");
+    request.cookies.set("comvi_locale", "fr");
+    const response = middleware(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://example.com/fr/about");
+    expect(response.headers.get("x-comvi-locale")).toBe("fr");
   });
 
   it("falls back to default locale for unsupported Accept-Language", () => {
@@ -151,7 +179,7 @@ describe("middleware locale detection priority", () => {
   });
 
   it("supports custom header detection when configured in order", () => {
-    const headerFirst = createMiddleware({
+    const headerFirst = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -196,7 +224,7 @@ describe("middleware locale detection priority", () => {
   });
 
   it("a custom detectLocale outranks the cookie and Accept-Language", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -208,7 +236,7 @@ describe("middleware locale detection priority", () => {
         "accept-language": "fr;q=1.0,en;q=0.5",
       },
     });
-    request.cookies.set("NEXT_LOCALE", "fr");
+    request.cookies.set("comvi_locale", "fr");
     const response = withDetector(request);
 
     expect(response.headers.get("x-comvi-locale")).toBe("de");
@@ -216,10 +244,10 @@ describe("middleware locale detection priority", () => {
   });
 
   it.each([
-    ["a cookie", (request: NextRequest) => request.cookies.set("NEXT_LOCALE", "zz")],
+    ["a cookie", (request: NextRequest) => request.cookies.set("comvi_locale", "zz")],
     ["a custom header", (request: NextRequest) => request.headers.set("x-user-locale", "zz")],
   ])("falls back to defaultLocale when %s names an unsupported locale", (_source, poison) => {
-    const headerAware = createMiddleware({
+    const headerAware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -275,7 +303,7 @@ describe("middleware locale detection priority", () => {
 });
 
 describe("middleware locale cookie persistence", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
@@ -285,7 +313,7 @@ describe("middleware locale cookie persistence", () => {
     // Built inside the test, not at describe scope: `cookieSecureConfig` and
     // `isDev` are read once when the closure is created, so a describe-scope
     // instance would freeze them before this test can make a claim about them.
-    const freshMiddleware = createMiddleware({
+    const freshMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -298,17 +326,31 @@ describe("middleware locale cookie persistence", () => {
 
     const response = freshMiddleware(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")).toMatchObject({
+    expect(response.cookies.get("comvi_locale")).toMatchObject({
       value: "fr",
       path: "/",
       maxAge: 365 * 24 * 60 * 60,
       sameSite: "lax",
     });
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(true);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(true);
+  });
+
+  it("SameSite=None keeps Secure in development too", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const none = onEveryPath({
+      locales: ["en", "fr"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+      localeCookie: { sameSite: "none" },
+    });
+    const response = none(
+      new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
+    );
+    expect(response.cookies.get("comvi_locale")).toMatchObject({ sameSite: "none", secure: true });
   });
 
   it("honours an explicit localeCookie secure: false", () => {
-    const insecureCookie = createMiddleware({
+    const insecureCookie = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -321,24 +363,24 @@ describe("middleware locale cookie persistence", () => {
 
     const response = insecureCookie(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(false);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(false);
   });
 
   it("skips the cookie write when the request cookie already carries the resolved locale", () => {
     const request = new NextRequest("https://example.com/fr/about");
-    request.cookies.set("NEXT_LOCALE", "fr");
+    request.cookies.set("comvi_locale", "fr");
 
     const response = middleware(request);
 
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
     // The URL already IS the internal path, so the request passes through
     // without a rewrite.
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
   });
 
   it("honours a custom cookie name from localeCookie", () => {
-    const customCookie = createMiddleware({
+    const customCookie = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -355,13 +397,31 @@ describe("middleware locale cookie persistence", () => {
     const response = customCookie(request);
 
     expect(response.cookies.get("MY_LOCALE")?.value).toBe("fr");
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
+  });
+
+  it("keeps next-intl's NEXT_LOCALE with localeCookie: { name: 'NEXT_LOCALE' }: reads it, writes it", () => {
+    const nextIntl = onEveryPath({
+      locales: ["en", "fr"],
+      defaultLocale: "en",
+      localePrefix: "as-needed",
+      localeCookie: { name: "NEXT_LOCALE" },
+    });
+    const stored = new NextRequest("https://example.com/");
+    stored.cookies.set("NEXT_LOCALE", "fr");
+    expect(nextIntl(stored).headers.get("location")).toBe("https://example.com/fr");
+
+    const response = nextIntl(
+      new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
+    );
+    expect(response.cookies.get("NEXT_LOCALE")?.value).toBe("fr");
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 
   it("drops the secure flag in development so localhost HTTP keeps the cookie", () => {
     // `isDev` is read once, when the middleware closure is built.
     vi.stubEnv("NODE_ENV", "development");
-    const devMiddleware = createMiddleware({
+    const devMiddleware = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -375,7 +435,7 @@ describe("middleware locale cookie persistence", () => {
 
     const response = devMiddleware(request);
 
-    expect(response.cookies.get("NEXT_LOCALE")?.secure).toBe(false);
+    expect(response.cookies.get("comvi_locale")?.secure).toBe(false);
   });
 });
 
@@ -461,7 +521,7 @@ describe("middleware localized pathname mappings", () => {
     });
 
     const request = new NextRequest("https://example.com/ueber-uns");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = neverMiddleware(request);
 
@@ -504,35 +564,20 @@ describe("middleware localized pathname mappings", () => {
       expect(response.headers.get("x-comvi-locale")).toBe("de");
     });
 
-    it("terminates when a pathnames key ends in a slash", () => {
-      const slashKey = createMiddleware({
+    it("rejects a pathnames key or value that ends in a slash when it is created (2.2)", () => {
+      // 0.7 trimmed such entries to match them; under the 0.8 grammar they are
+      // configuration errors, thrown by `createMiddleware` in every build.
+      const config = {
         locales: ["en", "de"],
         defaultLocale: "en",
         localePrefix: "always",
-        pathnames: { "/about/": { en: "/about", de: "/ueber-uns" } },
-      });
-      // Before: 307 to /de/about// and then to itself, forever.
-      const first = slashKey(new NextRequest("https://example.com/de/about/"));
-      // nextUrl.clone() re-serializes with the request's trailing slash.
-      expect(first.headers.get("location")).toBe("https://example.com/de/ueber-uns/");
-      const second = slashKey(new NextRequest("https://example.com/de/ueber-uns"));
-      expect(second.headers.get("location")).toBeNull();
-      expect(second.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about");
-      const third = slashKey(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(third.headers.get("location")).toBeNull();
-      expect(third.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
-    });
-
-    it("keeps the reverse mapping when a pathnames value ends in a slash", () => {
-      const slashValue = createMiddleware({
-        locales: ["en", "de"],
-        defaultLocale: "en",
-        localePrefix: "always",
-        pathnames: { "/about": { en: "/about/", de: "/ueber-uns/" } },
-      });
-      const response = slashValue(new NextRequest("https://example.com/de/ueber-uns/"));
-      expect(response.headers.get("location")).toBeNull();
-      expect(response.headers.get("x-middleware-rewrite")).toBe("https://example.com/de/about/");
+      } as const;
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about/": { de: "/ueber-uns" } } }),
+      ).toThrow('`pathnames["/about/"]` must not end with "/"');
+      expect(() =>
+        createMiddleware({ ...config, pathnames: { "/about": { de: "/ueber-uns/" } } }),
+      ).toThrow('`pathnames["/about"]["de"]` must not end with "/"');
     });
 
     it("collapses duplicate slashes instead of prefixing the locale twice", () => {
@@ -562,7 +607,7 @@ describe("middleware matcher preset", () => {
 
 describe("middleware detection sources", () => {
   const trilingual = (localeDetection?: { order?: LocaleDetectionSource[]; headerName?: string }) =>
-    createMiddleware({
+    onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -570,7 +615,7 @@ describe("middleware detection sources", () => {
     });
 
   it("keeps a custom detector's locale even when the path carries another one", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr", "de"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -583,7 +628,7 @@ describe("middleware detection sources", () => {
   });
 
   it("falls back to the default locale when the custom detector names an unsupported locale", () => {
-    const withDetector = createMiddleware({
+    const withDetector = onEveryPath({
       locales: ["en", "fr"],
       defaultLocale: "en",
       localePrefix: "as-needed",
@@ -599,7 +644,7 @@ describe("middleware detection sources", () => {
     const request = new NextRequest("https://example.com/about", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "zz");
+    request.cookies.set("comvi_locale", "zz");
 
     const response = trilingual()(request);
 
@@ -629,26 +674,11 @@ describe("middleware detection sources", () => {
     expect(response.headers.get("x-comvi-locale")).toBe("fr");
   });
 
-  it("detects nothing from an unrecognized source and keeps going", () => {
+  it("an unrecognized source is a configuration error (0.7 skipped it)", () => {
     const order = ["bogus", "accept-language"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("fr");
-  });
-
-  it("falls back to the default locale when the only source is unrecognized", () => {
-    const order = ["bogus"] as unknown as LocaleDetectionSource[];
-    const request = new NextRequest("https://example.com/about", {
-      headers: { "accept-language": "fr" },
-    });
-
-    const response = trilingual({ order })(request);
-
-    expect(response.headers.get("x-comvi-locale")).toBe("en");
+    expect(() => trilingual({ order })).toThrow(
+      '[@comvi/next] `localeDetection.order: "bogus"` is not an option.',
+    );
   });
 });
 
@@ -658,7 +688,7 @@ describe("middleware Accept-Language parsing", () => {
     locales: string[] = ["en", "fr"],
     defaultLocale = "en",
   ): string | null =>
-    createMiddleware({ locales, defaultLocale, localePrefix: "as-needed" })(
+    onEveryPath({ locales, defaultLocale, localePrefix: "as-needed" })(
       new NextRequest("https://example.com/about", {
         headers: { "accept-language": acceptLanguage },
       }),
@@ -723,14 +753,14 @@ describe("middleware Accept-Language parsing", () => {
 });
 
 describe("middleware internal pathname", () => {
-  const middleware = createMiddleware({
+  const middleware = onEveryPath({
     locales: ["en", "fr"],
     defaultLocale: "en",
     localePrefix: "as-needed",
   });
 
   it("prefixes only non-default locales when no localePrefix is configured", () => {
-    const defaulted = createMiddleware({ locales: ["en", "fr"], defaultLocale: "en" });
+    const defaulted = onEveryPath({ locales: ["en", "fr"], defaultLocale: "en" });
 
     const nonDefault = defaulted(
       new NextRequest("https://example.com/about", { headers: { "accept-language": "fr" } }),
@@ -769,7 +799,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
   it("reads the locale from the query parameter when queryParam is set", () => {
     const middleware = createMiddleware({ ...base, localeDetection: { queryParam: "lang" } });
     const request = new NextRequest("https://example.com/?lang=fr");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -780,7 +810,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
   it("ignores a query value outside locales and falls through to the cookie", () => {
     const middleware = createMiddleware({ ...base, localeDetection: { queryParam: "lang" } });
     const request = new NextRequest("https://example.com/?lang=zz");
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     expect(middleware(request).headers.get("x-comvi-locale")).toBe("de");
   });
@@ -797,7 +827,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
     const request = new NextRequest("https://example.com/", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -810,7 +840,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
     const request = new NextRequest("https://example.com/?lang=fr", {
       headers: { "accept-language": "fr" },
     });
-    request.cookies.set("NEXT_LOCALE", "de");
+    request.cookies.set("comvi_locale", "de");
 
     const response = middleware(request);
 
@@ -842,7 +872,7 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
       domain: ".example.com",
       secure: false,
     });
-    expect(response.cookies.get("NEXT_LOCALE")).toBeUndefined();
+    expect(response.cookies.get("comvi_locale")).toBeUndefined();
   });
 
   it("reads and writes the cookie a localeCookie string names", () => {
@@ -854,5 +884,259 @@ describe("middleware: localeCookie and localeDetection, the shared vocabulary", 
 
     expect(response.headers.get("x-comvi-locale")).toBe("de");
     expect(response.headers.get("location")).toBe("https://example.com/de");
+  });
+});
+
+/**
+ * `localePrefix: "never"` with `pathnames` (owner's decision P2, 24.11.2026):
+ * a localized slug that belongs to exactly one locale, and is not the key of a
+ * page, names that locale. It takes the place just before `accept-language` in
+ * `localeDetection.order` (the end when `accept-language` is absent), so
+ * `detectLocale`, a prefix in the path, `query`, cookie and `header` stay
+ * stronger. Row labels follow the table in
+ * `.omc/plans/b19-never-pathnames-brief-2026-11-24.md` §2.
+ */
+describe("never + pathnames: an unambiguous localized slug names its locale", () => {
+  type Client = { cookie?: string; al?: string; dest?: string };
+  type Answer = {
+    status: number;
+    location: string | null;
+    rewrite: string | null;
+    locale: string | null;
+    cookie: string | undefined;
+  };
+
+  const never = (
+    locales: string[],
+    pathnames: Record<string, Record<string, string>>,
+    extra: Partial<Parameters<typeof createMiddleware>[0]> = {},
+  ) =>
+    createMiddleware({ locales, defaultLocale: "en", localePrefix: "never", pathnames, ...extra });
+
+  const hit = (
+    middleware: ReturnType<typeof createMiddleware>,
+    path: string,
+    { cookie, al, dest }: Client = {},
+  ): Answer => {
+    const headers: Record<string, string> = {};
+    if (al) headers["accept-language"] = al;
+    if (dest) headers["sec-fetch-dest"] = dest;
+    const request = new NextRequest(`https://example.com${path}`, { headers });
+    if (cookie) request.cookies.set("comvi_locale", cookie);
+    const response = middleware(request);
+    const strip = (url: string | null) => (url ? url.replace("https://example.com", "") : url);
+    return {
+      status: response.status,
+      location: strip(response.headers.get("location")),
+      rewrite: strip(response.headers.get("x-middleware-rewrite")),
+      locale: response.headers.get("x-comvi-locale"),
+      cookie: response.cookies.get("comvi_locale")?.value,
+    };
+  };
+
+  const ok = (locale: string, rewrite: string, cookie?: string) => ({
+    status: 200,
+    location: null,
+    rewrite,
+    locale,
+    cookie,
+  });
+  const to = (location: string, locale: string, cookie?: string) => ({
+    status: 307,
+    location,
+    rewrite: null,
+    locale,
+    cookie,
+  });
+
+  const A = never(["en", "de"], { "/about": { de: "/ueber-uns" } });
+  const B = never(["en", "de", "uk"], { "/about": { de: "/ueber-uns" } });
+  const C = never(["en", "de", "nl"], { "/about": { de: "/info", nl: "/info" } });
+  const E = never(["en", "de"], { "/about": { en: "/about-us", de: "/ueber-uns" } });
+
+  describe("A: en, de; /about has a de slug", () => {
+    it("A1 slug, no cookie and no Accept-Language: 200 de, cookie := de", () => {
+      expect(hit(A, "/ueber-uns")).toStrictEqual(ok("de", "/de/about", "de"));
+    });
+
+    it("A2 slug, cookie de: 200 de (as today)", () => {
+      expect(hit(A, "/ueber-uns", { cookie: "de" })).toStrictEqual(ok("de", "/de/about"));
+    });
+
+    it("A3 slug, cookie en (also with Accept-Language de): the cookie wins, -> /about (en)", () => {
+      expect(hit(A, "/ueber-uns", { cookie: "en" })).toStrictEqual(to("/about", "en"));
+      expect(hit(A, "/ueber-uns", { cookie: "en", al: "de" })).toStrictEqual(to("/about", "en"));
+    });
+
+    it("A4 slug, Accept-Language en only: the slug comes before it, 200 de, cookie := de", () => {
+      expect(hit(A, "/ueber-uns", { al: "en" })).toStrictEqual(ok("de", "/de/about", "de"));
+    });
+
+    it("A5 slug, cookie en, Sec-Fetch-Dest empty: -> /about (en), no cookie written", () => {
+      expect(hit(A, "/ueber-uns", { cookie: "en", dest: "empty" })).toStrictEqual(
+        to("/about", "en"),
+      );
+    });
+
+    it("A6 the key /about stays outside the rule (as today)", () => {
+      expect(hit(A, "/about")).toStrictEqual(ok("en", "/en/about", "en"));
+      expect(hit(A, "/about", { cookie: "en" })).toStrictEqual(ok("en", "/en/about"));
+      expect(hit(A, "/about", { cookie: "de" })).toStrictEqual(to("/ueber-uns", "de"));
+      expect(hit(A, "/about", { al: "de" })).toStrictEqual(to("/ueber-uns", "de", "de"));
+    });
+
+    it("A7 a path without a slug (as today)", () => {
+      expect(hit(A, "/contact")).toStrictEqual(ok("en", "/en/contact", "en"));
+      expect(hit(A, "/contact", { cookie: "de" })).toStrictEqual(ok("de", "/de/contact"));
+      expect(hit(A, "/contact", { al: "de" })).toStrictEqual(ok("de", "/de/contact", "de"));
+    });
+
+    it("A8 trailing slash and query string, no preference: 200 de", () => {
+      expect(hit(A, "/ueber-uns/")).toStrictEqual(ok("de", "/de/about/", "de"));
+      expect(hit(A, "/ueber-uns?x=1")).toStrictEqual(ok("de", "/de/about?x=1", "de"));
+    });
+
+    it("A9 the prefixed switch URL still wins over a cookie: /de/about -> /ueber-uns, cookie := de", () => {
+      expect(hit(A, "/de/about", { cookie: "en" })).toStrictEqual(to("/ueber-uns", "de", "de"));
+    });
+  });
+
+  it("A + localeDetection: false: the slug still decides, 200 de for any client", () => {
+    const off = never(["en", "de"], { "/about": { de: "/ueber-uns" } }, { localeDetection: false });
+    for (const client of [{}, { cookie: "en" }, { al: "en" }, { cookie: "en", al: "en" }]) {
+      const answer = hit(off, "/ueber-uns", client);
+      expect(answer.status).toBe(200);
+      expect(answer.rewrite).toBe("/de/about");
+      expect(answer.locale).toBe("de");
+    }
+  });
+
+  describe("B: en, de, uk; only de has a slug", () => {
+    it("B1 the key /about for a locale without its own slug (as today)", () => {
+      expect(hit(B, "/about", { cookie: "uk" })).toStrictEqual(ok("uk", "/uk/about"));
+      expect(hit(B, "/about", { al: "uk" })).toStrictEqual(ok("uk", "/uk/about", "uk"));
+    });
+
+    it("B2 slug, cookie uk: the cookie wins, -> /about (uk)", () => {
+      expect(hit(B, "/ueber-uns", { cookie: "uk" })).toStrictEqual(to("/about", "uk"));
+    });
+
+    it("B3 slug, Accept-Language uk only: 200 de, cookie := de", () => {
+      expect(hit(B, "/ueber-uns", { al: "uk" })).toStrictEqual(ok("de", "/de/about", "de"));
+    });
+  });
+
+  it("C: a slug shared by two locales names neither (as today)", () => {
+    expect(hit(C, "/info")).toStrictEqual(to("/about", "en", "en"));
+    expect(hit(C, "/info", { cookie: "en" })).toStrictEqual(to("/about", "en"));
+    expect(hit(C, "/info", { cookie: "nl" })).toStrictEqual(ok("nl", "/nl/about"));
+    expect(hit(C, "/info", { al: "nl" })).toStrictEqual(ok("nl", "/nl/about", "nl"));
+  });
+
+  it("D: a slug equal to another page's key is a configuration error", () => {
+    expect(() =>
+      never(["en", "de"], { "/about": { de: "/ueber-uns" }, "/team": { de: "/about" } }),
+    ).toThrow("is the key of another page");
+  });
+
+  describe("E: the default locale has its own slug", () => {
+    it("E1 the en slug, cookie de: the cookie wins, -> /ueber-uns (de)", () => {
+      expect(hit(E, "/about-us", { cookie: "de" })).toStrictEqual(to("/ueber-uns", "de"));
+    });
+
+    it("E2 the en slug, Accept-Language de only: 200 en, cookie := en", () => {
+      expect(hit(E, "/about-us", { al: "de" })).toStrictEqual(ok("en", "/en/about", "en"));
+    });
+  });
+
+  describe("only the sources after the slug's place are weaker", () => {
+    const pathnames = { "/about": { de: "/ueber-uns" } };
+
+    it("detectLocale, query and header stay stronger than the slug", () => {
+      const custom = never(["en", "de"], pathnames, { detectLocale: () => "en" });
+      expect(hit(custom, "/ueber-uns")).toStrictEqual(to("/about", "en", "en"));
+
+      const query = never(["en", "de"], pathnames, { localeDetection: { queryParam: "lang" } });
+      expect(hit(query, "/ueber-uns?lang=en")).toStrictEqual(to("/about?lang=en", "en", "en"));
+
+      const header = never(["en", "de"], pathnames, {
+        localeDetection: { order: ["header", "accept-language"], headerName: "x-user-locale" },
+      });
+      const request = new NextRequest("https://example.com/ueber-uns", {
+        headers: { "x-user-locale": "en" },
+      });
+      expect(header(request).headers.get("location")).toBe("https://example.com/about");
+    });
+
+    it("with accept-language before cookie in the order, the slug inherits that place", () => {
+      const alFirst = never(["en", "de"], pathnames, {
+        localeDetection: { order: ["accept-language", "cookie"] },
+      });
+      expect(hit(alFirst, "/ueber-uns", { cookie: "en" })).toStrictEqual(
+        ok("de", "/de/about", "de"),
+      );
+    });
+
+    it("without accept-language in the order, the slug comes last, after the cookie", () => {
+      const cookieOnly = never(["en", "de"], pathnames, { localeDetection: { order: ["cookie"] } });
+      expect(hit(cookieOnly, "/ueber-uns", { al: "en" })).toStrictEqual(
+        ok("de", "/de/about", "de"),
+      );
+      expect(hit(cookieOnly, "/ueber-uns", { cookie: "en" })).toStrictEqual(to("/about", "en"));
+    });
+  });
+
+  it("the canonical getAlternates returns for a slugged locale answers 200 in that locale to a client with no preference", async () => {
+    const { getAlternates, defineRouting } = await import("../src/index");
+    const routing = defineRouting({
+      locales: ["en", "uk", "de"],
+      defaultLocale: "en",
+      localePrefix: "never",
+      pathnames: { "/about": { uk: "/pro-nas", de: "/ueber-uns" } },
+    });
+    const middleware = createMiddleware(routing);
+    for (const locale of ["uk", "de"]) {
+      const { canonical } = getAlternates(routing, { locale, href: "/about" });
+      expect(hit(middleware, canonical!)).toStrictEqual(ok(locale, `/${locale}/about`, locale));
+    }
+  });
+
+  it("redirect chains end, and no chain is longer than two steps", () => {
+    const configs = [A, B, C, E];
+    const paths = [
+      "/",
+      "/about",
+      "/about-us",
+      "/ueber-uns",
+      "/info",
+      "/team",
+      "/contact",
+      "/de/about",
+    ];
+    const values = [undefined, "en", "de", "uk", "nl"];
+    let longest = 0;
+    for (const middleware of configs) {
+      for (const start of paths) {
+        for (const cookie of values) {
+          for (const al of values) {
+            for (const dest of [undefined, "document", "empty"]) {
+              let path = start;
+              let jar = cookie;
+              let steps = 0;
+              for (;;) {
+                const answer = hit(middleware, path, { cookie: jar, al, dest });
+                if (answer.cookie) jar = answer.cookie;
+                if (answer.status !== 307) break;
+                steps += 1;
+                expect(steps, `${start} cookie=${cookie} al=${al}`).toBeLessThanOrEqual(2);
+                path = answer.location!;
+              }
+              longest = Math.max(longest, steps);
+            }
+          }
+        }
+      }
+    }
+    expect(longest).toBeLessThanOrEqual(2);
   });
 });

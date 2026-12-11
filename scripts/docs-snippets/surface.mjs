@@ -135,9 +135,9 @@ function exportsEntries(pkgJson) {
  * (an entry built from `src/<name>/index.ts`).
  *
  * `null` is a first-class answer — the entry is OPAQUE and the rule will not
- * flag a single name against it. That is the correct verdict for
- * `@comvi/nuxt`'s `./runtime/*` pointing at a file nobody wrote, and for any
- * future entry built some way this inversion does not model.
+ * flag a single name against it. That is the correct verdict for a subpath
+ * pattern (`./x/*`) pointing at a file nobody wrote, and for any future entry
+ * built some way this inversion does not model.
  */
 export function entrySourceFile(pkgDir, target) {
   if (typeof target !== "string" || !target.startsWith("./")) return null;
@@ -500,7 +500,7 @@ export function loadRepoSurface(root) {
 
   /**
    * Every named entry point, as the specifier a document writes. Wildcard keys
-   * are excluded: `@comvi/nuxt/runtime/*` is a FAMILY, not an entry, and has no
+   * are excluded: a pattern (`@comvi/x/y/*`) is a FAMILY, not an entry, and has no
    * name set until a concrete subpath picks a member.
    */
   function entrySpecifiers() {
@@ -548,4 +548,56 @@ export function loadRepoSurface(root) {
       });
     },
   };
+}
+
+/**
+ * The flags of one `comvi` command, read from its source: the first argument of every
+ * `.option(…)` and visible `new Option(…)`, plus `-h`/`--help`, which commander adds to
+ * every command. An option hidden from `--help` (`new Option(…).hideHelp()`) is not a
+ * documented flag. `null` — OPEN, no flag is ever judged — when the source declares a
+ * flag this cannot read as a plain string literal (a constant, a template, an
+ * `addOption` of something built elsewhere) or nests subcommands of its own.
+ */
+export function cliFlags(source) {
+  const flags = new Set(["-h", "--help"]);
+  if (/\.command\(/.test(source)) return null;
+  for (const call of source.matchAll(/\.addOption\(\s*/g)) {
+    if (!source.startsWith("new Option(", call.index + call[0].length)) return null;
+  }
+  for (const call of source.matchAll(/(?:\.option|\.requiredOption|new Option)\(\s*/g)) {
+    const rest = source.slice(call.index + call[0].length);
+    const literal = rest.match(/^(["'])([^"'`\\]*)\1/);
+    if (!literal) return null;
+    if (/^\s*\)\s*\.hideHelp\(/.test(rest.slice(literal[0].length))) continue;
+    for (const token of literal[2].split(/[\s,|]+/)) {
+      if (/^--?[A-Za-z][\w-]*$/.test(token)) flags.add(token);
+    }
+  }
+  return flags;
+}
+
+/**
+ * The `comvi` CLI's commands and their flags, read statically from
+ * `packages/cli/src` like the package surface above: `{ global, commands }`, where
+ * `global` holds the program's own flags (accepted before or after a command) and
+ * `commands` maps each `new Command("<name>")` of `src/commands/*.ts` to its
+ * `cliFlags` (`null`: open). `null` when the CLI's sources are not under `root` (the
+ * www copy): `cli/unknown-flag` is then inert.
+ */
+export function loadCliSurface(root) {
+  const src = path.join(root, "packages", "cli", "src");
+  const entry = path.join(src, "cli", "index.ts");
+  const dir = path.join(src, "commands");
+  if (!fs.existsSync(entry) || !fs.existsSync(dir)) return null;
+  const global = cliFlags(fs.readFileSync(entry, "utf8").replace(/new Command\(\s*\)/, ""));
+  if (global === null) return null;
+  for (const flag of ["-V", "--version"]) global.add(flag);
+  const commands = new Map();
+  for (const file of fs.readdirSync(dir).sort()) {
+    if (!/\.ts$/.test(file) || /\.(test|spec)\.ts$/.test(file)) continue;
+    const source = fs.readFileSync(path.join(dir, file), "utf8");
+    const name = source.match(/new Command\(\s*(["'])([\w-]+)\1\s*\)/)?.[2];
+    if (name) commands.set(name, cliFlags(source));
+  }
+  return commands.size > 0 ? { global, commands } : null;
 }

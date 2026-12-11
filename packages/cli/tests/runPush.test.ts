@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import { createPushCommand, runPush } from "../src/commands/push";
+import { exitCodeFor } from "../src/utils/errors";
 import {
   assertNoUnexpectedRequests,
   captureConsole,
@@ -26,7 +27,7 @@ const COMMIT = "/v1/projects/123/import/commit";
 
 const ROUTES: Routes = {
   "/v1/project": { body: { id: 123, sourceLocale: "en" } },
-  "/v1/projects/123/namespaces": { body: [{ namespace: "common", isDefault: true }] },
+  "/v1/projects/123/namespaces": { body: [{ namespace: "default", isDefault: true }] },
   "/v1/project/locales": { body: { locales: [{ code: "en" }, { code: "de" }] } },
 };
 
@@ -114,6 +115,22 @@ describe("runPush", () => {
     expect(exits.codes).toEqual([]);
   });
 
+  it("refuses a message core renders as its key before any request, so offline it is still exit 4", async () => {
+    await writeFile("en.json", { ok: "Fine", broken: "{n, plural, one {# item}}" });
+    const http = stubFetch({});
+
+    const failure = await runPush({ config: configPath, forceMode: "override", dryRun: true }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(exitCodeFor(failure)).toBe(4);
+    expect((failure as Error).message).toContain("nothing was pushed");
+    expect((failure as Error).message).toContain(join(localesDir, "en.json"));
+    expect((failure as Error).message).toContain("broken:");
+    expect(http.requests).toEqual([]);
+  });
+
   it("throws on an empty push without allowEmpty", async () => {
     stubFetch(ROUTES);
 
@@ -128,7 +145,7 @@ describe("runPush", () => {
     const http = stubFetch({
       ...ROUTES,
       "/v1/translations": {
-        body: { locales: ["en", "de"], namespaces: { common: { en: { a: "A" } } } },
+        body: { locales: ["en", "de"], namespaces: { default: { en: { a: "A" } } } },
       },
     });
 
@@ -137,8 +154,8 @@ describe("runPush", () => {
     expect(outcome.status).toBe("preview");
     if (outcome.status !== "preview") return;
     expect(outcome.diff.created).toBe(1);
-    expect(outcome.local).toEqual({ en: { common: { a: "A", b: "B" } } });
-    expect(outcome.remote.en.common).toEqual({ a: "A" });
+    expect(outcome.local).toEqual({ en: { default: { a: "A", b: "B" } } });
+    expect(outcome.remote.en.default).toEqual({ a: "A" });
     expect(outcome.projectLocales).toEqual(["en", "de"]);
     expect(http.paths()).not.toContain(COMMIT);
   });

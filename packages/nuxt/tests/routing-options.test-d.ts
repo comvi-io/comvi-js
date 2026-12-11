@@ -4,6 +4,7 @@ import type {
   LocaleDetectionConfig,
   RoutingOptions,
 } from "../src/runtime/_vendor/locale-routing";
+import type { DomainConfig } from "../src/module";
 import type { NuxtI18nOptions } from "../src/types";
 
 /**
@@ -14,20 +15,20 @@ import type { NuxtI18nOptions } from "../src/types";
  * takes `LocaleObject` entries (next gains them in 0.6).
  */
 describe("nuxt's routing options are the shared schema", () => {
-  it("takes the same localeCookie, localeDetection, localePrefix and ns", () => {
+  it("takes the same localeCookie, localeDetection and localePrefix", () => {
     expectTypeOf<NuxtI18nOptions["localeCookie"]>().toEqualTypeOf<LocaleCookieConfig | undefined>();
     expectTypeOf<NuxtI18nOptions["localeDetection"]>().toEqualTypeOf<
       false | LocaleDetectionConfig | undefined
     >();
     expectTypeOf<NuxtI18nOptions["localePrefix"]>().toEqualTypeOf<RoutingOptions["localePrefix"]>();
-    expectTypeOf<NuxtI18nOptions["ns"]>().toEqualTypeOf<RoutingOptions["ns"]>();
     expectTypeOf<NuxtI18nOptions["defaultLocale"]>().toEqualTypeOf<
       RoutingOptions["defaultLocale"]
     >();
+    expectTypeOf<NuxtI18nOptions["pathnames"]>().toEqualTypeOf<RoutingOptions["pathnames"]>();
   });
 
   it("rejects the spellings 0.5 does not have", () => {
-    const base = { locales: ["en"], defaultLocale: "en" };
+    const base = { locales: ["en"], defaultLocale: "en", timeZone: "UTC" };
     // @ts-expect-error -- `detectBrowserLanguage` is not an option: `localeCookie` and `localeDetection`.
     const removed: NuxtI18nOptions = { ...base, detectBrowserLanguage: false };
     // @ts-expect-error -- `fallbackLanguage` is not an option: `fallbackLocale`.
@@ -38,5 +39,20 @@ describe("nuxt's routing options are the shared schema", () => {
       localeDetection: { cookieName: "x" },
     };
     void [removed, renamed, nested];
+  });
+
+  it("a domain takes no `localePrefix` (next's per-domain mode; the module rejects it)", () => {
+    const options: NuxtI18nOptions = {
+      locales: ["en", "de"],
+      defaultLocale: "en",
+      timeZone: "UTC",
+      domains: [
+        { domain: "a.test", defaultLocale: "en", locales: ["en"] },
+        // @ts-expect-error -- `localePrefix` is not a key of a nuxt domain.
+        { domain: "b.test", defaultLocale: "de", locales: ["de"], localePrefix: "never" },
+      ],
+    };
+    expectTypeOf<keyof DomainConfig>().toEqualTypeOf<"domain" | "defaultLocale" | "locales">();
+    void options;
   });
 });

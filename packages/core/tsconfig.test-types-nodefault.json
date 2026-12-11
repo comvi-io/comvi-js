@@ -1,0 +1,7 @@
+{
+  // The instance's types in a project whose generated catalogs declare NO `default` namespace
+  // (tests/types-nodefault, its own program: an augmentation is global to its program).
+  // Checked line by line by tests/types-nodefault/check.mjs (`pnpm test:types`).
+  "extends": "./tsconfig.test-types.json",
+  "include": ["src/**/*.ts", "tests/types-nodefault/**/*.ts"]
+}

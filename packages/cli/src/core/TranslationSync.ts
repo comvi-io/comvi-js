@@ -7,7 +7,8 @@ import type {
   PullResult,
   TranslationDiff,
 } from "../types";
-import { DEFAULT_NAMESPACE, isDefaultFileTemplate } from "../defaults";
+import { DEFAULT_NAMESPACE, isDefaultFileTemplate, normalizeFileTemplate } from "../defaults";
+import { flat, unsafePathSegmentReason, type CatalogInput } from "@comvi/typegen";
 import { TypegenError, ErrorCodes, wrapError } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
@@ -29,6 +30,12 @@ export interface WriteTranslationsOptions {
   defaultNamespace?: string;
   /** Its files give new files their indentation and line endings. */
   sourceLocale?: string;
+  /**
+   * Files outside the catalogs written in the same operation, after them (`comvi pull`'s
+   * `.comvi/schema.json`): if any write fails, every catalog and every one of these is
+   * put back as it was — never new catalogs beside an old schema.
+   */
+  alongside?: ReadonlyArray<{ filePath: string; content: string }>;
 }
 
 /**
@@ -41,6 +48,8 @@ export interface ClearScope {
   locales?: string[];
   namespaces?: string[];
   defaultNamespace?: string;
+  /** Files never removed (absolute): a 0.7 root file the pull did not write. */
+  keep?: string[];
 }
 
 /** One file a response resolves to, in the order `writeTranslations` writes them. */
@@ -73,10 +82,17 @@ export class TranslationSync {
   private translationsPath: string;
   private fileTemplate: string;
   private format: "json";
+  private project: string | undefined;
+
+  /** The translations directory, absolute. */
+  get directory(): string {
+    return this.translationsPath;
+  }
 
   constructor(options: TranslationSyncOptions) {
     this.translationsPath = resolve(options.translationsPath);
-    this.fileTemplate = options.fileTemplate;
+    this.fileTemplate = normalizeFileTemplate(options.fileTemplate);
+    this.project = options.project && resolve(options.project);
     this.format = options.format;
   }
 
@@ -88,8 +104,10 @@ export class TranslationSync {
 
     // Every target is resolved and checked before the first mkdir, so a name
     // the CLI refuses leaves nothing behind.
-    await this.assertPlanContained(planned);
-    return this.writePlanned(planned, await this.planStyles(planned, data, options));
+    await this.assertPlanContained(planned, options.defaultNamespace);
+    const styles = await this.planStyles(planned, data, options);
+    if (!options.alongside?.length) return this.writePlanned(planned, styles);
+    return this.transact(planned, styles, undefined, options.alongside);
   }
 
   private async writePlanned(
@@ -122,13 +140,29 @@ export class TranslationSync {
     options: WriteTranslationsOptions = {},
   ): Promise<PullResult> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
+    // Read before the clear removes the files that show it.
+    const styles = await this.planStyles(planned, data, options);
+    return this.transact(planned, styles, scope ?? {}, options.alongside ?? []);
+  }
 
-    const snapshot = new Map<string, Buffer>();
-    const touched = new Set([
-      ...(await this.previewClear(scope)),
+  /**
+   * Writes `planned` (after clearing `clear`, when given) and then `alongside`, as one
+   * operation: every file it would remove or replace is read into memory first, and on
+   * any failure the files it created are removed and the snapshot is written back.
+   */
+  private async transact(
+    planned: PlannedWrite[],
+    styles: Map<string, Required<JsonStyle>>,
+    clear: ClearScope | undefined,
+    alongside: ReadonlyArray<{ filePath: string; content: string }>,
+  ): Promise<PullResult> {
+    const targets = [
       ...planned.map(({ filePath }) => filePath),
-    ]);
+      ...alongside.map(({ filePath }) => filePath),
+    ];
+    const snapshot = new Map<string, Buffer>();
+    const touched = new Set([...(clear ? await this.previewClear(clear) : []), ...targets]);
     for (const filePath of touched) {
       try {
         snapshot.set(filePath, await fs.readFile(filePath));
@@ -139,26 +173,28 @@ export class TranslationSync {
       }
     }
 
-    // Read before the clear removes the files that show it.
-    const styles = await this.planStyles(planned, data, options);
-
     try {
-      await this.clearDirectory(scope);
-      return await this.writePlanned(planned, styles);
+      if (clear) await this.clearDirectory(clear);
+      const result = await this.writePlanned(planned, styles);
+      for (const { filePath, content } of alongside) {
+        await fs.mkdir(dirname(filePath), { recursive: true });
+        await atomicWriteFile(filePath, content);
+      }
+      return result;
     } catch (error) {
-      await this.restoreSnapshot(snapshot, planned, error);
+      await this.restoreSnapshot(snapshot, targets, error);
       throw error;
     }
   }
 
   private async restoreSnapshot(
     snapshot: Map<string, Buffer>,
-    planned: PlannedWrite[],
+    targets: string[],
     cause: unknown,
   ): Promise<void> {
     const unrestored: string[] = [];
 
-    const created = planned.map(({ filePath }) => filePath).filter((p) => !snapshot.has(p));
+    const created = targets.filter((p) => !snapshot.has(p));
     for (const filePath of created) {
       await fs.rm(filePath, { force: true }).catch(() => unrestored.push(filePath));
     }
@@ -196,7 +232,7 @@ export class TranslationSync {
   ): Promise<void> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
 
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
   }
 
   /**
@@ -237,7 +273,7 @@ export class TranslationSync {
   ): Promise<PullFileDiff[]> {
     const planned = this.planWrites(data, options.defaultNamespace ?? DEFAULT_NAMESPACE);
     // Never read through a symlink that leaves the tree.
-    await this.assertPlanContained(planned);
+    await this.assertPlanContained(planned, options.defaultNamespace);
     const diffs: PullFileDiff[] = [];
 
     for (const { filePath, catalog } of planned) {
@@ -401,13 +437,56 @@ export class TranslationSync {
     return styles;
   }
 
-  private async assertPlanContained(planned: PlannedWrite[]): Promise<void> {
+  private async assertPlanContained(
+    planned: PlannedWrite[],
+    defaultNamespace = DEFAULT_NAMESPACE,
+  ): Promise<void> {
+    await this.assertOneFilePerSlot(planned, defaultNamespace);
     for (const { filePath } of planned) {
       // An existing directory on the way down may be a symlink that leaves the
       // tree, and `mkdir -p` would follow it silently; the target itself may be
       // one too.
       await this.assertRealPathContained(dirname(filePath));
       await this.assertRealPathContained(filePath);
+    }
+  }
+
+  /**
+   * A namespace and locale live in one file. With the default template `en.json` and
+   * `default/en.json` are both `default`/`en`, and every reader (push, check, typegen)
+   * refuses the pair: a write never creates it, nor goes on beside an existing pair. The
+   * planned file itself may be anything (a malformed one is replaced), so only paths count.
+   */
+  private async assertOneFilePerSlot(
+    planned: PlannedWrite[],
+    defaultNamespace: string,
+  ): Promise<void> {
+    let files: Array<{ locale: string; namespace: string; filePath: string }>;
+    try {
+      files = await this.findTranslationFiles(defaultNamespace);
+    } catch (error) {
+      // A directory that is a file: there is no tree to compare, and the write says why.
+      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return;
+      throw error;
+    }
+    const existing = new Map<string, Set<string>>();
+    for (const { locale, namespace, filePath } of files) {
+      const slot = `${namespace}\u0000${locale}`;
+      if (!existing.has(slot)) existing.set(slot, new Set());
+      existing.get(slot)!.add(resolve(filePath));
+    }
+    for (const { locale, namespace, filePath } of planned) {
+      const owners = [
+        ...new Set([...(existing.get(`${namespace}\u0000${locale}`) ?? []), filePath]),
+      ].sort();
+      if (owners.length > 1) {
+        throw new TypegenError(
+          `Two files hold namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}: ` +
+            `${owners.join(" and ")}. Keep one: with the default fileTemplate <locale>.json is the ` +
+            `namespace named "default".`,
+          ErrorCodes.VALIDATION_FAILED,
+        );
+      }
     }
   }
 
@@ -517,7 +596,7 @@ export class TranslationSync {
 
   /** A path outside the project is never a pull target; refuse before deleting anything. */
   private assertInsideProject(): void {
-    if (!isBeneathDirectory(resolve(process.cwd()), this.translationsPath)) {
+    if (!isBeneathDirectory(this.project ?? resolve(process.cwd()), this.translationsPath)) {
       throw new TypegenError(
         `Refusing to clear translations directory outside the current project: ${this.translationsPath}`,
         ErrorCodes.VALIDATION_FAILED,
@@ -541,9 +620,10 @@ export class TranslationSync {
 
     return files
       .filter(
-        ({ locale, namespace }) =>
+        ({ locale, namespace, filePath }) =>
           (scope.locales === undefined || scope.locales.includes(locale)) &&
-          (scope.namespaces === undefined || scope.namespaces.includes(namespace)),
+          (scope.namespaces === undefined || scope.namespaces.includes(namespace)) &&
+          !scope.keep?.includes(resolve(filePath)),
       )
       .map(({ filePath }) => filePath)
       .sort();
@@ -634,10 +714,13 @@ export class TranslationSync {
       return this.assertContained(join(this.translationsPath, `${locale}.${extension}`));
     }
 
-    const relativePath = this.fileTemplate
-      .replace("{languageTag}", locale)
-      .replace("{namespace}", namespace)
-      .replace("{extension}", extension);
+    // One pass, a function replacer: the names are text (`$'`, `$&` are no patterns), and a
+    // name holding a placeholder (`{namespace}`) is not filled in again.
+    const values: Record<string, string> = { languageTag: locale, namespace, extension };
+    const relativePath = this.fileTemplate.replace(
+      /\{(languageTag|namespace|extension)\}/g,
+      (_, name: string) => values[name]!,
+    );
 
     return this.assertContained(join(this.translationsPath, relativePath));
   }
@@ -806,23 +889,6 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * A C0 control character or DEL. Written as a scan rather than a regular
- * expression because a control character inside a regex literal is itself
- * unreadable (and `no-control-regex` refuses it); a surrogate pair reports its
- * high surrogate, which is never a control character.
- */
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
  * Why a locale or namespace cannot be used as one path segment, or undefined
  * when it can.
  *
@@ -836,20 +902,6 @@ function hasControlCharacter(value: string): boolean {
 function unusableSegmentReason(value: string): string | undefined {
   if (value === "__proto__") return "it is a reserved JavaScript property name";
   return unsafePathSegmentReason(value);
-}
-
-/**
- * The path-shape half of `unusableSegmentReason`, shared with the read side so
- * a name `pull` writes is a name `push` reads back. Reading does not need the
- * `__proto__` refusal: its maps are null-prototype, so a `__proto__.json`
- * file is just an entry.
- */
-function unsafePathSegmentReason(value: string): string | undefined {
-  if (value === "") return "it is empty";
-  if (value.includes("/") || value.includes("\\")) return "it contains a path separator";
-  if (hasControlCharacter(value)) return "it contains a control character";
-  if (value.startsWith(".")) return "it starts with a dot";
-  return undefined;
 }
 
 /** A file that cannot be read shows no layout; writing it reports the real error. */
@@ -944,46 +996,41 @@ function describeValue(value: unknown): string {
 
 /**
  * Flatten a parsed translation file to the dotted keys the API stores, so
- * `{"nav": {"home": "Home"}}` uploads as `"nav.home"`. `pull` writes the flat
- * form, so an already-flat file passes through key for key.
+ * `{"nav": {"home": "Home"}}` uploads as `"nav.home"`, by the core's own rule
+ * (`packages/core/src/flat.ts`, through `@comvi/typegen`): the runtime and the generated types
+ * read the same keys. `pull` writes the flat form, so an already-flat file passes through key
+ * for key.
  *
- * Non-string leaves are a hard error rather than a coercion: the API
- * stringifies whatever it is handed, so a number, boolean, null or array
- * would previously have been uploaded as its `String()` form (a nested object
- * as the literal `[object Object]`) with nothing to show for it.
+ * What the runtime would leave out is an error here, and the file is refused: a key defined
+ * both flat and through nesting, and a leaf that is not a string. The API stringifies whatever
+ * it is handed, so a number, boolean, null or array would otherwise be uploaded as its
+ * `String()` form with nothing to show for it.
  */
-function flattenTranslationFile(
+export function flattenTranslationFile(
   catalog: Record<string, unknown>,
   filePath: string,
 ): Record<string, string> {
-  // Null prototype so a key literally named `__proto__` lands as data instead
-  // of hitting Object.prototype's setter and vanishing.
-  const result: Record<string, string> = emptyDictionary();
-
-  const visit = (node: Record<string, unknown>, prefix: string): void => {
-    for (const [key, value] of Object.entries(node)) {
-      const fullKey = prefix ? `${prefix}.${key}` : key;
-
-      if (typeof value === "string") {
-        if (fullKey in result) {
-          throw new TypegenError(
-            `Duplicate translation key in ${filePath}: "${fullKey}" is defined both as a flat key and through nesting`,
-            ErrorCodes.CONFIG_INVALID,
-          );
-        }
-        result[fullKey] = value;
-      } else if (isPlainObject(value)) {
-        visit(value, fullKey);
-      } else {
-        throw new TypegenError(
-          `Invalid translation value in ${filePath}: key "${fullKey}" is ${describeValue(value)}, ` +
+  return flat(catalog as CatalogInput, (key, kind) => {
+    throw new TypegenError(
+      kind === 1
+        ? `Duplicate translation key in ${filePath}: "${key}" is defined both as a flat key and through nesting`
+        : `Invalid translation value in ${filePath}: key "${key}" is ${describeValue(valueAt(catalog, key))}, ` +
             `expected a string or a nested object of strings`,
-          ErrorCodes.CONFIG_INVALID,
-        );
-      }
-    }
-  };
+      ErrorCodes.CONFIG_INVALID,
+    );
+  });
+}
 
-  visit(catalog, "");
-  return result;
+/** The value at dotted `key` of a nested catalog, for the error message (a group or a leaf). */
+function valueAt(catalog: Record<string, unknown>, key: string): unknown {
+  if (key in catalog) return catalog[key];
+  const dot = key.indexOf(".");
+  for (let i = dot; i > 0; i = key.indexOf(".", i + 1)) {
+    const head = catalog[key.slice(0, i)];
+    if (isPlainObject(head)) {
+      const found = valueAt(head, key.slice(i + 1));
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
 }

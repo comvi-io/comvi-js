@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI_VERSION } from "../../src/utils/version";
 import { makeTempDir, removeTempDirs } from "../helpers";
 
@@ -44,6 +44,9 @@ function runCli(args: string[], options: { cwd?: string; env?: Record<string, st
   return { status: result.status, stdout: result.stdout, stderr: result.stderr } satisfies CliRun;
 }
 
+/** The fixtures that run `/bin/sh` (no such shell on native Windows). */
+const POSIX_ONLY = process.platform === "win32";
+
 /** Command names from the `Commands:` section, ignoring wrapped description lines. */
 function listedCommands(help: string): string[] {
   const section = help.split("Commands:")[1] ?? "";
@@ -62,6 +65,13 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     ["an unknown translate option", ["translate", "--frobnicate"]],
   ])("exits 4 for %s", (_label, args) => {
     expect(runCli(args).status).toBe(4);
+  });
+
+  it.each([["--source"], ["-s"]])("exits 4 for the removed check flag %s", (flag) => {
+    const run = runCli(["check", flag, "en"]);
+
+    expect(run.status).toBe(4);
+    expect(run.stderr).toContain("--source was renamed --source-locale");
   });
 
   it.each([["--help"], ["pull", "--help"]])("exits 0 for %s", (...args) => {
@@ -98,7 +108,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
       "-c, --config",
       "-p, --path",
       "--file-template",
-      "-s, --source",
+      "--source-locale",
       "-l, --locale",
       "-n, --ns",
       "--format",
@@ -120,7 +130,7 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     ]);
 
     expect(run.status).toBe(1);
-    expect(JSON.parse(run.stdout)).toMatchObject({ version: 1, keys: 20, ok: false });
+    expect(JSON.parse(run.stdout)).toMatchObject({ version: 2, keys: 20, ok: false });
     expect(run.stderr).toContain("Reading");
   });
 
@@ -163,6 +173,19 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(run.stderr).toContain(`[@comvi/cli] loaded env from ${dotenvFile} (1 added, 0 skipped`);
   });
 
+  it("loads nothing when COMVI_NO_ENV=1 is set, even with a .env next to it", async () => {
+    const dir = await makeTempDir("comvi-entry");
+    await fs.writeFile(join(dir, ".env"), "COMVI_API_KEY=from-dot-env\n");
+
+    const run = runCli(["typegen", "-c", join(dir, "none.json")], {
+      cwd: dir,
+      env: { COMVI_DEBUG: "1", COMVI_NO_ENV: "1" },
+    });
+
+    expect(run.stderr).not.toContain("loaded env from");
+    expect(run.stderr).toContain("✗ Error: Config file not found");
+  });
+
   it("loads nothing when --no-dotenv is given, even with a .env next to it", async () => {
     const dir = await makeTempDir("comvi-entry");
     await fs.writeFile(join(dir, ".env"), "COMVI_API_KEY=from-dot-env\n");
@@ -175,4 +198,61 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(run.stderr).not.toContain("loaded env from");
     expect(run.stderr).toContain("✗ Error: Config file not found");
   });
+
+  // The README snippet gate judges `comvi …` commands against flags it reads from this
+  // package's source, without a build: what it reads is what --help lists.
+  it("the snippet gate's flag list of each command is the one --help prints", async () => {
+    const surface = (await import(
+      pathToFileURL(join(PKG_ROOT, "../../scripts/docs-snippets/surface.mjs")).href
+    )) as {
+      loadCliSurface(root: string): {
+        global: Set<string>;
+        commands: Map<string, Set<string> | null>;
+      } | null;
+    };
+    const cli = surface.loadCliSurface(join(PKG_ROOT, "../.."))!;
+    const flagsOf = (help: string) =>
+      [...new Set(help.match(/(?<=^|[\s,])--?[A-Za-z][\w-]*/gm))].sort();
+
+    const help = runCli(["--help"]).stdout;
+    expect({
+      commands: listedCommands(help)
+        .filter((name) => name !== "help")
+        .sort(),
+    }).toEqual({
+      commands: [...cli.commands.keys()].sort(),
+    });
+    expect(flagsOf(help.split("Commands:")[0])).toEqual([...cli.global].sort());
+    for (const [name, flags] of cli.commands) {
+      expect({ name, flags: flagsOf(runCli([name, "--help"]).stdout) }).toEqual({
+        name,
+        flags: [...(flags ?? [])].sort(),
+      });
+    }
+  });
+
+  // A CI step that reads its input late: the report waits in the pipe. Exiting before stdout
+  // drained cut it short (macOS writes to a pipe asynchronously; Linux writes synchronously).
+  it.skipIf(POSIX_ONLY)("check --format json reaches a slow pipe reader whole", async () => {
+    const root = await makeTempDir("comvi-pipe");
+    await fs.mkdir(join(root, "locales"));
+    const keys = Object.fromEntries(
+      Array.from({ length: 9000 }, (_, i) => [`app.settings.translation${i}`, `Message ${i}`]),
+    );
+    await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify(keys));
+    await fs.writeFile(join(root, "locales", "de.json"), "{}");
+
+    const piped = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        '"$0" "$1" check --path locales --format json | (sleep 1 && cat)',
+        process.execPath,
+        BIN,
+      ],
+      { cwd: root, encoding: "utf8", maxBuffer: 16_000_000, timeout: 60_000 },
+    );
+
+    expect(JSON.parse(piped.stdout).summary.missing).toBe(9000);
+  }, 60_000);
 });

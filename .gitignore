@@ -40,6 +40,12 @@ pnpm-debug.log*
 
 # Next.js
 .next
+.next-d2
+.next-d1
+.next-d1p
+.next-d1m
+.next-cdn
+.next-cdn-store
 next-env.d.ts
 
 *.tsbuildinfo
@@ -90,6 +96,7 @@ smithers.db-wal
 # mutation testing (scripts/mutation/run.mjs)
 .stryker/
 .stryker-tmp*/
+stryker-setup-*.js
 
 # perf reference builds (scripts/perf.mjs --compare-ref)
 .perf-ref/
@@ -107,3 +114,17 @@ release-candidate/
 
 # Review and build-proof artifacts live in .omc/reviews (ignored); docs/design holds the ADRs.
 docs/reviews/
+
+# scripts/typegen-e2e/next.test.mjs: throwaway Next apps (inside the repo, so Next finds the workspace root)
+scripts/typegen-e2e/.next-apps
+# scripts/typegen-e2e/nuxt.test.mjs: throwaway Nuxt apps (inside the repo, for the workspace's packages)
+scripts/typegen-e2e/.nuxt-apps
+
+# The README Setup gate builds its app here (scripts/next-readme-setup)
+test-apps/next16/.readme-setup
+
+# withComvi() writes the browser routing of a Next app here (generated from its routing file)
+**/.comvi/routing*.js
+
+# test scratch directories created by tests
+packages/*/tests/.tmp-*
