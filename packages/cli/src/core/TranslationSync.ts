@@ -83,6 +83,7 @@ export class TranslationSync {
   private fileTemplate: string;
   private format: "json";
   private project: string | undefined;
+  private caseFolding: boolean | undefined;
 
   /** The translations directory, absolute. */
   get directory(): string {
@@ -476,7 +477,7 @@ export class TranslationSync {
     }
     for (const { locale, namespace, filePath } of planned) {
       // Another slot's file under another case is this very file only where the file system
-      // folds case: the same file, not the same name, decides.
+      // folds case: the same file decides, and a hard link where case matters is no fold.
       const target = await fileIdentity(filePath);
       let other: (typeof files)[number] | undefined;
       for (const file of byFoldedPath.get(filePath.normalize("NFC").toLowerCase()) ?? []) {
@@ -490,7 +491,7 @@ export class TranslationSync {
           break;
         }
       }
-      if (other) {
+      if (other && (await this.foldsCase(other.filePath))) {
         throw new TypegenError(
           `${other.filePath} holds namespace ${JSON.stringify(other.namespace)}, locale ` +
             `${JSON.stringify(other.locale)}: on this case-insensitive file system, writing namespace ` +
@@ -928,6 +929,25 @@ export class TranslationSync {
     }
 
     return results;
+  }
+
+  /**
+   * Whether the file system under the translations directory folds case, judged once from an
+   * existing file found under its other-case name. Undecidable (no letters) counts as no.
+   */
+  private async foldsCase(existingFile: string): Promise<boolean> {
+    if (this.caseFolding === undefined) {
+      const rest = relative(this.translationsPath, existingFile);
+      const swapped = [...rest]
+        .map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()))
+        .join("");
+      const identity = await fileIdentity(existingFile);
+      this.caseFolding =
+        swapped !== rest &&
+        identity !== undefined &&
+        (await fileIdentity(join(this.translationsPath, swapped))) === identity;
+    }
+    return this.caseFolding;
   }
 
   /** Whether the translations directory exists (as anything: a file is reported on reading). */

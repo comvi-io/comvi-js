@@ -383,6 +383,32 @@ describe("PlatformSource errors", () => {
     );
   });
 
+  // Codex review 3 (1): a fetch adapter's network error may name the URL it was given.
+  it("takes the query out of a network error that names the URL", async () => {
+    const f = (async (url: string) => {
+      throw new Error(`request to ${url} failed`);
+    }) as unknown as typeof fetch;
+    const error = await source(f, "https://tms.test/gw?token=s3cret")
+      .schema()
+      .catch((e: Error) => e);
+    expect((error as Error).message).toBe(
+      "Cannot reach https://tms.test/gw for the project of the API key: request to https://tms.test/gw/v1/project failed",
+    );
+  });
+
+  // Codex review 3 (3): a trailing slash comes off the path only, never off the query.
+  it("keeps a query that ends in a slash", async () => {
+    const asked: string[] = [];
+    const f = (async (url: string) => {
+      asked.push(url);
+      return new Response("x", { status: 401 });
+    }) as unknown as typeof fetch;
+    await source(f, "https://tms.test/gw/?token=a/")
+      .schema()
+      .catch(() => undefined);
+    expect(asked[0]).toBe("https://tms.test/gw/v1/project?token=a/");
+  });
+
   it.each([
     [403, "the API key may not read the schema (scope schema:read)"],
     [500, "HTTP 500"],

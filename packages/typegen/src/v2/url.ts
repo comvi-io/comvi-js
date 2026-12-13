@@ -13,7 +13,8 @@ export function redactUrl(value: string): string {
 
 /**
  * `text` with the query and fragment of `urls` taken out: an error body may repeat the route it
- * was asked for, query included.
+ * was asked for, query included. Only `?query` and `#fragment` as written are removed, never
+ * other text, so give it decoded text (a JSON body's `message`, not its raw JSON).
  */
 export function redactText(text: string, ...urls: string[]): string {
   let out = text;
@@ -24,11 +25,17 @@ export function redactText(text: string, ...urls: string[]): string {
     } catch {
       continue;
     }
-    for (const part of [url.search, url.hash, url.search.slice(1), url.hash.slice(1)]) {
+    for (const part of [url.search, url.hash]) {
       if (part.length > 1) out = out.split(part).join("");
     }
   }
   return out;
+}
+
+/** The base URL with trailing slashes taken off its path only; query and fragment as given. */
+export function apiBase(value: string): string {
+  const url = new URL(value);
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}${url.search}${url.hash}`;
 }
 
 /**

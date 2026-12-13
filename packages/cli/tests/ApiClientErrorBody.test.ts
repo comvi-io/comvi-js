@@ -228,4 +228,44 @@ describe("ApiClient surfaces the platform's error body", () => {
     expect(message).toContain("Route GET:/gw/v1/project not found");
     expect(message).not.toContain("s3cret");
   });
+
+  // Codex review 3 (1): redacted after JSON decoding, so an escaped route is caught too.
+  it("takes the query out of a JSON-escaped route the error body repeats", async () => {
+    const gated = new ApiClient({
+      apiKey: "k",
+      apiBaseUrl: "https://api.test.com/gw?token=s3cret",
+      timeout: 1000,
+    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        '{"message":"Route GET:\\/gw\\/v1\\/project?token\\u003ds3cret not found"}',
+      ),
+    );
+
+    const message = (await rejectionOf(gated.validateApiKey())).message;
+
+    expect(message).toContain("Route GET:/gw/v1/project not found");
+    expect(message).not.toContain("s3cret");
+  });
+
+  // Codex review 3 (4): a fragment `#code` takes nothing out of the JSON body itself.
+  it("keeps the body's code under a base URL whose fragment is #code", async () => {
+    const gated = new ApiClient({
+      apiKey: "k",
+      apiBaseUrl: "https://api.test.com/gw#code",
+      timeout: 1000,
+    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      failure(404, "Not Found", JSON.stringify({ code: "PROJECT_NOT_FOUND", message: "Gone" })),
+    );
+
+    const message = (await rejectionOf(gated.validateApiKey())).message;
+
+    expect(message).toContain("(PROJECT_NOT_FOUND)");
+    expect(message).toContain("The API key's project is gone");
+  });
 });

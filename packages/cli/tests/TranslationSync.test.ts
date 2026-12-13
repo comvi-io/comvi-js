@@ -894,6 +894,30 @@ describe("TranslationSync", () => {
       },
     );
 
+    // Codex review 3 (2): one file under two names where case matters is no case-insensitive
+    // file system: a hard link Admin/en.json → admin/en.json is written through, as in 0.8.0.
+    it.skipIf(caseInsensitiveFs())(
+      "writes admin/en.json hard-linked as Admin/en.json on a case-sensitive file system",
+      async () => {
+        const dir = await makeTempDir("comvi-cli-dup");
+        await fs.mkdir(join(dir, "Admin"));
+        await fs.mkdir(join(dir, "admin"));
+        await fs.writeFile(join(dir, "admin", "en.json"), "{}\n");
+        await fs.link(join(dir, "admin", "en.json"), join(dir, "Admin", "en.json"));
+        const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+        await sync.writeTranslations({
+          locales: ["en"],
+          namespaces: ["admin"],
+          translations: { en: { admin: { a: "A" } } },
+        });
+
+        expect(JSON.parse(await fs.readFile(join(dir, "admin", "en.json"), "utf-8"))).toEqual({
+          a: "A",
+        });
+      },
+    );
+
     // Codex review 2 (H1): a symlinked default/ may lead into another namespace's directory.
     it("writes the root file, not through a default/ symlink into another namespace", async () => {
       const dir = await makeTempDir("comvi-cli-dup");

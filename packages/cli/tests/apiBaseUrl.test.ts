@@ -102,6 +102,8 @@ describe("redactUrl and redactText", () => {
     expect(redactText("Route GET:/gw/v1/project?token=s3cret not found", url)).toBe(
       "Route GET:/gw/v1/project not found",
     );
-    expect(redactText("token=s3cret", url)).toBe("");
+    // Codex review 3 (4): only `?query` and `#fragment` as written, never other text.
+    expect(redactText("token=s3cret", url)).toBe("token=s3cret");
+    expect(redactText('{"code":"X"}', "https://x.test/gw#code")).toBe('{"code":"X"}');
   });
 });

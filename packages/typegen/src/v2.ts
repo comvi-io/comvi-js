@@ -27,4 +27,4 @@ export { PlatformError, PlatformSource } from "./v2/platform";
 export type { PlatformSourceOptions } from "./v2/platform";
 
 export { unsafePathSegmentReason } from "./v2/segment";
-export { apiUrl, redactText, redactUrl } from "./v2/url";
+export { apiBase, apiUrl, redactText, redactUrl } from "./v2/url";

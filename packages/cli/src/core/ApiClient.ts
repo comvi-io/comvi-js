@@ -160,10 +160,9 @@ async function httpError(
     );
   }
 
-  // A body may repeat the route it was asked for, query and all.
-  const body = parseErrorBody(
-    redactText(await readBoundedText(response, signal).catch(() => ""), url),
-  );
+  const body = parseErrorBody(await readBoundedText(response, signal).catch(() => ""));
+  // A body may repeat the route it was asked for, query and all: redacted once decoded.
+  if (body.message) body.message = redactText(body.message, url);
   const details: Record<string, unknown> = { status: response.status, ...body };
   // A caller that does not retry itself (the MT job poller) still honours it.
   if (response.status === 429) {

@@ -7,7 +7,7 @@
  * The API key comes from the options or `COMVI_API_KEY`; it is sent as a Bearer token
  * and never appears in a message, an error or a file.
  */
-import { apiUrl, redactUrl } from "./url";
+import { apiBase, apiUrl, redactText, redactUrl } from "./url";
 import { parseWireSchema, type WireSchema } from "./wire";
 
 export interface PlatformSourceOptions {
@@ -88,9 +88,7 @@ export class PlatformSource {
         { config: true },
       );
     }
-    let end = base.length;
-    while (base[end - 1] === "/") end--;
-    this.baseUrl = base.slice(0, end);
+    this.baseUrl = apiBase(base);
     this.doFetch = options.fetch ?? globalThis.fetch;
   }
 
@@ -99,15 +97,16 @@ export class PlatformSource {
   }
 
   private async json(path: string, what: string, route: "project" | "schema"): Promise<unknown> {
+    const url = apiUrl(this.baseUrl, path);
     let response: Response;
     try {
-      response = await this.doFetch(apiUrl(this.baseUrl, path), { headers: this.headers() });
+      response = await this.doFetch(url, { headers: this.headers() });
     } catch (e) {
       // fetch reports every network failure as "fetch failed"; why sits on its cause.
       const why = (e as { cause?: { code?: unknown } }).cause?.code;
       const reason = typeof why === "string" ? ` (${why})` : "";
       throw new PlatformError(
-        `Cannot reach ${redactUrl(this.baseUrl)} for the ${what}: ${(e as Error).message}${reason}`,
+        `Cannot reach ${redactUrl(this.baseUrl)} for the ${what}: ${redactText((e as Error).message, url)}${reason}`,
         undefined,
         { cause: e, route },
       );
