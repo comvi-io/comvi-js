@@ -1,4 +1,5 @@
-import { promises as fs } from "fs";
+import { existsSync, mkdtempSync, promises as fs, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join, relative } from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TranslationSync } from "../src/core/TranslationSync";
@@ -17,6 +18,17 @@ function stubReversedDirectoryListing(): void {
     (
       (await readdir(path, options as never)) as unknown[]
     ).reverse()) as unknown as typeof fs.readdir);
+}
+
+/** Whether the temp directory's file system folds case (macOS and Windows defaults). */
+function caseInsensitiveFs(): boolean {
+  const probe = mkdtempSync(join(tmpdir(), "comvi-case-"));
+  try {
+    writeFileSync(join(probe, "a"), "");
+    return existsSync(join(probe, "A"));
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
 }
 
 describe("TranslationSync", () => {
@@ -771,7 +783,7 @@ describe("TranslationSync", () => {
       });
     });
 
-    it("puts a new locale beside the others: default/ when the tree keeps `default` there, the root otherwise", async () => {
+    it("updates default/<locale>.json in place, and puts a locale it lacks at the root, as 0.8.0 did", async () => {
       const response = {
         locales: ["en", "de"],
         namespaces: ["default"],
@@ -781,8 +793,11 @@ describe("TranslationSync", () => {
       await fs.mkdir(join(nested, "default"));
       await fs.writeFile(join(nested, "default", "en.json"), "{}\n");
       await makeSync(nested, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
-      expect((await fs.readdir(join(nested, "default"))).sort()).toEqual(["de.json", "en.json"]);
-      expect((await fs.readdir(nested)).sort()).toEqual(["default"]);
+      expect(await fs.readdir(join(nested, "default"))).toEqual(["en.json"]);
+      expect(JSON.parse(await fs.readFile(join(nested, "default", "en.json"), "utf-8"))).toEqual({
+        title: "Title",
+      });
+      expect((await fs.readdir(nested)).sort()).toEqual(["de.json", "default"]);
 
       // A mixed tree: each existing file keeps its place, a new locale goes to the root.
       const mixed = await makeTempDir("comvi-cli-dup");
@@ -806,6 +821,44 @@ describe("TranslationSync", () => {
       await makeSync(flat, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
       expect((await fs.readdir(flat)).sort()).toEqual(["de.json", "en.json"]);
     });
+
+    // Codex review (A): on a case-insensitive file system `default/en.json` also finds `Default/en.json`.
+    it("never takes Default/<locale>.json, another namespace's file, for default/<locale>.json", async () => {
+      const dir = await makeTempDir("comvi-cli-dup");
+      await fs.mkdir(join(dir, "Default"));
+      await fs.writeFile(join(dir, "Default", "en.json"), '{"other":"Other"}\n');
+      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+      await sync.writeTranslations(DEFAULT_EN);
+
+      expect(await fs.readFile(join(dir, "Default", "en.json"), "utf-8")).toBe(
+        '{"other":"Other"}\n',
+      );
+      expect(JSON.parse(await fs.readFile(join(dir, "en.json"), "utf-8"))).toEqual({
+        title: "Title",
+      });
+    });
+
+    it.skipIf(!caseInsensitiveFs())(
+      "refuses a path another namespace's file holds under another case, on a case-insensitive file system",
+      async () => {
+        const dir = await makeTempDir("comvi-cli-dup");
+        await fs.mkdir(join(dir, "Admin"));
+        await fs.writeFile(join(dir, "Admin", "en.json"), '{"other":"Other"}\n');
+        const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
+
+        await expect(
+          sync.writeTranslations({
+            locales: ["en"],
+            namespaces: ["admin"],
+            translations: { en: { admin: { a: "A" } } },
+          }),
+        ).rejects.toThrow(`${join(dir, "Admin", "en.json")} holds namespace "Admin", locale "en"`);
+        expect(await fs.readFile(join(dir, "Admin", "en.json"), "utf-8")).toBe(
+          '{"other":"Other"}\n',
+        );
+      },
+    );
 
     it("refuses when both files already exist, and the catalog path of either", async () => {
       const dir = await makeTempDir("comvi-cli-dup");

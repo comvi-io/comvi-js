@@ -149,7 +149,9 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
     // The source goes with any locale filter: the new keys are in it.
     locale: targets ? [...targets, source].join(",") : undefined,
     ns: namespaces?.join(","),
-    forceMode,
+    // The flag as given (the config's value is read by the push itself): only a flag makes a
+    // preview fail on a conflict.
+    forceMode: options.forceMode || undefined,
     allowEmpty: true,
   };
   const pushDeps = { config, apiClient: api, log: say, layoutChecked: true };
@@ -173,11 +175,13 @@ async function runTranslate(options: TranslateOptions): Promise<number> {
       // namespace on the platform yet, its count would cover the others.
       const preview = counted && counted.length === 0 ? emptyCount(checked) : checked;
       let pushed: number | undefined;
+      let aborted: number | undefined;
       if (options.push) {
         const result = await runPush({ ...pushOptions, dryRun: true }, pushDeps);
         pushed = pairsPushWouldAdd(result, source, targets, forceMode);
+        if (result.status === "preview" && result.wouldAbort) aborted = result.diff.conflicts;
       }
-      return reportDryRun(preview, pushed, maxPairs, json, say);
+      return reportDryRun(preview, pushed, maxPairs, json, say, aborted);
     } catch (error) {
       return fatal(error);
     }
@@ -853,10 +857,21 @@ function reportDryRun(
   maxPairs: number | undefined,
   json: boolean,
   say: (line: string) => void,
+  /** Conflicts the push preview found under the flag `--force-mode abort`. */
+  aborted?: number,
 ): number {
   const count = preview.pairs.toTranslate;
   const errors: RunError[] = [];
   let exitCode = 0;
+  if (aborted !== undefined) {
+    exitCode = EXIT_FAILURE;
+    errors.push({
+      type: "conflict",
+      message:
+        `--force-mode abort would stop the push: ${aborted === 1 ? "1 value conflicts" : `${aborted} values conflict`} ` +
+        "with the platform. Nothing was pushed or translated.",
+    });
+  }
   let warning: string | undefined;
   const limit = maxPairs ?? Infinity;
   if (count > limit) {

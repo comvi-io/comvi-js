@@ -199,6 +199,22 @@ describe("push", () => {
     expect(http.paths()).not.toContain(PATHS.commit);
   });
 
+  // Codex review (D): the preview asks the platform for the project's spelling, as the push does.
+  it("--dry-run --locale pt_br reads the remote catalog of pt-BR, and its conflict exits 1", async () => {
+    await write("locales/pt_br.json", { greeting: "Olá (local)" });
+    http = stubFetch({
+      ...BASE,
+      [PATHS.translations]: {
+        body: { locales: ["pt-BR"], namespaces: { default: { "pt-BR": { greeting: "Olá" } } } },
+      },
+    });
+
+    expect(
+      await run(createPushCommand(), ["--force-mode", "abort", "--dry-run", "--locale", "pt_br"]),
+    ).toBe(1);
+    expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("pt-BR");
+  });
+
   it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
     http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
 

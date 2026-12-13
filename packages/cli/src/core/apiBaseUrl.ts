@@ -21,11 +21,35 @@ export function isApiUrl(value: string): boolean {
 }
 
 /**
- * The server root the CLI appends `/v1/…` to. A URL copied from the API docs ends with `/v1`;
- * kept, it sent every request to `/v1/v1/…`.
+ * The base the CLI appends `/v1/…` to, from a URL `isApiUrl` accepted. A URL whose whole path is
+ * `/v1` (copied from the API docs) is its server root; kept, it sent every request to
+ * `/v1/v1/…`. Any other path is a prefix (a proxy at `/api/v1`) and is kept.
  */
 export function apiRoot(value: string): string {
-  return value.replace(/\/+$/, "").replace(/\/v1$/i, "");
+  const url = new URL(value);
+  if (/^\/v1\/?$/i.test(url.pathname) && !url.search && !url.hash) return url.origin;
+  return value.replace(/\/+$/, "");
+}
+
+/** `apiRoot`, saying so on stderr when it dropped a `/v1`. Called once, where the URL enters. */
+export function apiRootNoticed(value: string): string {
+  const root = apiRoot(value);
+  if (root !== value.replace(/\/+$/, "")) {
+    console.error(
+      `ℹ  ${redactUrl(value)} ends with /v1, which the CLI adds itself: using ${redactUrl(root)}`,
+    );
+  }
+  return root;
+}
+
+/** A URL for a message: origin and path, never a query or fragment (a gateway token may sit there). */
+export function redactUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    return `${url.origin}${url.pathname === "/" ? "" : url.pathname}`;
+  } catch {
+    return value;
+  }
 }
 
 /** What a refused value is told it must be. */

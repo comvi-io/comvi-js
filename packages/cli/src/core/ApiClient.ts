@@ -19,7 +19,7 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl, redactUrl } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
@@ -462,7 +462,7 @@ export class ApiClient {
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
             throw isAbort
               ? error
-              : unreachable(error, opts.failure, this.apiBaseUrl, opts.unansweredHint);
+              : unreachable(error, opts.failure, redactUrl(this.apiBaseUrl), opts.unansweredHint);
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -482,7 +482,7 @@ export class ApiClient {
 
           const retryable = retryTransient && (response.status === 429 || response.status >= 500);
           if (!(retryable && attempt < MAX_RETRIES)) {
-            throw await httpError(response, opts, controller.signal, this.apiBaseUrl);
+            throw await httpError(response, opts, controller.signal, redactUrl(this.apiBaseUrl));
           }
           retryAfterMs = retryDelayMs(response, attempt + 1);
           await discardBody(response);

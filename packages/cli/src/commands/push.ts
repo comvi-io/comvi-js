@@ -282,11 +282,15 @@ export async function runPush(
     return { status: "empty" };
   }
 
+  // The platform's spelling of a --locale filter (pt_br → pt-BR), as the commit sends it.
+  const remoteLocales =
+    locales && projectLocales !== undefined ? Object.keys(translations) : locales;
+
   if (options.dryRun) {
     log("\n📦 Push preview (dry run):");
 
     const remoteTranslations = await apiClient.fetchTranslations({
-      locales,
+      locales: remoteLocales,
       namespaces,
     });
 
@@ -328,7 +332,7 @@ export async function runPush(
   let preloadedRemote;
   if (forceMode === "ask") {
     const remoteTranslations = await apiClient.fetchTranslations({
-      locales,
+      locales: remoteLocales,
       namespaces,
     });
     preloadedRemote = remoteTranslations;

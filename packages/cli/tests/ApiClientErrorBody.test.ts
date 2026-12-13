@@ -185,4 +185,25 @@ describe("ApiClient surfaces the platform's error body", () => {
     );
     expect(message).not.toContain("translations:write");
   });
+
+  // Codex review (F): a gateway token in the base URL's query never reaches a message.
+  it("names the server by origin and path only, never its query", async () => {
+    const gated = new ApiClient({
+      apiKey: "k",
+      apiBaseUrl: "https://api.test.com/gw?token=s3cret#frag",
+      timeout: 1000,
+    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(failure(401, "Unauthorized", ""));
+    fetchMock.mockResolvedValueOnce(failure(404, "Not Found", JSON.stringify({ message: "nope" })));
+
+    const messages = [
+      (await rejectionOf(gated.validateApiKey())).message,
+      (await rejectionOf(gated.fetchTranslations())).message,
+    ];
+
+    expect(messages[0]).toContain("Invalid API key: https://api.test.com/gw rejected it (401)");
+    expect(messages[1]).toContain(". https://api.test.com/gw has no such route");
+    expect(messages.join("\n")).not.toMatch(/s3cret|frag/);
+  });
 });

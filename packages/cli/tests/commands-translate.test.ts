@@ -745,6 +745,27 @@ describe("comvi translate", () => {
       ]);
     });
 
+    // Codex review (E): the push preview's abort is the run's outcome too.
+    it("--force-mode abort with a conflict in the push preview: exit 1, an error, ok false", async () => {
+      serve({
+        [PATHS.fill]: contract.fill.dryRun,
+        [PATHS.translations]: translationsBody({ en: { greeting: "Hi" }, de: {}, uk: {} }),
+      });
+
+      expect(await translate(["--dry-run", "--force-mode", "abort", "--format", "json"])).toBe(1);
+
+      const report = JSON.parse(output.log.find((line) => line.includes('"dryRun"'))!);
+      expect(report.ok).toBe(false);
+      expect(report.errors).toEqual([
+        {
+          type: "conflict",
+          message:
+            "--force-mode abort would stop the push: 1 value conflicts with the platform. Nothing was pushed or translated.",
+        },
+      ]);
+      expect(http.paths()).not.toContain(PATHS.commit);
+    });
+
     it("--no-push prints only the platform line", async () => {
       serve({ [PATHS.fill]: contract.fill.dryRun });
 

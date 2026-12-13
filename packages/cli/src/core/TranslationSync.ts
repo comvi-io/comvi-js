@@ -469,7 +469,26 @@ export class TranslationSync {
       if (!existing.has(slot)) existing.set(slot, new Set());
       existing.get(slot)!.add(resolve(filePath));
     }
+    const byFoldedPath = new Map(
+      files.map((file) => [resolve(file.filePath).normalize("NFC").toLowerCase(), file]),
+    );
     for (const { locale, namespace, filePath } of planned) {
+      // Another slot's file under another case is this very file where the file system folds case.
+      const other = byFoldedPath.get(filePath.normalize("NFC").toLowerCase());
+      if (
+        other &&
+        resolve(other.filePath) !== filePath &&
+        (other.namespace !== namespace || other.locale !== locale) &&
+        existsSync(filePath)
+      ) {
+        throw new TypegenError(
+          `${other.filePath} holds namespace ${JSON.stringify(other.namespace)}, locale ` +
+            `${JSON.stringify(other.locale)}: on this case-insensitive file system, writing namespace ` +
+            `${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)} to ${filePath} would replace it. ` +
+            "Rename one of them.",
+          ErrorCodes.VALIDATION_FAILED,
+        );
+      }
       const owners = [
         ...new Set([...(existing.get(`${namespace}\u0000${locale}`) ?? []), filePath]),
       ].sort();
@@ -720,29 +739,29 @@ export class TranslationSync {
   }
 
   /**
-   * `<locale>.json`, or `default/<locale>.json` where the tree already keeps it: readers take
-   * both, so a write goes to the file that holds the catalog, and a new locale goes where the
-   * others are.
+   * `<locale>.json`, or `default/<locale>.json` when that file alone holds the catalog: readers
+   * take both, so a pull updates it in place. Judged from the directory listing, never `exists`:
+   * a case-insensitive file system finds `Default/en.json` for `default/en.json`. A locale the
+   * tree lacks goes to the root, as before.
    */
   private defaultNamespaceFile(locale: string, defaultNamespace: string): string {
     const file = `${locale}.${this.format}`;
-    const root = join(this.translationsPath, file);
-    const nested = join(this.translationsPath, defaultNamespace, file);
-    if (existsSync(root)) return root;
-    if (existsSync(nested)) return nested;
-    const jsonFiles = (dir: string) => {
+    const names = (dir: string): string[] => {
       try {
-        return readdirSync(dir, { withFileTypes: true }).some(
-          (entry) => entry.isFile() && parseDefaultNamespaceFile(entry.name, this.format),
-        );
+        return readdirSync(dir);
       } catch {
-        return false;
+        return [];
       }
     };
-    return jsonFiles(join(this.translationsPath, defaultNamespace)) &&
-      !jsonFiles(this.translationsPath)
-      ? nested
-      : root;
+    const rootNames = names(this.translationsPath);
+    if (
+      !rootNames.includes(file) &&
+      rootNames.includes(defaultNamespace) &&
+      names(join(this.translationsPath, defaultNamespace)).includes(file)
+    ) {
+      return join(this.translationsPath, defaultNamespace, file);
+    }
+    return join(this.translationsPath, file);
   }
 
   /**

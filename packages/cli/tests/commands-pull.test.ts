@@ -137,28 +137,32 @@ describe("comvi pull", () => {
     });
 
     expect(await runPull(["-c", configPath])).toBe(0);
+    expect(output.stderr).toContain(
+      `ℹ  ${url} ends with /v1, which the CLI adds itself: using ${API_BASE_URL}`,
+    );
     expect(http.paths()).not.toContainEqual(expect.stringMatching(/^\/v1\/v1\//));
     expect(http.paths()).toContain(PATHS.translations);
   });
 
-  it("drops /v1 once: apiBaseUrl …/v1/v1 requests …/v1/v1/translations", async () => {
+  it("keeps a path that is more than /v1: apiBaseUrl …/api/v1 requests …/api/v1/v1/translations", async () => {
     const configPath = await writeConfig({
       translationsPath: localesDir,
-      apiBaseUrl: `${API_BASE_URL}/v1/v1`,
+      apiBaseUrl: `${API_BASE_URL}/api/v1`,
     });
     http = stubFetch({
-      "/v1/v1/project": { body: { id: PROJECT_ID } },
-      [`/v1/v1/projects/${PROJECT_ID}/namespaces`]: {
+      "/api/v1/v1/project": { body: { id: PROJECT_ID } },
+      [`/api/v1/v1/projects/${PROJECT_ID}/namespaces`]: {
         body: [{ namespace: "default", isDefault: true }],
       },
-      [`/v1/v1/projects/${PROJECT_ID}/schema/v2`]: { body: WIRE_SCHEMA },
-      "/v1/v1/translations": {
+      [`/api/v1/v1/projects/${PROJECT_ID}/schema/v2`]: { body: WIRE_SCHEMA },
+      "/api/v1/v1/translations": {
         body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
       },
     });
 
     expect(await runPull(["-c", configPath])).toBe(0);
-    expect(http.paths()).toContain("/v1/v1/translations");
+    expect(http.paths()).toContain("/api/v1/v1/translations");
+    expect(output.stderr).not.toContain("ends with /v1");
   });
 
   it("writes one file per locale and namespace, flattening the project default namespace", async () => {

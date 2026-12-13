@@ -1,6 +1,6 @@
 import {
   API_URL_RULE,
-  apiRoot,
+  apiRootNoticed,
   envSource,
   isApiUrl,
   KEY_DESTINATION_FIX,
@@ -107,7 +107,7 @@ export function createInitCommand(): Command {
           console.error(`✗ Invalid API base URL (${from}): it must be ${API_URL_RULE}`);
           await exitFlushed(EXIT_VALIDATION);
         }
-        const apiUrl = apiRoot(givenUrl);
+        const apiUrl = apiRootNoticed(givenUrl);
 
         // The template the next pull or push would refuse is refused here, before it is written.
         try {
