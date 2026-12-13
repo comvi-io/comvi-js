@@ -11,11 +11,12 @@ export function serverOf(value: string): string {
 }
 
 /**
- * `text` with every URL and every `/path` in it replaced: a server's error message or a network
- * error may repeat the address or the route it was asked for, token and all.
+ * `text` with every URL, `/path` and `?query` in it replaced: a server's error message or a
+ * network error may repeat the address, the route or one parameter it was asked for, token and all.
  */
 export function scrubUrls(text: string): string {
   return text
     .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]*/gi, "<url>")
-    .replace(/(^|[\s:="'([])\/[^\s"'<>)\]]*/g, "$1<path>");
+    .replace(/(^|[\s:="'([])\/[^\s"'<>)\]]*/g, "$1<path>")
+    .replace(/[?&][^\s"'<>=&?]+=[^\s"'<>]*/g, "<query>");
 }

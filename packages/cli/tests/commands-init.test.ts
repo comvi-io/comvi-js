@@ -193,6 +193,19 @@ describe("comvi init", () => {
     },
   );
 
+  // CodeRabbit: a blank key fails before any request; the URL is not to blame.
+  it("says a blank --api-key is empty, not that the URL looks wrong", async () => {
+    http = stubFetch({});
+
+    await createInitCommand().parseAsync(["--api-key", "   "], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr.trimEnd().split("\n").at(-1)).toBe(
+      "⚠  .comvirc.json is written, but the API key was not validated: the API key is empty. Fix it, then run 'comvi pull'.",
+    );
+    expect(output.stderr).not.toContain("the API URL looks wrong");
+  });
+
   // QA: a base URL ending in /v1 sends requests to /v1/v1/…. 0.8.0 kept the URL; so does 0.8.1,
   // and says so.
   it("writes an --api-url ending in /v1 as given and warns that requests go to /v1/v1/…", async () => {

@@ -70,4 +70,11 @@ describe("serverOf / scrubUrls", () => {
       ),
     ).toBe("Route GET:<path> not found; see <url> (code X) at path <path>");
   });
+
+  // CodeRabbit: a body may repeat one parameter of the query, without the URL around it.
+  it("takes out a query or one parameter of it repeated alone", () => {
+    expect(scrubUrls("Bad value in ?token=s3cret&locales=en")).toBe("Bad value in <query>");
+    expect(scrubUrls("Unknown parameter &token=s3cret.")).toBe("Unknown parameter <query>");
+    expect(scrubUrls("Is it 1 = 1? Yes & no")).toBe("Is it 1 = 1? Yes & no");
+  });
 });
