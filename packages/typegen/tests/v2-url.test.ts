@@ -49,6 +49,13 @@ describe("scrubUrls", () => {
       "Bad token=s3cret for locales=en,de and namespaces=admin",
       "Bad <query> for <query> and <query>",
     ],
+    // Decoded, the value holds `&x=y`: the whole pair goes before the generic query pass.
+    [
+      "https://api.test/gw?token=abc%26x%3Dy&v=1",
+      "Bad token=abc&x=y and v=1",
+      "Bad <query> and <query>",
+    ],
+    ["https://api.test/gw?token=abc%26x%3Dy&v=1", "Bad /gw?token=abc&x=y", "Bad <path>"],
   ])("takes each name=value of the request's query out: %s", (url, text, scrubbed) => {
     expect(scrubUrls(text, url)).toBe(scrubbed);
   });

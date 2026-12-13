@@ -17,16 +17,21 @@ export function serverOf(value: string): string {
  * wherever it stands.
  */
 export function scrubUrls(text: string, ...urls: string[]): string {
-  let scrubbed = replaceSchemeUrls(text)
+  // A known pair goes first, as a mark the later passes keep inside their token.
+  let marked = text;
+  const pairs = [...new Set(urls.flatMap(queryPairs))].sort((a, b) => b.length - a.length);
+  for (const pair of pairs) marked = marked.split(pair).join(PAIR);
+  return replaceSchemeUrls(marked)
     .replace(
       /(^|[\s:="'([])\/[^\s"'<>]*/g,
       (match: string, before: string) => `${before}<path>${closing(match.slice(before.length))}`,
     )
-    .replace(/[?&][^\s"'<>=&?]+=[^\s"'<>]*/g, "<query>");
-  const pairs = [...new Set(urls.flatMap(queryPairs))].sort((a, b) => b.length - a.length);
-  for (const pair of pairs) scrubbed = scrubbed.split(pair).join("<query>");
-  return scrubbed;
+    .replace(/[?&][^\s"'<>=&?]+=[^\s"'<>]*/g, "<query>")
+    .split(PAIR)
+    .join("<query>");
 }
+
+const PAIR = "\u0001";
 
 /**
  * The `)` and `]` a path token ends with when the token opens none: they close the text around
