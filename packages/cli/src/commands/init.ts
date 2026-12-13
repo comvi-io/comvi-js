@@ -202,6 +202,7 @@ export function createInitCommand(): Command {
                 console.error(
                   `⚠  API key validation failed (${failureReason(error)}): ${error.message}`,
                 );
+                console.log("   You can still create the config and fix the API key later.");
               }
             }
           }

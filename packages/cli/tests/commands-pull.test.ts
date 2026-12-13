@@ -219,9 +219,38 @@ describe("comvi pull", () => {
     });
   });
 
+  // 0.8.0 differential: a translationsPath that is a file, with a nested fileTemplate.
+  // 0.8.0: the dry run exits 0; the pull fails to create the directory (exit 1).
+  it.each([
+    [["--no-schema"], 1],
+    [["--no-schema", "--dry-run"], 0],
+  ])(
+    "0.8.0: a translationsPath that is a file, {languageTag}/{namespace}.json, %j: exit %i, nothing written",
+    async (flags, exitCode) => {
+      const file = join(root, "locales-file");
+      await fs.writeFile(file, "plain\n", "utf-8");
+      const configPath = await writeConfig({
+        translationsPath: file,
+        fileTemplate: "{languageTag}/{namespace}.json",
+      });
+      http = stubFetch({
+        ...DEFAULT_NAMESPACE_ROUTES,
+        [PATHS.translations]: {
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+        },
+      });
+
+      const code = await runPull(["-c", configPath, ...flags]);
+
+      expect(code).toBe(exitCode);
+      expect(await fs.readFile(file, "utf-8")).toBe("plain\n");
+      expect((await fs.readdir(root)).sort()).toEqual([".comvirc.json", "locales-file"]);
+    },
+  );
+
   // QA 2026-12-12: catalogs in default/<locale>.json. The pull is refused as in 0.8.0 (exit 4,
   // nothing written), and the message now says where `default` goes and what to move.
-  it("refuses a tree with default/<locale>.json as 0.8.0 did, saying to move its files to the root", async () => {
+  it("refuses a tree with default/<locale>.json as 0.8.0 did, saying to move that file to the root", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     await fs.mkdir(join(localesDir, "default"), { recursive: true });
     await fs.writeFile(join(localesDir, "default", "en.json"), '{"greeting":"Old"}', "utf-8");
@@ -237,7 +266,7 @@ describe("comvi pull", () => {
       `${join(localesDir, "default", "en.json")} holds namespace "default", locale "en", but pull and translate write that namespace to ${join(localesDir, "en.json")}`,
     );
     expect(output.stderr).toContain(
-      `Move the files of ${join(localesDir, "default")} to ${localesDir} and run the command again.`,
+      `Move ${join(localesDir, "default", "en.json")} to ${join(localesDir, "en.json")} and run the command again.`,
     );
     expect((await fs.readdir(localesDir)).sort()).toEqual(["default"]);
     expect(await fs.readFile(join(localesDir, "default", "en.json"), "utf-8")).toBe(

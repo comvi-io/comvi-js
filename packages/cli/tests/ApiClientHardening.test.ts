@@ -558,7 +558,7 @@ describe("ApiClient hardening", () => {
         }),
       ).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to push translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running.* If the request reached the platform, the push may have been applied; running it again is safe\.$/,
+          /^Failed to push translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running.* If the request reached the platform, the push may have been applied: check with 'comvi pull --dry-run' before pushing again\.$/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });

@@ -196,30 +196,31 @@ describe("push", () => {
     },
   );
 
-  // Codex review (D): the preview asks the platform for the project's spelling, as the push does.
-  it("--dry-run --locale pt_br reads the remote catalog of pt-BR, and finds its conflict", async () => {
-    await write("locales/pt_br.json", { greeting: "Olá (local)" });
-    http = stubFetch({
-      ...BASE,
-      [PATHS.translations]: {
-        body: { locales: ["pt-BR"], namespaces: { default: { "pt-BR": { greeting: "Olá" } } } },
-      },
-    });
+  // 0.8.0 differential: a --locale in another spelling is previewed as 0.8.0 did (request and counts).
+  it.each([
+    ["pt_br", "pt_br", 0],
+    ["en,pt_br", "en,pt_br", 1],
+  ])(
+    "0.8.0: push --dry-run --locale %s sends the same request and prints the same counts",
+    async (locale, asked, created) => {
+      await write("locales/pt_br.json", { greeting: "Olá (local)" });
+      http = stubFetch({
+        ...BASE,
+        [PATHS.translations]: {
+          body: { locales: ["pt-BR"], namespaces: { default: { "pt-BR": { greeting: "Olá" } } } },
+        },
+      });
 
-    expect(
-      await run(createPushCommand(), ["--force-mode", "abort", "--dry-run", "--locale", "pt_br"]),
-    ).toBe(0);
-    expect(output.stderr).toContain("1 conflicting value");
-    expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("pt-BR");
-  });
+      const code = await run(createPushCommand(), ["--dry-run", "--locale", locale]);
 
-  // Codex review 2 (M2): a requested locale with no local file stays in the preview's request.
-  it("--dry-run --locale en,pt_br asks for both, though only en has a local file", async () => {
-    http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
-
-    expect(await run(createPushCommand(), ["--dry-run", "--locale", "en,pt_br"])).toBe(0);
-    expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("en,pt-BR");
-  });
+      expect(code).toBe(0);
+      expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe(asked);
+      expect(output.log.filter((line) => /New values|Changed values/.test(line))).toEqual([
+        `  ✅ New values: ${created}`,
+        "  ⚠️  Changed values: 1 (they conflict with the platform)",
+      ]);
+    },
+  );
 
   it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
     http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });

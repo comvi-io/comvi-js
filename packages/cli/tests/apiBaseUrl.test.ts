@@ -46,6 +46,9 @@ describe("warnApiV1", () => {
     ["https://api.comvi.io", false],
     ["https://api.comvi.io/v1x", false],
     ["https://api.comvi.io/?next=/v1", false],
+    ["https://api.comvi.io?token=x/v1", false],
+    ["https://api.comvi.io/gw#/v1", false],
+    ["https://api.comvi.io/v1?token=x", true],
   ])("%s → warns: %s", (url, warns) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     warnApiV1(url);

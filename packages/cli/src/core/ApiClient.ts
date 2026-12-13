@@ -732,7 +732,8 @@ export class ApiClient {
             forbidden: "Access denied to this project",
             scopeHint: "comvi push needs an API key with the translations:write scope.",
             unansweredHint:
-              "If the request reached the platform, the push may have been applied; running it again is safe.",
+              "If the request reached the platform, the push may have been applied: check with " +
+              "'comvi pull --dry-run' before pushing again.",
             restrictedHint:
               "A key limited to some locales cannot create a namespace: the push names a namespace the project does not have yet. " +
               "Create it with a key without locale limits (push it once with that key, or add it in the project), then push again.",
@@ -811,7 +812,7 @@ export class ApiClient {
       if (error instanceof Error && error.name === "AbortError") {
         throw new TypegenError(
           `Push timed out after ${this.commitTimeout}ms: the platform may still have applied it. ` +
-            "It is safe to re-run the same push; raise COMVI_TIMEOUT_MS for a very large catalog.",
+            "Check with 'comvi pull --dry-run' before pushing again; raise COMVI_TIMEOUT_MS for a very large catalog.",
           ErrorCodes.API_TIMEOUT,
           error,
         );

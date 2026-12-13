@@ -17,7 +17,7 @@ import type {
 } from "../types";
 import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { findLocale, resolveLocales } from "../utils/locales";
+import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
 import { guardConsole } from "../utils/printable";
 
@@ -280,18 +280,11 @@ export async function runPush(
     return { status: "empty" };
   }
 
-  // The platform's spelling of a --locale filter (pt_br → pt-BR); a locale with no local file
-  // stays in it, as in 0.8.0.
-  const remoteLocales =
-    locales && projectLocales !== undefined
-      ? [...new Set(locales.map((locale) => findLocale(locale, projectLocales) ?? locale))]
-      : locales;
-
   if (options.dryRun) {
     log("\n📦 Push preview (dry run):");
 
     const remoteTranslations = await apiClient.fetchTranslations({
-      locales: remoteLocales,
+      locales,
       namespaces,
     });
 
@@ -329,7 +322,7 @@ export async function runPush(
   let preloadedRemote;
   if (forceMode === "ask") {
     const remoteTranslations = await apiClient.fetchTranslations({
-      locales: remoteLocales,
+      locales,
       namespaces,
     });
     preloadedRemote = remoteTranslations;

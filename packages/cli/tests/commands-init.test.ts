@@ -193,6 +193,32 @@ describe("comvi init", () => {
     },
   );
 
+  // 0.8.0 differential: a rejected key prints the same stdout as 0.8.0 (the reason goes to stderr).
+  it("0.8.0: a 401 prints the same stdout, the hint line included", async () => {
+    http = stubFetch(REJECTED_KEY_ROUTES);
+
+    await createInitCommand().parseAsync(["--api-key", "k"], { from: "user" });
+
+    expect(output.stdout.split(cwd).join("<cwd>").split("\n")).toEqual([
+      "🔄 Validating API key...",
+      "   You can still create the config and fix the API key later.",
+      "✓ Created configuration file: <cwd>/.comvirc.json",
+      "",
+      "⚠  The API key is not written to .comvirc.json (it is committed). Set COMVI_API_KEY:",
+      "   export COMVI_API_KEY=your_api_key_here",
+      "",
+      "   Or add to .env file (keep it out of git):",
+      "   COMVI_API_KEY=your_api_key_here",
+      "",
+      "Next steps:",
+      "  1. Set COMVI_API_KEY environment variable",
+      "  2. Run 'comvi typegen' to generate types",
+      "     (or 'comvi typegen --watch' for real-time updates)",
+      "  3. Run 'comvi pull' to download translations",
+      "  4. Run 'comvi push' to upload translations",
+    ]);
+  });
+
   // CodeRabbit: a blank key fails before any request; the URL is not to blame.
   it("says a blank --api-key is empty, not that the URL looks wrong", async () => {
     http = stubFetch({});

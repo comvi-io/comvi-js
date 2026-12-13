@@ -461,7 +461,15 @@ export class TranslationSync {
     planned: PlannedWrite[],
     defaultNamespace: string,
   ): Promise<void> {
-    const files = await this.findTranslationFiles(defaultNamespace);
+    let files: Array<{ locale: string; namespace: string; filePath: string }>;
+    try {
+      files = await this.findTranslationFiles(defaultNamespace);
+    } catch (error) {
+      // A directory that is a file: there is no tree to compare, and the write says why.
+      const cause = error instanceof TypegenError ? error.cause : error;
+      if ((cause as NodeJS.ErrnoException | undefined)?.code === "ENOTDIR") return;
+      throw error;
+    }
     const existing = new Map<string, Set<string>>();
     for (const { locale, namespace, filePath } of files) {
       const slot = `${namespace}\u0000${locale}`;
@@ -485,7 +493,7 @@ export class TranslationSync {
             `${nested[0]} holds namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}, ` +
               `but pull and translate write that namespace to ${filePath}: with the default ` +
               `fileTemplate, <locale>.json at the root is the namespace ${JSON.stringify(namespace)}. ` +
-              `Move the files of ${dirname(nested[0]!)} to ${resolve(this.translationsPath)} and run the command again.`,
+              `Move ${nested[0]} to ${filePath} and run the command again.`,
             ErrorCodes.VALIDATION_FAILED,
           );
         }

@@ -750,7 +750,7 @@ describe("TranslationSync", () => {
       translations: { en: { default: { title: "Title" } } },
     };
 
-    it("refuses to write en.json beside default/en.json, says to move default/, and writes nothing", async () => {
+    it("refuses to write en.json beside default/en.json, says to move that file, and writes nothing", async () => {
       const dir = await makeTempDir("comvi-cli-dup");
       await fs.mkdir(join(dir, "default"));
       await fs.writeFile(join(dir, "default", "en.json"), '{"old":"Old"}\n');
@@ -770,8 +770,8 @@ describe("TranslationSync", () => {
         expect((error as TypegenError).message).toBe(
           `${join(dir, "default", "en.json")} holds namespace "default", locale "en", but pull and ` +
             `translate write that namespace to ${join(dir, "en.json")}: with the default fileTemplate, ` +
-            `<locale>.json at the root is the namespace "default". Move the files of ` +
-            `${join(dir, "default")} to ${dir} and run the command again.`,
+            `<locale>.json at the root is the namespace "default". Move ` +
+            `${join(dir, "default", "en.json")} to ${join(dir, "en.json")} and run the command again.`,
         );
       }
       expect((await fs.readdir(dir)).sort()).toEqual(["default"]);
@@ -849,27 +849,26 @@ describe("TranslationSync", () => {
     expect(result.translations).toEqual({});
   });
 
-  it("reports a translations path that is a file as invalid input, for readers and writers (QA: raw ENOTDIR, exit 1)", async () => {
+  // QA: a raw ENOTDIR, exit 1. Readers say so (exit 4); a write fails creating the directory, as in 0.8.0.
+  it("reports a translations path that is a file as invalid input when reading it", async () => {
     const dir = await makeTempDir("comvi-cli-sync");
     const filePath = join(dir, "not-a-directory");
     await fs.writeFile(filePath, "plain file\n");
 
     for (const sync of [makeSync(filePath), makeSync(join(filePath, "sub"))]) {
-      for (const attempt of [
-        () => sync.readTranslations(),
-        () =>
-          sync.writeTranslations({
-            locales: ["en"],
-            namespaces: ["default"],
-            translations: { en: { default: { a: "A" } } },
-          }),
-      ]) {
-        const error = await rejectionOf(attempt());
-        expect(error).toMatchObject({ code: ErrorCodes.INVALID_INPUT });
-        expect((error as Error).message).toMatch(
-          / is not a directory: point translationsPath \(or --path\)/,
-        );
-      }
+      const error = await rejectionOf(sync.readTranslations());
+      expect(error).toMatchObject({ code: ErrorCodes.INVALID_INPUT });
+      expect((error as Error).message).toMatch(
+        / is not a directory: point translationsPath \(or --path\)/,
+      );
+      const written = await rejectionOf(
+        sync.writeTranslations({
+          locales: ["en"],
+          namespaces: ["default"],
+          translations: { en: { default: { a: "A" } } },
+        }),
+      );
+      expect(written).toMatchObject({ code: ErrorCodes.FS_MKDIR_FAILED });
     }
   });
 
