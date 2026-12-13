@@ -114,36 +114,6 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-## Load the translations from Comvi
-
-To change a translation on the Comvi platform without rebuilding the app, load the catalogs
-with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
-Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
-
-```tsx title="src/main.tsx" check=group=react-cdn
-import { createRoot } from "react-dom/client";
-import { cdn, createI18n, I18nProvider } from "@comvi/react";
-import App from "./App";
-
-const i18n = createI18n({
-  locale: "en",
-  fallbackLocale: "en",
-  loader: cdn("https://cdn.comvi.io/<project-token>"),
-});
-createRoot(document.getElementById("root")!).render(
-  <I18nProvider i18n={i18n} loading={<p>Loading…</p>}>
-    <App />
-  </I18nProvider>,
-);
-```
-
-`loading` renders until the first catalog has loaded or failed.
-
-The endpoint is public, so the app needs no API key and no project ID. `api(base, { key })`
-reads the same catalogs from the platform API with a key that has the **Read translations**
-scope; use it on a server or in a script, never in a browser bundle. Step by step, with a bundled
-copy for when the CDN cannot answer: [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi).
-
 ## Catch a wrong key before the app runs
 
 The Vite plugin reads the catalogs and writes a type declaration for them:
@@ -280,6 +250,38 @@ each count:
 
 `select`, ordinals and exact values such as `=0` are in
 [Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```tsx title="src/main.tsx" check=group=react-cdn
+import { createRoot } from "react-dom/client";
+import { cdn, createI18n, I18nProvider } from "@comvi/react";
+import App from "./App";
+
+const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+createRoot(document.getElementById("root")!).render(
+  <I18nProvider i18n={i18n} loading={<p>Loading…</p>}>
+    <App />
+  </I18nProvider>,
+);
+```
+
+`loading` renders until the first catalog has loaded or failed.
+
+The endpoint is public, so the app needs no API key and no project ID.
+`api("https://api.comvi.io", { key })` reads the same catalogs from the platform
+API with a key that has the **Read translations** scope. The API is rate-limited and slower than the CDN, so production reads from the CDN; keep
+`api()` for scripts and development, and never put the key in a browser bundle. Step by step:
+[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
+[`cdn()` and `api()`](https://comvi.io/docs/i18n/api/core-cdn).
 
 ## When the app grows
 
