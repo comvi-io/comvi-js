@@ -147,4 +147,27 @@ describe("ApiClient surfaces the platform's error body", () => {
         "https://api.test.com has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.",
     );
   });
+
+  // A key limited to some locales may not create a namespace (platform #388): its 403 is no scope problem.
+  it("explains a push refused for a locale-restricted key, without the scope advice", async () => {
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        403,
+        "Forbidden",
+        JSON.stringify({
+          code: "FORBIDDEN",
+          message: "This operation affects all locales and requires unrestricted project access",
+        }),
+      ),
+    );
+
+    const message = (await rejectionOf(push(client))).message;
+
+    expect(message).toContain("requires unrestricted project access");
+    expect(message).toContain(
+      "A key limited to some locales cannot create a namespace: the push names a namespace the project does not have yet. " +
+        "Create it with a key without locale limits (push it once with that key, or add it in the project), then push again.",
+    );
+    expect(message).not.toContain("translations:write");
+  });
 });

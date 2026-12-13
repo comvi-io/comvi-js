@@ -124,6 +124,8 @@ interface RequestJsonOptions {
   forbidden?: string;
   /** Appended to a 403: which command needs which API key scope. */
   scopeHint?: string;
+  /** Replaces `scopeHint` when the 403 says the key's locale limits forbid it. */
+  restrictedHint?: string;
   /** Overrides the client's read timeout for this request. */
   timeoutMs?: number;
 }
@@ -172,7 +174,10 @@ async function httpError(
         : "";
     const sentence = `${opts.forbidden}${reason}`;
     const stop = /[.!?…]$/u.test(sentence) ? "" : ".";
-    const hint = opts.scopeHint ? ` ${opts.scopeHint}` : "";
+    const restricted =
+      opts.restrictedHint && body.message?.includes("requires unrestricted project access");
+    const advice = restricted ? opts.restrictedHint : opts.scopeHint;
+    const hint = advice ? ` ${advice}` : "";
     return new TypegenError(
       `${sentence}${stop}${hint}`,
       ErrorCodes.API_AUTH_FAILED,
@@ -708,6 +713,9 @@ export class ApiClient {
             failure: "Failed to push translations",
             forbidden: "Access denied to this project",
             scopeHint: "comvi push needs an API key with the translations:write scope.",
+            restrictedHint:
+              "A key limited to some locales cannot create a namespace: the push names a namespace the project does not have yet. " +
+              "Create it with a key without locale limits (push it once with that key, or add it in the project), then push again.",
             timeoutMs: this.commitTimeout,
           },
         );
