@@ -107,7 +107,7 @@ export class PlatformSource {
       const why = (e as { cause?: { code?: unknown } }).cause?.code;
       const reason = typeof why === "string" ? ` (${why})` : "";
       throw new PlatformError(
-        `Cannot reach ${serverOf(this.baseUrl)} for the ${what}: ${scrubUrls((e as Error).message)}${reason}`,
+        `Cannot reach ${serverOf(this.baseUrl)} for the ${what}: ${scrubUrls((e as Error).message, this.baseUrl + path, this.baseUrl)}${reason}`,
         undefined,
         { cause: e, route },
       );

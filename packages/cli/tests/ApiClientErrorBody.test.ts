@@ -236,6 +236,44 @@ describe("ApiClient surfaces the platform's error body", () => {
     expect(messages.join("\n")).not.toMatch(/s3cret|\/gw/);
   });
 
+  // CodeRabbit: a body may repeat one parameter of the query alone, without `?` or `&`.
+  it.each([
+    [
+      "the credential, the only parameter",
+      "https://api.test.com/gw?token=s3cret",
+      undefined,
+      "Bad token=s3cret.",
+    ],
+    [
+      "the credential, beside locales and namespaces",
+      "https://api.test.com/gw?token=s3cret",
+      ["en", "de"],
+      "Bad token=s3cret with locales=en,de and namespaces=admin",
+    ],
+    [
+      "the request's own filters",
+      "https://api.test.com",
+      ["en", "de"],
+      "Bad locales=en,de and namespaces=admin",
+    ],
+  ])(
+    "takes a bare name=value of the query out of the body: %s",
+    async (_label, apiBaseUrl, locales, said) => {
+      const gated = new ApiClient({ apiKey: "k", apiBaseUrl, timeout: 1000 });
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(
+        failure(400, "Bad Request", JSON.stringify({ code: "BAD", message: said })),
+      );
+
+      const message = (
+        await rejectionOf(gated.fetchTranslations({ locales, namespaces: ["admin"] }))
+      ).message;
+
+      expect(message).toContain("(BAD): Bad <query>");
+      expect(message).not.toMatch(/s3cret|locales=en|namespaces=admin/);
+    },
+  );
+
   it("prints no URL a network error repeats", async () => {
     const gated = new ApiClient({
       apiKey: "k",

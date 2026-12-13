@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { scrubUrls } from "../src/v2/url";
 
-/** The pattern scrubUrls used for `scheme://…` before it was a scan (CodeQL js/polynomial-redos). */
+/**
+ * The patterns scrubUrls used before the scheme scan (CodeQL js/polynomial-redos). Since then a
+ * path also takes the `)` and `]` in it, so the random texts below hold neither.
+ */
 const PREVIOUS = (text: string): string =>
   text
     .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]*/gi, "<url>")
@@ -10,7 +13,7 @@ const PREVIOUS = (text: string): string =>
 
 describe("scrubUrls", () => {
   it("replaces what the previous pattern replaced, on 20 000 seeded random texts", () => {
-    const alphabet = "aZh1+.-:/ ?&=\"'<>()[]_x";
+    const alphabet = "aZh1+.-:/ ?&=\"'<>([_x";
     let seed = 42;
     const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31);
     for (let n = 0; n < 20_000; n++) {
@@ -23,6 +26,36 @@ describe("scrubUrls", () => {
   it("replaces URLs of any scheme, keeping the text around them", () => {
     expect(scrubUrls("see:https://a.test/x?t=1, ftp://b.test and Ws+1.x-y://c d")).toBe(
       "see:<url> <url> and <url> d",
+    );
+  });
+
+  // CodeRabbit: a `)` or `]` inside a path left its tail, secret and all.
+  it.each([
+    ["Route GET:/gw/a)tail-secret/v1/translations not found", "Route GET:<path> not found"],
+    ["Route GET:/gw/a]tail-secret/v1/x not found", "Route GET:<path> not found"],
+    ["Route GET:/gw/(a)s3cret not found", "Route GET:<path> not found"],
+    ["Wrong address (see /docs).", "Wrong address (see <path>"],
+    ["Wrong address (see /docs)", "Wrong address (see <path>)"],
+    ["Wrong address [see /docs/a)b]", "Wrong address [see <path>]"],
+  ])("takes the whole path token out: %s", (text, scrubbed) => {
+    expect(scrubUrls(text)).toBe(scrubbed);
+  });
+
+  // CodeRabbit: a server may repeat one parameter of the request's query, with no `?` or `&`.
+  it.each([
+    ["https://api.test/v1/project?token=s3cret", "Bad token=s3cret.", "Bad <query>."],
+    [
+      "https://api.test/v1/translations?token=s3cret&locales=en%2Cde&namespaces=admin",
+      "Bad token=s3cret for locales=en,de and namespaces=admin",
+      "Bad <query> for <query> and <query>",
+    ],
+  ])("takes each name=value of the request's query out: %s", (url, text, scrubbed) => {
+    expect(scrubUrls(text, url)).toBe(scrubbed);
+  });
+
+  it("leaves name=value pairs the request did not send", () => {
+    expect(scrubUrls("limit=5 reached", "https://api.test/v1/x?token=s3cret")).toBe(
+      "limit=5 reached",
     );
   });
 

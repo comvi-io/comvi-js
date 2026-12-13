@@ -272,11 +272,15 @@ function failureReason(error: unknown): string {
         return "the server did not answer in time";
       return "the server answered, but not with a usable reply";
     case EXIT_VALIDATION:
-      // A blank key fails before any request: only an answer from the server blames the URL.
-      return isTypegenError(error, ErrorCodes.API_FETCH_FAILED) ||
-        isTypegenError(error, ErrorCodes.API_UNSUPPORTED)
-        ? "the API URL looks wrong"
-        : "the API key is empty";
+      if (isTypegenError(error, ErrorCodes.API_UNSUPPORTED)) return "the API URL looks wrong";
+      if (isTypegenError(error, ErrorCodes.API_FETCH_FAILED)) {
+        const { status, code, message } = error.details ?? {};
+        // Only a route the server lacks (a 404 with no platform code) blames the URL.
+        if (status === 404 && code === undefined) return "the API URL looks wrong";
+        return `the server rejected the request: ${typeof message === "string" && message ? message : `HTTP ${String(status)}`}`;
+      }
+      // A blank key fails before any request.
+      return "the API key is empty";
     default:
       return "the check failed";
   }

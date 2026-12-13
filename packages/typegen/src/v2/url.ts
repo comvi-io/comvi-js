@@ -13,11 +13,55 @@ export function serverOf(value: string): string {
 /**
  * `text` with every URL, `/path` and `?query` in it replaced: a server's error message or a
  * network error may repeat the address, the route or one parameter it was asked for, token and all.
+ * Each `name=value` in the query of `urls` (the request, the configured base) is replaced too,
+ * wherever it stands.
  */
-export function scrubUrls(text: string): string {
-  return replaceSchemeUrls(text)
-    .replace(/(^|[\s:="'([])\/[^\s"'<>)\]]*/g, "$1<path>")
+export function scrubUrls(text: string, ...urls: string[]): string {
+  let scrubbed = replaceSchemeUrls(text)
+    .replace(
+      /(^|[\s:="'([])\/[^\s"'<>]*/g,
+      (match: string, before: string) => `${before}<path>${closing(match.slice(before.length))}`,
+    )
     .replace(/[?&][^\s"'<>=&?]+=[^\s"'<>]*/g, "<query>");
+  const pairs = [...new Set(urls.flatMap(queryPairs))].sort((a, b) => b.length - a.length);
+  for (const pair of pairs) scrubbed = scrubbed.split(pair).join("<query>");
+  return scrubbed;
+}
+
+/**
+ * The `)` and `]` a path token ends with when the token opens none: they close the text around
+ * the path, as in `(see /docs)`. Everything else in the token, brackets included, is the path.
+ */
+function closing(token: string): string {
+  if (token.includes("(") || token.includes("[")) return "";
+  let end = token.length;
+  while (end > 1 && (token[end - 1] === ")" || token[end - 1] === "]")) end--;
+  return token.slice(end);
+}
+
+/**
+ * The `name=value` pairs of a URL's query, as sent and decoded; empty values are skipped. A `?`
+ * separates pairs too: with a query in the base URL, the route and its own query follow it.
+ */
+function queryPairs(url: string): string[] {
+  let search: string;
+  try {
+    search = new URL(url).search.slice(1);
+  } catch {
+    return [];
+  }
+  const pairs: string[] = [];
+  for (const raw of search.split(/[&?]/)) {
+    const at = raw.indexOf("=");
+    if (at <= 0 || at === raw.length - 1) continue;
+    pairs.push(raw);
+    try {
+      pairs.push(decodeURIComponent(raw.replace(/\+/g, " ")));
+    } catch {
+      // A malformed escape: the pair as sent is enough.
+    }
+  }
+  return pairs;
 }
 
 const isLetter = (c: number): boolean => (c | 0x20) >= 0x61 && (c | 0x20) <= 0x7a;

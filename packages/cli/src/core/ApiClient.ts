@@ -149,6 +149,7 @@ async function httpError(
   opts: RequestJsonOptions,
   signal: AbortSignal,
   base: string,
+  urls: string[],
 ): Promise<TypegenError> {
   if (response.status === 401) {
     await discardBody(response);
@@ -161,7 +162,7 @@ async function httpError(
 
   const body = parseErrorBody(await readBoundedText(response, signal).catch(() => ""));
   // A body may repeat the route it was asked for, token and all: no URL or path is printed.
-  if (body.message) body.message = scrubUrls(body.message);
+  if (body.message) body.message = scrubUrls(body.message, ...urls);
   const details: Record<string, unknown> = { status: response.status, ...body };
   // A caller that does not retry itself (the MT job poller) still honours it.
   if (response.status === 429) {
@@ -224,6 +225,7 @@ function unreachable(
   error: unknown,
   failure: string,
   base: string,
+  urls: string[],
   unansweredHint?: string,
 ): TypegenError {
   const prefix = `${failure}: cannot reach ${base}`;
@@ -233,6 +235,7 @@ function unreachable(
     wrapped.message.startsWith(prefix)
       ? wrapped.message.slice(prefix.length)
       : `: ${wrapped.message}`,
+    ...urls,
   );
   return new TypegenError(
     `${prefix}${reason}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
@@ -466,7 +469,13 @@ export class ApiClient {
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
             throw isAbort
               ? error
-              : unreachable(error, opts.failure, serverOf(this.apiBaseUrl), opts.unansweredHint);
+              : unreachable(
+                  error,
+                  opts.failure,
+                  serverOf(this.apiBaseUrl),
+                  [url, this.apiBaseUrl],
+                  opts.unansweredHint,
+                );
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -486,7 +495,10 @@ export class ApiClient {
 
           const retryable = retryTransient && (response.status === 429 || response.status >= 500);
           if (!(retryable && attempt < MAX_RETRIES)) {
-            throw await httpError(response, opts, controller.signal, serverOf(this.apiBaseUrl));
+            throw await httpError(response, opts, controller.signal, serverOf(this.apiBaseUrl), [
+              url,
+              this.apiBaseUrl,
+            ]);
           }
           retryAfterMs = retryDelayMs(response, attempt + 1);
           await discardBody(response);

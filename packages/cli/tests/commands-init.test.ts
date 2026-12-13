@@ -165,6 +165,37 @@ describe("comvi init", () => {
       ["--api-url", "https://tms.example.com/api"],
       "the API URL looks wrong",
     ],
+    // CodeRabbit: a 400 or 422 from a reachable server is not a wrong URL.
+    [
+      "a 400",
+      {
+        [PROJECT_PATH]: {
+          status: 400,
+          statusText: "Bad Request",
+          body: { code: "BAD_REQUEST", message: "X-Gateway header is required" },
+        },
+      },
+      [],
+      "the server rejected the request: X-Gateway header is required",
+    ],
+    [
+      "a 422 without a message",
+      { [PROJECT_PATH]: { status: 422, statusText: "Unprocessable Entity", body: {} } },
+      [],
+      "the server rejected the request: HTTP 422",
+    ],
+    [
+      "a 404 with a platform code",
+      {
+        [PROJECT_PATH]: {
+          status: 404,
+          statusText: "Not Found",
+          body: { code: "KEY_NOT_FOUND", message: "Key not found" },
+        },
+      },
+      [],
+      "the server rejected the request: Key not found",
+    ],
     // Codex review 2 (L1): a server that answered was reached.
     [
       "a 200 that is no project",
