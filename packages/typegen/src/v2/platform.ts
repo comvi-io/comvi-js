@@ -7,6 +7,7 @@
  * The API key comes from the options or `COMVI_API_KEY`; it is sent as a Bearer token
  * and never appears in a message, an error or a file.
  */
+import { scrubUrls, serverOf } from "./url";
 import { parseWireSchema, type WireSchema } from "./wire";
 
 export interface PlatformSourceOptions {
@@ -106,7 +107,7 @@ export class PlatformSource {
       const why = (e as { cause?: { code?: unknown } }).cause?.code;
       const reason = typeof why === "string" ? ` (${why})` : "";
       throw new PlatformError(
-        `Cannot reach ${this.baseUrl} for the ${what}: ${(e as Error).message}${reason}`,
+        `Cannot reach ${serverOf(this.baseUrl)} for the ${what}: ${scrubUrls((e as Error).message, this.baseUrl + path, this.baseUrl)}${reason}`,
         undefined,
         { cause: e, route },
       );
@@ -127,7 +128,7 @@ export class PlatformSource {
             ? "the API key may not read the schema (scope schema:read)"
             : `HTTP ${response.status}`;
       throw new PlatformError(
-        `Cannot read the ${what} from ${this.baseUrl}: ${reason}${code ? ` (${code})` : ""}`,
+        `Cannot read the ${what} from ${serverOf(this.baseUrl)}: ${reason}${code ? ` (${code})` : ""}`,
         response.status,
         { code, route },
       );
@@ -135,7 +136,9 @@ export class PlatformSource {
     try {
       return await response.json();
     } catch {
-      throw new PlatformError(`The ${what} from ${this.baseUrl} is not JSON`, undefined, { route });
+      throw new PlatformError(`The ${what} from ${serverOf(this.baseUrl)} is not JSON`, undefined, {
+        route,
+      });
     }
   }
 
@@ -149,7 +152,7 @@ export class PlatformSource {
       // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
       if (!Number.isSafeInteger(info?.id) || (info.id as number) <= 0)
         throw new PlatformError(
-          `The project of the API key from ${this.baseUrl} has no valid id (a positive integer)`,
+          `The project of the API key from ${serverOf(this.baseUrl)} has no valid id (a positive integer)`,
         );
       return info.id as number;
     })();

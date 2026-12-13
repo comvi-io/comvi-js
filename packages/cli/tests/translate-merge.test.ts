@@ -54,7 +54,7 @@ describe("mergeMissing", () => {
     await write("default/fr.json", { a: "Local" });
 
     await expect(assertMergePaths(sync, "default", "en", ["default"], ["fr"])).rejects.toThrow(
-      `Two files hold namespace "default", locale "fr": ${join(dir, "default", "fr.json")} and ${join(dir, "fr.json")}`,
+      `${join(dir, "default", "fr.json")} holds namespace "default", locale "fr", but pull and translate write that namespace to ${join(dir, "fr.json")}`,
     );
     expect(await fs.readdir(dir)).not.toContain("fr.json");
   });

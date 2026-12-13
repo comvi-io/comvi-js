@@ -364,7 +364,9 @@ describe("ApiClient hardening", () => {
       fetchMock.mockResolvedValueOnce(status(401, "Unauthorized"));
 
       await expect(apiClient.fetchTranslations()).rejects.toMatchObject({
-        message: "Invalid API key",
+        message: expect.stringMatching(
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
+        ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
     });
@@ -405,7 +407,9 @@ describe("ApiClient hardening", () => {
 
       const promise = apiClient.fetchTranslations();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to fetch translations: Network error",
+        message: expect.stringMatching(
+          /^Failed to fetch translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       // Keep a handler attached: an early mismatch still fails `await assertion` below.
@@ -424,7 +428,9 @@ describe("ApiClient hardening", () => {
         .mockResolvedValueOnce(status(401, "Unauthorized"));
 
       await expect(apiClient.fetchNamespaces()).rejects.toMatchObject({
-        message: "Invalid API key",
+        message: expect.stringMatching(
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
+        ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
     });
@@ -471,7 +477,9 @@ describe("ApiClient hardening", () => {
 
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to fetch namespaces: Network error",
+        message: expect.stringMatching(
+          /^Failed to fetch namespaces: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       // Keep a handler attached: an early mismatch still fails `await assertion` below.
@@ -495,7 +503,9 @@ describe("ApiClient hardening", () => {
           forceMode: "override",
         }),
       ).rejects.toMatchObject({
-        message: "Invalid API key",
+        message: expect.stringMatching(
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
+        ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
     });
@@ -547,7 +557,9 @@ describe("ApiClient hardening", () => {
           forceMode: "override",
         }),
       ).rejects.toMatchObject({
-        message: "Failed to push translations: Network error",
+        message: expect.stringMatching(
+          /^Failed to push translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running.* If the request reached the platform, the push may have been applied: check with 'comvi pull --dry-run' before pushing again\.$/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       expect(fetchMock).toHaveBeenCalledTimes(2); // a failed commit may already be applied

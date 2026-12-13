@@ -351,6 +351,14 @@ describe("comvi check", () => {
   });
 
   describe("exit 4: the user's input", () => {
+    it('on a translations directory that does not exist, saying so (QA: "no catalog for en")', async () => {
+      expect(await run("--path", "nope", "--ns", "default")).toBe(4);
+      expect(output.stderr).not.toContain("Unknown namespaces");
+      expect(output.stderr).toContain(
+        "nope does not exist: point translationsPath (or --path) at the directory",
+      );
+    });
+
     it("on a translation file that is not JSON", async () => {
       await write("src/locales/de.json", "{ not json");
 

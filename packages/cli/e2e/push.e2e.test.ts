@@ -151,13 +151,18 @@ describe("comvi push", () => {
 
   it("treats a locale a language-restricted key may not write as unknown", async () => {
     const { ws, ns } = await workspace();
+    // A restricted key may push only into a namespace that exists: an unrestricted key makes it.
+    await ws.write(`src/locales/${ns}/en.json`, { a: "Seed" });
+    const seed = await push(ws, ["--force-mode", "override"]);
+    expect(seed.code, seed.stdout + seed.stderr).toBe(0);
+
     await ws.write(`src/locales/${ns}/en.json`, { a: "A" });
     await ws.write(`src/locales/${ns}/de.json`, { a: "A de" });
 
     const strict = await push(ws, ["--force-mode", "override"], "restricted");
     expect(strict.code, strict.stdout + strict.stderr).toBe(4);
     expect(strict.stderr).toContain("may not write: de");
-    expect(await remote(ns)).toEqual({});
+    expect(await remote(ns)).toEqual({ en: { a: "Seed" } });
 
     const rest = await push(
       ws,
@@ -166,6 +171,19 @@ describe("comvi push", () => {
     );
     expect(rest.code, rest.stdout + rest.stderr).toBe(0);
     expect(await remote(ns)).toEqual({ en: { a: "A" } });
+  });
+
+  it("exits 3 when a language-restricted key would create a namespace, and says how to create it", async () => {
+    const { ws, ns } = await workspace();
+    await ws.write(`src/locales/${ns}/en.json`, { a: "A" });
+
+    const result = await push(ws, ["--force-mode", "override"], "restricted");
+
+    expect(result.code, result.stdout + result.stderr).toBe(3);
+    expect(result.stderr).toContain("requires unrestricted project access");
+    expect(result.stderr).toContain("A key limited to some locales cannot create a namespace");
+    expect(result.stderr).not.toContain("translations:write");
+    expect(await remote(ns)).toEqual({});
   });
 
   it("exits 3 and names the missing scope for a read-only key", async () => {
