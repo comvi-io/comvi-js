@@ -247,8 +247,10 @@ Until the first catalog has loaded, `t()` returns the key; `i18n.ready` settles 
 loaded or failed.
 
 The endpoint is public, so the app needs no API key and no project ID.
-`api("https://api.comvi.io", { key })` from `@comvi/core/cdn` reads the same catalogs from the platform
-API with a key that has the **Read translations** scope. The API is rate-limited and slower than the CDN, so production reads from the CDN; keep
+`api("https://api.comvi.io", { key })` from `@comvi/core/cdn` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
 `api()` for scripts and development, and never put the key in a browser bundle. Step by step:
 [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
 [`@comvi/core/cdn`](https://comvi.io/docs/i18n/api/core-cdn).

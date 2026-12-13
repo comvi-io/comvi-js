@@ -272,11 +272,14 @@ const i18n = createI18n({
 i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
 ```
 
-`ready` settles once the first catalog has loaded or failed, so the app does not mount before its text.
+The app mounts once the first load has settled: with the text when it arrived, with the keys
+when it failed.
 
 The endpoint is public, so the app needs no API key and no project ID.
-`api("https://api.comvi.io", { key })` reads the same catalogs from the platform
-API with a key that has the **Read translations** scope. The API is rate-limited and slower than the CDN, so production reads from the CDN; keep
+`api("https://api.comvi.io", { key })` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
 `api()` for scripts and development, and never put the key in a browser bundle. Step by step:
 [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
 [`cdn()` and `api()`](https://comvi.io/docs/i18n/api/core-cdn).
