@@ -1,5 +1,6 @@
 import {
   API_URL_RULE,
+  apiRoot,
   envSource,
   isApiUrl,
   KEY_DESTINATION_FIX,
@@ -87,9 +88,9 @@ export function createInitCommand(): Command {
             : kept
               ? "file"
               : "shell";
-        const apiUrl: string =
+        const givenUrl: string =
           options.apiUrl || process.env.COMVI_API_BASE_URL || kept || "https://api.comvi.io";
-        if (!isApiUrl(apiUrl)) {
+        if (!isApiUrl(givenUrl)) {
           const from =
             urlSource === "flag"
               ? "--api-url"
@@ -99,6 +100,7 @@ export function createInitCommand(): Command {
           console.error(`✗ Invalid API base URL (${from}): it must be ${API_URL_RULE}`);
           process.exit(EXIT_VALIDATION);
         }
+        const apiUrl = apiRoot(givenUrl);
 
         // The template the next pull or push would refuse is refused here, before it is written.
         try {
@@ -173,6 +175,7 @@ export function createInitCommand(): Command {
             fileTemplate: options.fileTemplate,
           };
 
+          let rejected: unknown;
           if (apiKey && !unchecked && !dropped) {
             console.log("🔄 Validating API key...");
             try {
@@ -184,9 +187,12 @@ export function createInitCommand(): Command {
               const projectInfo = await apiClient.validateApiKey();
               console.log(`✓ API key valid for project: ${projectInfo.name}`);
             } catch (error) {
+              rejected = error;
               if (error instanceof Error) {
-                console.error(`⚠  API key validation failed: ${error.message}`);
-                console.log("   You can still create the config and fix the API key later.");
+                console.error(`✗ API key validation failed: ${error.message}`);
+                console.log(
+                  "   The config is still written: fix the key or the URL, then run 'comvi pull'.",
+                );
               }
             }
           }
@@ -227,6 +233,8 @@ export function createInitCommand(): Command {
               console.log(`     (${step.hint})`);
             }
           });
+          // The config is written, but the run failed: CI and scripts see it.
+          if (rejected !== undefined) process.exit(exitCodeFor(rejected));
         } catch (error) {
           if (error instanceof Error) {
             console.error(`✗ Failed to initialize: ${error.message}`);

@@ -750,27 +750,44 @@ describe("TranslationSync", () => {
       translations: { en: { default: { title: "Title" } } },
     };
 
-    it("refuses to write en.json beside default/en.json, naming both, and writes nothing", async () => {
+    it("writes into default/en.json when that file alone holds the catalog (QA: pull failed naming an en.json that did not exist)", async () => {
       const dir = await makeTempDir("comvi-cli-dup");
       await fs.mkdir(join(dir, "default"));
       await fs.writeFile(join(dir, "default", "en.json"), '{"old":"Old"}\n');
       const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
 
-      for (const attempt of [
-        () => sync.assertWritable(DEFAULT_EN),
-        () => sync.writeTranslations(DEFAULT_EN),
-        () => sync.replaceTranslations(DEFAULT_EN, {}),
-        () => sync.diffPull(DEFAULT_EN),
-      ]) {
-        const error = await rejectionOf(attempt());
-        expect(error).toBeInstanceOf(TypegenError);
-        expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
-        expect((error as TypegenError).message).toContain(
-          `${join(dir, "default", "en.json")} and ${join(dir, "en.json")}`,
-        );
-      }
+      await sync.assertWritable(DEFAULT_EN);
+      expect((await sync.diffPull(DEFAULT_EN)).map(({ filePath }) => filePath)).toEqual([
+        join(dir, "default", "en.json"),
+      ]);
+      await sync.writeTranslations(DEFAULT_EN);
+
       expect((await fs.readdir(dir)).sort()).toEqual(["default"]);
-      expect(await fs.readFile(join(dir, "default", "en.json"), "utf-8")).toBe('{"old":"Old"}\n');
+      expect(JSON.parse(await fs.readFile(join(dir, "default", "en.json"), "utf-8"))).toEqual({
+        title: "Title",
+      });
+      expect((await sync.readTranslations()).translations).toEqual({
+        en: { default: { title: "Title" } },
+      });
+    });
+
+    it("puts a new locale beside the others: default/ when the tree keeps `default` there, the root otherwise", async () => {
+      const response = {
+        locales: ["en", "de"],
+        namespaces: ["default"],
+        translations: { en: { default: { title: "Title" } }, de: { default: { title: "Titel" } } },
+      };
+      const nested = await makeTempDir("comvi-cli-dup");
+      await fs.mkdir(join(nested, "default"));
+      await fs.writeFile(join(nested, "default", "en.json"), "{}\n");
+      await makeSync(nested, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
+      expect((await fs.readdir(join(nested, "default"))).sort()).toEqual(["de.json", "en.json"]);
+      expect((await fs.readdir(nested)).sort()).toEqual(["default"]);
+
+      const flat = await makeTempDir("comvi-cli-dup");
+      await fs.writeFile(join(flat, "en.json"), "{}\n");
+      await makeSync(flat, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
+      expect((await fs.readdir(flat)).sort()).toEqual(["de.json", "en.json"]);
     });
 
     it("refuses when both files already exist, and the catalog path of either", async () => {
@@ -844,13 +861,28 @@ describe("TranslationSync", () => {
     expect(result.translations).toEqual({});
   });
 
-  it("propagates scan failures other than a missing directory", async () => {
+  it("reports a translations path that is a file as invalid input, for readers and writers (QA: raw ENOTDIR, exit 1)", async () => {
     const dir = await makeTempDir("comvi-cli-sync");
     const filePath = join(dir, "not-a-directory");
     await fs.writeFile(filePath, "plain file\n");
-    const sync = makeSync(filePath);
 
-    await expect(sync.readTranslations()).rejects.toThrow(/ENOTDIR/);
+    for (const sync of [makeSync(filePath), makeSync(join(filePath, "sub"))]) {
+      for (const attempt of [
+        () => sync.readTranslations(),
+        () =>
+          sync.writeTranslations({
+            locales: ["en"],
+            namespaces: ["default"],
+            translations: { en: { default: { a: "A" } } },
+          }),
+      ]) {
+        const error = await rejectionOf(attempt());
+        expect(error).toMatchObject({ code: ErrorCodes.INVALID_INPUT });
+        expect((error as Error).message).toMatch(
+          / is not a directory: point translationsPath \(or --path\)/,
+        );
+      }
+    }
   });
 
   it("ignores directory entries that are neither files nor directories", async () => {
@@ -864,24 +896,27 @@ describe("TranslationSync", () => {
     expect(result.locales).toEqual(["en"]);
   });
 
-  it("wraps directory-creation failures with FS_MKDIR_FAILED", async () => {
-    const dir = await makeTempDir("comvi-cli-sync");
-    const blocker = join(dir, "blocker");
-    await fs.writeFile(blocker, "a file where a directory is needed\n");
-    const sync = makeSync(join(blocker, "locales"));
+  it.skipIf(process.getuid?.() === 0)(
+    "wraps directory-creation failures with FS_MKDIR_FAILED",
+    async () => {
+      const dir = await makeTempDir("comvi-cli-sync");
+      const blocker = join(dir, "read-only");
+      await fs.mkdir(blocker, { mode: 0o500 });
+      const sync = makeSync(join(blocker, "locales"));
 
-    const error = await rejectionOf(
-      sync.writeTranslations({
-        locales: ["en"],
-        namespaces: ["common"],
-        translations: { en: { common: { hello: "Hello" } } },
-      }),
-    );
+      const error = await rejectionOf(
+        sync.writeTranslations({
+          locales: ["en"],
+          namespaces: ["common"],
+          translations: { en: { common: { hello: "Hello" } } },
+        }),
+      );
 
-    expect(error).toBeInstanceOf(TypegenError);
-    expect((error as TypegenError).code).toBe(ErrorCodes.FS_MKDIR_FAILED);
-    expect((error as TypegenError).message).toContain("Failed to create directory");
-  });
+      expect(error).toBeInstanceOf(TypegenError);
+      expect((error as TypegenError).code).toBe(ErrorCodes.FS_MKDIR_FAILED);
+      expect((error as TypegenError).message).toContain("Failed to create directory");
+    },
+  );
   /**
    * `push` forwards whatever `readTranslations` returns straight to the API,
    * and the API stringifies every value it is handed. A nested catalog used to

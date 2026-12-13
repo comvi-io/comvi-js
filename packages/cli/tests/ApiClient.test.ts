@@ -158,7 +158,9 @@ describe("ApiClient", () => {
 
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to validate API key: Network error",
+        message: expect.stringMatching(
+          /^Failed to validate API key: cannot reach \S+: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       await vi.advanceTimersByTimeAsync(RETRY_LADDER_MS);
@@ -177,7 +179,9 @@ describe("ApiClient", () => {
 
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to fetch namespaces: Network error",
+        message: expect.stringMatching(
+          /^Failed to fetch namespaces: cannot reach \S+: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       await vi.advanceTimersByTimeAsync(RETRY_LADDER_MS);

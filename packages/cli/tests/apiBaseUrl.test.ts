@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isApiUrl } from "../src/core/apiBaseUrl";
+import { apiRoot, isApiUrl } from "../src/core/apiBaseUrl";
 
 /**
  * Release security review M1: the API key goes to `apiBaseUrl`, which a committed
@@ -34,5 +34,22 @@ describe("isApiUrl", () => {
     "https://:pass@api.comvi.io",
   ])("rejects %j", (value) => {
     expect(isApiUrl(value)).toBe(false);
+  });
+});
+
+/** QA 2026-12-12: `--api-url …/v1` sent every request to `/v1/v1/…` (404). */
+describe("apiRoot", () => {
+  it.each([
+    ["https://api.comvi.io/v1", "https://api.comvi.io"],
+    ["https://api.comvi.io/v1/", "https://api.comvi.io"],
+    ["https://api.comvi.io/V1", "https://api.comvi.io"],
+    ["http://localhost:3000/v1", "http://localhost:3000"],
+    ["https://tms.example.com/api/v1", "https://tms.example.com/api"],
+    ["https://api.comvi.io/", "https://api.comvi.io"],
+    ["https://api.comvi.io", "https://api.comvi.io"],
+    ["https://tms.example.com/v10", "https://tms.example.com/v10"],
+    ["https://tms.example.com/v1x", "https://tms.example.com/v1x"],
+  ])("%s → %s", (value, root) => {
+    expect(apiRoot(value)).toBe(root);
   });
 });

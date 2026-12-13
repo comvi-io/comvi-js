@@ -279,14 +279,16 @@ describe("ApiClient MT requests, failure by failure", () => {
   it("names the request in a network failure", async () => {
     stubFetch({ [PROJECT]: { body: { id: 123 } }, [FILL]: { networkError: "ECONNRESET" } });
     const fill = await typegenRejection(client().fillMissing({}));
-    expect(fill.message).toBe("Failed to request machine translation: fetch failed (ECONNRESET)");
+    expect(fill.message).toMatch(
+      `Failed to request machine translation: cannot reach ${API}: fetch failed (ECONNRESET). Check`,
+    );
     expect(exitCodeFor(fill)).toBe(2);
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     stubFetch({ [PROJECT]: { body: { id: 123 } }, [STATUS]: { networkError: "ECONNRESET" } });
     const status = await typegenRejection(client().getMtJobStatus("fill-123-de-3f1c"));
-    expect(status.message).toBe(
-      "Failed to read machine translation job fill-123-de-3f1c: fetch failed (ECONNRESET)",
+    expect(status.message).toContain(
+      `Failed to read machine translation job fill-123-de-3f1c: cannot reach ${API}: fetch failed (ECONNRESET).`,
     );
   });
 
@@ -353,7 +355,7 @@ describe("ApiClient MT requests, failure by failure", () => {
 
     const error = await typegenRejection(client().getMtJobStatus("fill-123-de-3f1c"));
 
-    expect(error.message).toBe("Invalid API key");
+    expect(error.message).toMatch(/^Invalid API key: \S+ rejected it \(401\)/);
     expect(exitCodeFor(error)).toBe(3);
   });
 
@@ -385,7 +387,7 @@ describe("ApiClient MT requests, failure by failure", () => {
 
     const error = await typegenRejection(client().fillMissing({}));
 
-    expect(error.message).toBe("Invalid API key");
+    expect(error.message).toMatch(/^Invalid API key: \S+ rejected it \(401\)/);
     expect(exitCodeFor(error)).toBe(3);
   });
 });

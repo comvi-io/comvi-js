@@ -1,4 +1,4 @@
-import { promises as fs } from "fs";
+import { existsSync, readdirSync, promises as fs } from "fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import type {
   TranslationData,
@@ -454,21 +454,15 @@ export class TranslationSync {
   /**
    * A namespace and locale live in one file. With the default template `en.json` and
    * `default/en.json` are both `default`/`en`, and every reader (push, check, typegen)
-   * refuses the pair: a write never creates it, nor goes on beside an existing pair. The
+   * refuses the pair: a write never creates it (it writes to the one that exists), nor goes
+   * on beside an existing pair. The
    * planned file itself may be anything (a malformed one is replaced), so only paths count.
    */
   private async assertOneFilePerSlot(
     planned: PlannedWrite[],
     defaultNamespace: string,
   ): Promise<void> {
-    let files: Array<{ locale: string; namespace: string; filePath: string }>;
-    try {
-      files = await this.findTranslationFiles(defaultNamespace);
-    } catch (error) {
-      // A directory that is a file: there is no tree to compare, and the write says why.
-      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return;
-      throw error;
-    }
+    const files = await this.findTranslationFiles(defaultNamespace);
     const existing = new Map<string, Set<string>>();
     for (const { locale, namespace, filePath } of files) {
       const slot = `${namespace}\u0000${locale}`;
@@ -711,7 +705,7 @@ export class TranslationSync {
     assertPathSegment(namespace, "namespace from API response");
 
     if (this.usesDefaultFileLayout() && namespace === defaultNamespace) {
-      return this.assertContained(join(this.translationsPath, `${locale}.${extension}`));
+      return this.assertContained(this.defaultNamespaceFile(locale, defaultNamespace));
     }
 
     // One pass, a function replacer: the names are text (`$'`, `$&` are no patterns), and a
@@ -723,6 +717,32 @@ export class TranslationSync {
     );
 
     return this.assertContained(join(this.translationsPath, relativePath));
+  }
+
+  /**
+   * `<locale>.json`, or `default/<locale>.json` where the tree already keeps it: readers take
+   * both, so a write goes to the file that holds the catalog, and a new locale goes where the
+   * others are.
+   */
+  private defaultNamespaceFile(locale: string, defaultNamespace: string): string {
+    const file = `${locale}.${this.format}`;
+    const root = join(this.translationsPath, file);
+    const nested = join(this.translationsPath, defaultNamespace, file);
+    if (existsSync(root)) return root;
+    if (existsSync(nested)) return nested;
+    const jsonFiles = (dir: string) => {
+      try {
+        return readdirSync(dir, { withFileTypes: true }).some(
+          (entry) => entry.isFile() && parseDefaultNamespaceFile(entry.name, this.format),
+        );
+      } catch {
+        return false;
+      }
+    };
+    return jsonFiles(join(this.translationsPath, defaultNamespace)) &&
+      !jsonFiles(this.translationsPath)
+      ? nested
+      : root;
   }
 
   /**
@@ -848,10 +868,28 @@ export class TranslationSync {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return [];
       }
+      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") {
+        throw new TypegenError(
+          `${this.translationsPath} is not a directory: point translationsPath (or --path) at the ` +
+            "directory that holds your translation files.",
+          ErrorCodes.INVALID_INPUT,
+          error as Error,
+        );
+      }
       throw error;
     }
 
     return results;
+  }
+
+  /** Whether the translations directory exists (as anything: a file is reported on reading). */
+  async directoryExists(): Promise<boolean> {
+    try {
+      await fs.stat(this.translationsPath);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async walkDirectory(dir: string, callback: (filePath: string) => void): Promise<void> {

@@ -15,7 +15,7 @@ import type {
   TranslationData,
   TranslationDiff,
 } from "../types";
-import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
+import { ErrorCodes, EXIT_FAILURE, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
 import { resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
@@ -40,8 +40,8 @@ export function createPushCommand(): Command {
     .action(async (options: PushOptions) => {
       guardConsole(console);
       try {
-        await runPush(options);
-        await exitFlushed(0);
+        const result = await runPush(options);
+        await exitFlushed(result.status === "preview" && result.wouldAbort ? EXIT_FAILURE : 0);
       } catch (error) {
         if (isInvalidForceMode(error)) {
           console.error(`✗ ${error.message}`);
@@ -89,6 +89,8 @@ export type PushRunResult =
       remote: TranslationData;
       /** `undefined` when the platform did not list them. */
       projectLocales: string[] | undefined;
+      /** `--force-mode abort` would stop the real push on a conflict (exit 1). */
+      wouldAbort: boolean;
     }
   | { status: "pushed"; result: PushResult };
 
@@ -260,9 +262,17 @@ export async function runPush(
     0,
   );
   if (values === 0) {
+    const shown = options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
+    if (!options.allowEmpty && !(await sync.directoryExists())) {
+      throw new TypegenError(
+        `${shown} does not exist (${sync.directory}): point translationsPath (or --path) at the ` +
+          "directory that holds your translation files.",
+        ErrorCodes.VALIDATION_FAILED,
+      );
+    }
     if (!options.allowEmpty) {
       throw new TypegenError(
-        `No translation values to push under ${options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH} ` +
+        `No translation values to push under ${shown} ` +
           `matching "${fileTemplate}". Check translationsPath and the filters, ` +
           "or pass --allow-empty when an empty push is expected.",
         ErrorCodes.VALIDATION_FAILED,
@@ -288,6 +298,10 @@ export async function runPush(
     log(`  ✅ New values: ${diff.created}`);
     log(`  ⚠️  Changed values: ${diff.conflicts} (they conflict with the platform)`);
 
+    const wouldAbort = forceMode === "abort" && diff.conflicts > 0;
+    if (wouldAbort) {
+      log(`\n  --force-mode abort would stop this push: exit 1.`);
+    }
     if (diff.conflicts > 0) {
       log(`\n  Run with --force-mode override to overwrite remote values.`);
       log(`  Run with --force-mode keep to upload only non-conflicting values.`);
@@ -299,6 +313,7 @@ export async function runPush(
       local: localTranslations.translations,
       remote: remoteTranslations.translations,
       projectLocales,
+      wouldAbort,
     };
   }
 

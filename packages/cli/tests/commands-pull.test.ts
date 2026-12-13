@@ -112,8 +112,33 @@ describe("comvi pull", () => {
     const exitCode = await runPull(["-c", configPath]);
 
     expect(exitCode).toBe(4);
-    expect(output.stderr).toContain("apiKey is required");
+    expect(output.stderr).toContain(
+      "  - apiKey is required: set the COMVI_API_KEY environment variable",
+    );
+    expect(output.stderr).not.toContain("-   Set");
     expect(http.requests).toEqual([]);
+  });
+
+  it.each([
+    ["apiBaseUrl in .comvirc.json", "file"],
+    ["COMVI_API_BASE_URL", "env"],
+  ])("drops a /v1 %s ends with (QA: /v1/v1 404)", async (_label, where) => {
+    const url = `${API_BASE_URL}/v1`;
+    const configPath = await writeConfig({
+      translationsPath: localesDir,
+      ...(where === "file" ? { apiBaseUrl: url } : {}),
+    });
+    if (where === "env") vi.stubEnv("COMVI_API_BASE_URL", url);
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [PATHS.translations]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath])).toBe(0);
+    expect(http.paths()).not.toContainEqual(expect.stringMatching(/^\/v1\/v1\//));
+    expect(http.paths()).toContain(PATHS.translations);
   });
 
   it("writes one file per locale and namespace, flattening the project default namespace", async () => {

@@ -19,7 +19,7 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
+import { API_URL_RULE, apiRoot, isApiUrl } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
@@ -144,10 +144,15 @@ async function httpError(
   response: Response,
   opts: RequestJsonOptions,
   signal: AbortSignal,
+  base: string,
 ): Promise<TypegenError> {
   if (response.status === 401) {
     await discardBody(response);
-    return new TypegenError("Invalid API key", ErrorCodes.API_AUTH_FAILED);
+    return new TypegenError(
+      `Invalid API key: ${base} rejected it (401). Check COMVI_API_KEY: the key may be mistyped, ` +
+        "revoked or expired, or made on another server. Create a key in the project's settings → API keys.",
+      ErrorCodes.API_AUTH_FAILED,
+    );
   }
 
   const body = parseErrorBody(await readBoundedText(response, signal).catch(() => ""));
@@ -184,7 +189,36 @@ async function httpError(
     : body.code
       ? `${statusLine} (${body.code}${field ? `: ${field}` : ""})`
       : statusLine;
-  return new TypegenError(message, ErrorCodes.API_FETCH_FAILED, undefined, details);
+  const hint = notFoundHint(response.status, body.code, base);
+  return new TypegenError(
+    hint ? `${message.replace(/\.$/, "")}${hint}` : message,
+    ErrorCodes.API_FETCH_FAILED,
+    undefined,
+    details,
+  );
+}
+
+/** What a 404 means for the user: a project the key no longer reaches, or a wrong server. */
+function notFoundHint(status: number, code: string | undefined, base: string): string {
+  if (status !== 404) return "";
+  return code === "PROJECT_NOT_FOUND"
+    ? ". The API key's project is gone, or the key belongs to another server: check COMVI_API_KEY and apiBaseUrl."
+    : `. ${base} has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.`;
+}
+
+/** A request that never got an answer: say where it went and what to check. */
+function unreachable(error: unknown, failure: string, base: string): TypegenError {
+  const wrapped = wrapError(
+    error,
+    `${failure}: cannot reach ${base}`,
+    ErrorCodes.API_CONNECTION_FAILED,
+  );
+  return new TypegenError(
+    `${wrapped.message}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
+      "points to it, and your network or proxy.",
+    ErrorCodes.API_CONNECTION_FAILED,
+    wrapped.cause,
+  );
 }
 
 /** The `field` a platform validation error names, when it names one. */
@@ -372,7 +406,7 @@ export class ApiClient {
     }
 
     this.apiKey = options.apiKey.trim();
-    this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, ""); // Remove trailing slash
+    this.apiBaseUrl = apiRoot(options.apiBaseUrl);
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
     this.writeTimeout = options.writeTimeout ?? options.timeout ?? DEFAULT_WRITE_TIMEOUT_MS;
     this.commitTimeout = options.commitTimeout ?? options.timeout ?? DEFAULT_COMMIT_TIMEOUT_MS;
@@ -409,7 +443,7 @@ export class ApiClient {
         } catch (error) {
           const isAbort = error instanceof Error && error.name === "AbortError";
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
-            throw error;
+            throw isAbort ? error : unreachable(error, opts.failure, this.apiBaseUrl);
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -429,7 +463,7 @@ export class ApiClient {
 
           const retryable = retryTransient && (response.status === 429 || response.status >= 500);
           if (!(retryable && attempt < MAX_RETRIES)) {
-            throw await httpError(response, opts, controller.signal);
+            throw await httpError(response, opts, controller.signal, this.apiBaseUrl);
           }
           retryAfterMs = retryDelayMs(response, attempt + 1);
           await discardBody(response);

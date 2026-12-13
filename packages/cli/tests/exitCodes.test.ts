@@ -164,6 +164,25 @@ describe("push", () => {
     expect(await run(createPushCommand(), ["--force-mode", "abort"])).toBe(1);
   });
 
+  it("--dry-run exits 1 where --force-mode abort would stop on a conflict, and commits nothing (QA: exit 0)", async () => {
+    http = stubFetch({
+      ...BASE,
+      [PATHS.translations]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
+      },
+    });
+
+    expect(await run(createPushCommand(), ["--force-mode", "abort", "--dry-run"])).toBe(1);
+    expect(output.stdout).toContain("--force-mode abort would stop this push: exit 1.");
+    expect(http.paths()).not.toContain(PATHS.commit);
+  });
+
+  it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
+    http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
+
+    expect(await run(createPushCommand(), ["--force-mode", "abort", "--dry-run"])).toBe(0);
+  });
+
   it("exits 1 when the platform refuses the commit for a conflict", async () => {
     http = stubFetch({
       ...BASE,
@@ -317,6 +336,7 @@ describe("push", () => {
 
   it("exits 4 when there is nothing to push, unless --allow-empty", async () => {
     await fs.rm(join(root, "locales"), { recursive: true });
+    await fs.mkdir(join(root, "locales"));
     http = stubFetch({ ...BASE });
 
     expect(await run(createPushCommand(), ["--force-mode", "override"])).toBe(4);

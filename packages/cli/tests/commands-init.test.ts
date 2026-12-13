@@ -145,14 +145,40 @@ describe("comvi init", () => {
     expect(output.stdout).toContain("🔄 Validating API key...");
   });
 
-  it("still writes the config when the key is rejected by the API", async () => {
+  it("still writes the config when the key is rejected, and exits 3 (QA: exit 0)", async () => {
     http = stubFetch(REJECTED_KEY_ROUTES);
 
-    await createInitCommand().parseAsync(["--api-key", "wrong-key"], { from: "user" });
+    await expect(
+      createInitCommand().parseAsync(["--api-key", "wrong-key"], { from: "user" }),
+    ).rejects.toMatchObject({ exitCode: 3 });
 
     expect(await readConfig()).not.toHaveProperty("apiKey");
-    expect(output.stderr).toContain("⚠  API key validation failed: Invalid API key");
-    expect(output.stdout).toContain("You can still create the config and fix the API key later.");
+    expect(output.stderr).toContain("✗ API key validation failed: Invalid API key");
+    expect(output.stdout).toContain("The config is still written: fix the key or the URL");
+    expect(output.stdout).toContain("Next steps:");
+  });
+
+  it("exits 2 when the server cannot be reached, after writing the config", async () => {
+    http = stubFetch({ [PROJECT_PATH]: { networkError: "connect ECONNREFUSED 127.0.0.1:3000" } });
+
+    await expect(
+      createInitCommand().parseAsync(["--api-key", "k", "--api-url", "http://localhost:3000"], {
+        from: "user",
+      }),
+    ).rejects.toMatchObject({ exitCode: 2 });
+
+    expect(output.stderr).toContain("cannot reach http://localhost:3000");
+    expect((await readConfig()).apiBaseUrl).toBe("http://localhost:3000");
+  });
+
+  it("drops a /v1 the --api-url ends with: requests go to /v1/project, not /v1/v1/project", async () => {
+    await createInitCommand().parseAsync(
+      ["--api-key", "flag-key", "--api-url", "https://api.comvi.io/v1/"],
+      { from: "user" },
+    );
+
+    expect(http.urlFor(PROJECT_PATH)).toBe("https://api.comvi.io/v1/project");
+    expect((await readConfig()).apiBaseUrl).toBe("https://api.comvi.io");
   });
 
   it("exits 4 blaming the URL, not the key, when --api-url is not a URL", async () => {

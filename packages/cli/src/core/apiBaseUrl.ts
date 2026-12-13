@@ -20,6 +20,14 @@ export function isApiUrl(value: string): boolean {
   }
 }
 
+/**
+ * The server root the CLI appends `/v1/…` to. A URL copied from the API docs ends with `/v1`;
+ * kept, it sent every request to `/v1/v1/…`.
+ */
+export function apiRoot(value: string): string {
+  return value.replace(/\/+$/, "").replace(/\/v1$/i, "");
+}
+
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";
 

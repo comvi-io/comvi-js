@@ -124,4 +124,27 @@ describe("ApiClient surfaces the platform's error body", () => {
     ).toBe(true);
     expect(error.message.length).toBeLessThanOrEqual(600);
   });
+
+  // QA 2026-12-12: a 404 said what failed, not what to do.
+  it("tells a missing project from a wrong server in a 404", async () => {
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        JSON.stringify({ code: "PROJECT_NOT_FOUND", message: "Project not found." }),
+      ),
+    );
+    expect((await rejectionOf(push(client))).message).toBe(
+      "Failed to push translations: 404 Not Found (PROJECT_NOT_FOUND): Project not found. " +
+        "The API key's project is gone, or the key belongs to another server: check COMVI_API_KEY and apiBaseUrl.",
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      failure(404, "Not Found", JSON.stringify({ code: "NOT_FOUND", message: "Route not found" })),
+    );
+    expect((await rejectionOf(client.fetchTranslations())).message).toBe(
+      "Failed to fetch translations: 404 Not Found (NOT_FOUND): Route not found. " +
+        "https://api.test.com has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.",
+    );
+  });
 });

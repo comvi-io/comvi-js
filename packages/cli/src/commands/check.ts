@@ -129,6 +129,11 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
       );
     }
     const sources = catalogsFor(sourceName);
+    if (sources.length === 0 && !(await sync.directoryExists())) {
+      throw inputError(
+        `${translationsPath} does not exist: point translationsPath (or --path) at the directory that holds your translation files.`,
+      );
+    }
     if (sources.length === 0) {
       throw inputError(
         settings.source === undefined

@@ -132,6 +132,7 @@ describe("runPush", () => {
   });
 
   it("throws on an empty push without allowEmpty", async () => {
+    await fs.mkdir(localesDir, { recursive: true });
     stubFetch(ROUTES);
 
     await expect(runPush({ config: configPath, forceMode: "override" })).rejects.toThrow(
