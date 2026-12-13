@@ -291,8 +291,8 @@ render(
 );
 ```
 
-`loading` renders until the loads of the locale and of its parents (`pt` for `pt-BR`) have
-settled, loaded or failed.
+`loading` renders until the first catalog the app can show text from has arrived, or until
+every load has failed.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` reads the project itself through the
