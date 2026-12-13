@@ -267,7 +267,8 @@ export const i18n = createI18n({
 });
 ```
 
-Until a catalog is in, `t()` renders the key; [First paint](https://comvi.io/docs/i18n/svelte#first-paint)
+Until a catalog is in, `t()` renders the key (or your `missing` value);
+[First paint](https://comvi.io/docs/i18n/svelte#first-paint)
 shows how to wait for it.
 
 The endpoint is public, so the app needs no API key and no project ID.

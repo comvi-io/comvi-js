@@ -291,7 +291,8 @@ render(
 );
 ```
 
-Pass `loading` to render something while the catalogs load.
+Pass `loading` to render something while the catalogs for the first render load; it covers that
+render only, not a later `i18n.load(...)` such as a new namespace.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` reads the project itself through the

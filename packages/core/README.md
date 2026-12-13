@@ -243,8 +243,8 @@ export const i18n = createI18n({
 });
 ```
 
-`t()` returns the key for a message that is not loaded yet; await `i18n.ready` to wait for the
-loads in progress.
+`t()` returns the key (or your `missing` value) for a message that has not loaded; await
+`i18n.ready` to wait for the loads in progress.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` from `@comvi/core/cdn` reads the project itself through the
