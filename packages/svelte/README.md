@@ -115,6 +115,30 @@ import uk from "./locales/uk.json";
 export const i18n = createI18n({ locale: "en", messages: { en, uk } });
 ```
 
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```ts title="src/i18n.ts" check=group=svelte-cdn
+import { cdn, createI18n } from "@comvi/svelte";
+
+export const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+```
+
+Until the first catalog is in, `t()` renders the key; [First paint](https://comvi.io/docs/i18n/svelte#first-paint)
+shows how to wait for it.
+
+The endpoint is public, so the app needs no API key and no project ID. `api(base, { key })`
+reads the same catalogs from the platform API with a key that has the **Read translations**
+scope; use it on a server or in a script, never in a browser bundle. Step by step, with a bundled
+copy for when the CDN cannot answer: [Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi).
+
 ## Catch a wrong key before the app runs
 
 The Vite plugin reads the catalogs and writes a type declaration for them:
