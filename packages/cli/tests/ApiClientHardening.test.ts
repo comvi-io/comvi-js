@@ -365,7 +365,7 @@ describe("ApiClient hardening", () => {
 
       await expect(apiClient.fetchTranslations()).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Invalid API key: \S+ rejected it \(401\)\. Check COMVI_API_KEY/,
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
         ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
@@ -408,7 +408,7 @@ describe("ApiClient hardening", () => {
       const promise = apiClient.fetchTranslations();
       const assertion = expect(promise).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to fetch translations: cannot reach \S+: Network error\. Check that the server is running/,
+          /^Failed to fetch translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
@@ -429,7 +429,7 @@ describe("ApiClient hardening", () => {
 
       await expect(apiClient.fetchNamespaces()).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Invalid API key: \S+ rejected it \(401\)\. Check COMVI_API_KEY/,
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
         ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
@@ -478,7 +478,7 @@ describe("ApiClient hardening", () => {
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to fetch namespaces: cannot reach \S+: Network error\. Check that the server is running/,
+          /^Failed to fetch namespaces: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
@@ -504,7 +504,7 @@ describe("ApiClient hardening", () => {
         }),
       ).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Invalid API key: \S+ rejected it \(401\)\. Check COMVI_API_KEY/,
+          /^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)\. Check COMVI_API_KEY/,
         ),
         code: ErrorCodes.API_AUTH_FAILED,
       });
@@ -558,7 +558,7 @@ describe("ApiClient hardening", () => {
         }),
       ).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to push translations: cannot reach \S+: Network error\. Check that the server is running/,
+          /^Failed to push translations: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running.* If the request reached the platform, the push may have been applied; running it again is safe\.$/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });

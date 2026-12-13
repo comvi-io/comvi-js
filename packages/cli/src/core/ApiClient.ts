@@ -19,7 +19,7 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { API_URL_RULE, apiRoot, isApiUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
@@ -126,6 +126,8 @@ interface RequestJsonOptions {
   scopeHint?: string;
   /** Replaces `scopeHint` when the 403 says the key's locale limits forbid it. */
   restrictedHint?: string;
+  /** Appended when the request got no answer: what a sent-but-unanswered write means. */
+  unansweredHint?: string;
   /** Overrides the client's read timeout for this request. */
   timeoutMs?: number;
 }
@@ -174,6 +176,7 @@ async function httpError(
         : "";
     const sentence = `${opts.forbidden}${reason}`;
     const stop = /[.!?…]$/u.test(sentence) ? "" : ".";
+    // Tied to the platform's wording (assertUnrestrictedProjectLocaleAccess): the 403 has no own code.
     const restricted =
       opts.restrictedHint && body.message?.includes("requires unrestricted project access");
     const advice = restricted ? opts.restrictedHint : opts.scopeHint;
@@ -206,13 +209,21 @@ async function httpError(
 /** What a 404 means for the user: a project the key no longer reaches, or a wrong server. */
 function notFoundHint(status: number, code: string | undefined, base: string): string {
   if (status !== 404) return "";
-  return code === "PROJECT_NOT_FOUND"
-    ? ". The API key's project is gone, or the key belongs to another server: check COMVI_API_KEY and apiBaseUrl."
-    : `. ${base} has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.`;
+  if (code === "PROJECT_NOT_FOUND")
+    return ". The API key's project is gone, or the key belongs to another server: check COMVI_API_KEY and apiBaseUrl.";
+  // A route the server lacks answers without a platform error code; a coded 404 is about a resource.
+  return code === undefined
+    ? `. ${base} has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.`
+    : "";
 }
 
 /** A request that never got an answer: say where it went and what to check. */
-function unreachable(error: unknown, failure: string, base: string): TypegenError {
+function unreachable(
+  error: unknown,
+  failure: string,
+  base: string,
+  unansweredHint?: string,
+): TypegenError {
   const wrapped = wrapError(
     error,
     `${failure}: cannot reach ${base}`,
@@ -220,7 +231,7 @@ function unreachable(error: unknown, failure: string, base: string): TypegenErro
   );
   return new TypegenError(
     `${wrapped.message}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
-      "points to it, and your network or proxy.",
+      `points to it, and your network or proxy.${unansweredHint ? ` ${unansweredHint}` : ""}`,
     ErrorCodes.API_CONNECTION_FAILED,
     wrapped.cause,
   );
@@ -411,7 +422,8 @@ export class ApiClient {
     }
 
     this.apiKey = options.apiKey.trim();
-    this.apiBaseUrl = apiRoot(options.apiBaseUrl);
+    // Already the server root: `apiRoot` runs once, where the URL enters (config, flag, env).
+    this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, "");
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
     this.writeTimeout = options.writeTimeout ?? options.timeout ?? DEFAULT_WRITE_TIMEOUT_MS;
     this.commitTimeout = options.commitTimeout ?? options.timeout ?? DEFAULT_COMMIT_TIMEOUT_MS;
@@ -448,7 +460,9 @@ export class ApiClient {
         } catch (error) {
           const isAbort = error instanceof Error && error.name === "AbortError";
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
-            throw isAbort ? error : unreachable(error, opts.failure, this.apiBaseUrl);
+            throw isAbort
+              ? error
+              : unreachable(error, opts.failure, this.apiBaseUrl, opts.unansweredHint);
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -713,6 +727,8 @@ export class ApiClient {
             failure: "Failed to push translations",
             forbidden: "Access denied to this project",
             scopeHint: "comvi push needs an API key with the translations:write scope.",
+            unansweredHint:
+              "If the request reached the platform, the push may have been applied; running it again is safe.",
             restrictedHint:
               "A key limited to some locales cannot create a namespace: the push names a namespace the project does not have yet. " +
               "Create it with a key without locale limits (push it once with that key, or add it in the project), then push again.",

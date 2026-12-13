@@ -49,6 +49,8 @@ describe("apiRoot", () => {
     ["https://api.comvi.io", "https://api.comvi.io"],
     ["https://tms.example.com/v10", "https://tms.example.com/v10"],
     ["https://tms.example.com/v1x", "https://tms.example.com/v1x"],
+    // One pass: a path that really ends in /v1/v1 keeps its first /v1.
+    ["https://tms.example.com/v1/v1", "https://tms.example.com/v1"],
   ])("%s → %s", (value, root) => {
     expect(apiRoot(value)).toBe(root);
   });

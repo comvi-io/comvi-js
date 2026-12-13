@@ -159,7 +159,7 @@ describe("ApiClient", () => {
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to validate API key: cannot reach \S+: Network error\. Check that the server is running/,
+          /^Failed to validate API key: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
@@ -180,7 +180,7 @@ describe("ApiClient", () => {
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
         message: expect.stringMatching(
-          /^Failed to fetch namespaces: cannot reach \S+: Network error\. Check that the server is running/,
+          /^Failed to fetch namespaces: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
         ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
@@ -213,6 +213,18 @@ describe("ApiClient", () => {
         expect.objectContaining({ method: "GET" }),
       );
     });
+  });
+
+  it("takes the base URL as given, a trailing slash aside: /v1 is dropped once, where the URL enters", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => mockProjectInfo } as Response);
+
+    await new ApiClient({ apiKey: "k", apiBaseUrl: "https://api.test.com/v1/" }).validateApiKey();
+    await new ApiClient({ apiKey: "k", apiBaseUrl: "https://api.test.com/" }).validateApiKey();
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.test.com/v1/v1/project",
+      "https://api.test.com/v1/project",
+    ]);
   });
 
   describe("validateApiKey", () => {

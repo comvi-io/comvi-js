@@ -177,6 +177,28 @@ describe("push", () => {
     expect(http.paths()).not.toContain(PATHS.commit);
   });
 
+  it("--dry-run exits 0 and warns when the abort comes from .comvirc.json", async () => {
+    await write(".comvirc.json", {
+      apiBaseUrl: "https://api.test.com",
+      translationsPath: "./locales",
+      outputPath: "./types/i18n.d.ts",
+      augment: "@comvi/core",
+      push: { forceMode: "abort" },
+    });
+    http = stubFetch({
+      ...BASE,
+      [PATHS.translations]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
+      },
+    });
+
+    expect(await run(createPushCommand(), ["--dry-run"])).toBe(0);
+    expect(output.stderr).toContain(
+      'push.forceMode "abort" in .comvirc.json would stop this push on these conflicts.',
+    );
+    expect(http.paths()).not.toContain(PATHS.commit);
+  });
+
   it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
     http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
 

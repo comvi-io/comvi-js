@@ -141,6 +141,26 @@ describe("comvi pull", () => {
     expect(http.paths()).toContain(PATHS.translations);
   });
 
+  it("drops /v1 once: apiBaseUrl …/v1/v1 requests …/v1/v1/translations", async () => {
+    const configPath = await writeConfig({
+      translationsPath: localesDir,
+      apiBaseUrl: `${API_BASE_URL}/v1/v1`,
+    });
+    http = stubFetch({
+      "/v1/v1/project": { body: { id: PROJECT_ID } },
+      [`/v1/v1/projects/${PROJECT_ID}/namespaces`]: {
+        body: [{ namespace: "default", isDefault: true }],
+      },
+      [`/v1/v1/projects/${PROJECT_ID}/schema/v2`]: { body: WIRE_SCHEMA },
+      "/v1/v1/translations": {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath])).toBe(0);
+    expect(http.paths()).toContain("/v1/v1/translations");
+  });
+
   it("writes one file per locale and namespace, flattening the project default namespace", async () => {
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch({

@@ -298,9 +298,15 @@ export async function runPush(
     log(`  ✅ New values: ${diff.created}`);
     log(`  ⚠️  Changed values: ${diff.conflicts} (they conflict with the platform)`);
 
-    const wouldAbort = forceMode === "abort" && diff.conflicts > 0;
+    // Only the flag fails the preview: a config `abort` exiting 1 would break CI previews in a patch.
+    const aborts = forceMode === "abort" && diff.conflicts > 0;
+    const wouldAbort = aborts && options.forceMode === "abort";
     if (wouldAbort) {
       log(`\n  --force-mode abort would stop this push: exit 1.`);
+    } else if (aborts) {
+      console.error(
+        '\n⚠  push.forceMode "abort" in .comvirc.json would stop this push on these conflicts.',
+      );
     }
     if (diff.conflicts > 0) {
       log(`\n  Run with --force-mode override to overwrite remote values.`);

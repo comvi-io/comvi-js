@@ -355,7 +355,7 @@ describe("ApiClient MT requests, failure by failure", () => {
 
     const error = await typegenRejection(client().getMtJobStatus("fill-123-de-3f1c"));
 
-    expect(error.message).toMatch(/^Invalid API key: \S+ rejected it \(401\)/);
+    expect(error.message).toMatch(/^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)/);
     expect(exitCodeFor(error)).toBe(3);
   });
 
@@ -387,7 +387,7 @@ describe("ApiClient MT requests, failure by failure", () => {
 
     const error = await typegenRejection(client().fillMissing({}));
 
-    expect(error.message).toMatch(/^Invalid API key: \S+ rejected it \(401\)/);
+    expect(error.message).toMatch(/^Invalid API key: https:\/\/api\.test\.com rejected it \(401\)/);
     expect(exitCodeFor(error)).toBe(3);
   });
 });

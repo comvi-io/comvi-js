@@ -140,10 +140,25 @@ describe("ApiClient surfaces the platform's error body", () => {
     );
 
     fetchMock.mockResolvedValueOnce(
-      failure(404, "Not Found", JSON.stringify({ code: "NOT_FOUND", message: "Route not found" })),
+      failure(
+        404,
+        "Not Found",
+        JSON.stringify({ code: "KEY_NOT_FOUND", message: "Key not found" }),
+      ),
     );
     expect((await rejectionOf(client.fetchTranslations())).message).toBe(
-      "Failed to fetch translations: 404 Not Found (NOT_FOUND): Route not found. " +
+      "Failed to fetch translations: 404 Not Found (KEY_NOT_FOUND): Key not found",
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        JSON.stringify({ message: "Route GET:/v1/translations not found" }),
+      ),
+    );
+    expect((await rejectionOf(client.fetchTranslations())).message).toBe(
+      "Failed to fetch translations: 404 Not Found: Route GET:/v1/translations not found. " +
         "https://api.test.com has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.",
     );
   });

@@ -145,31 +145,40 @@ describe("comvi init", () => {
     expect(output.stdout).toContain("🔄 Validating API key...");
   });
 
-  it("still writes the config when the key is rejected, and exits 3 (QA: exit 0)", async () => {
-    http = stubFetch(REJECTED_KEY_ROUTES);
+  it.each([
+    ["rejected", REJECTED_KEY_ROUTES, [], "the key was rejected"],
+    [
+      "unreachable",
+      { [PROJECT_PATH]: { networkError: "connect ECONNREFUSED 127.0.0.1:3000" } },
+      ["--api-url", "http://localhost:3000"],
+      "the server could not be reached",
+    ],
+    [
+      "a wrong URL",
+      {
+        "/api/v1/project": {
+          status: 404,
+          statusText: "Not Found",
+          body: { message: "Route GET:/v1/project not found" },
+        },
+      },
+      ["--api-url", "https://tms.example.com/api"],
+      "the API URL looks wrong",
+    ],
+  ] as const)(
+    "still writes the config and exits 0 when the key check fails (%s), warning why, last",
+    async (_label, routes, args, reason) => {
+      http = stubFetch(routes as Routes);
 
-    await expect(
-      createInitCommand().parseAsync(["--api-key", "wrong-key"], { from: "user" }),
-    ).rejects.toMatchObject({ exitCode: 3 });
+      await createInitCommand().parseAsync(["--api-key", "k", ...args], { from: "user" });
 
-    expect(await readConfig()).not.toHaveProperty("apiKey");
-    expect(output.stderr).toContain("✗ API key validation failed: Invalid API key");
-    expect(output.stdout).toContain("The config is still written: fix the key or the URL");
-    expect(output.stdout).toContain("Next steps:");
-  });
-
-  it("exits 2 when the server cannot be reached, after writing the config", async () => {
-    http = stubFetch({ [PROJECT_PATH]: { networkError: "connect ECONNREFUSED 127.0.0.1:3000" } });
-
-    await expect(
-      createInitCommand().parseAsync(["--api-key", "k", "--api-url", "http://localhost:3000"], {
-        from: "user",
-      }),
-    ).rejects.toMatchObject({ exitCode: 2 });
-
-    expect(output.stderr).toContain("cannot reach http://localhost:3000");
-    expect((await readConfig()).apiBaseUrl).toBe("http://localhost:3000");
-  });
+      expect(await readConfig()).not.toHaveProperty("apiKey");
+      expect(output.stderr).toContain(`⚠  API key validation failed (${reason}): `);
+      expect(output.stderr.trimEnd().split("\n").at(-1)).toBe(
+        `⚠  .comvirc.json is written, but the API key was not validated: ${reason}. Fix it, then run 'comvi pull'.`,
+      );
+    },
+  );
 
   it("drops a /v1 the --api-url ends with: requests go to /v1/project, not /v1/v1/project", async () => {
     await createInitCommand().parseAsync(

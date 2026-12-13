@@ -784,6 +784,23 @@ describe("TranslationSync", () => {
       expect((await fs.readdir(join(nested, "default"))).sort()).toEqual(["de.json", "en.json"]);
       expect((await fs.readdir(nested)).sort()).toEqual(["default"]);
 
+      // A mixed tree: each existing file keeps its place, a new locale goes to the root.
+      const mixed = await makeTempDir("comvi-cli-dup");
+      await fs.mkdir(join(mixed, "default"));
+      await fs.writeFile(join(mixed, "en.json"), "{}\n");
+      await fs.writeFile(join(mixed, "default", "de.json"), "{}\n");
+      await makeSync(mixed, DEFAULT_FILE_TEMPLATE).writeTranslations({
+        locales: ["en", "de", "fr"],
+        namespaces: ["default"],
+        translations: {
+          en: { default: { title: "Title" } },
+          de: { default: { title: "Titel" } },
+          fr: { default: { title: "Titre" } },
+        },
+      });
+      expect((await fs.readdir(mixed)).sort()).toEqual(["default", "en.json", "fr.json"]);
+      expect(await fs.readdir(join(mixed, "default"))).toEqual(["de.json"]);
+
       const flat = await makeTempDir("comvi-cli-dup");
       await fs.writeFile(join(flat, "en.json"), "{}\n");
       await makeSync(flat, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
