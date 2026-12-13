@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { apiRoot, isApiUrl } from "../src/core/apiBaseUrl";
+import { apiRoot, apiUrl, isApiUrl, redactText, redactUrl } from "../src/core/apiBaseUrl";
 
 /**
  * Release security review M1: the API key goes to `apiBaseUrl`, which a committed
@@ -42,7 +42,12 @@ describe("apiRoot", () => {
   it.each([
     ["https://api.comvi.io/v1", "https://api.comvi.io"],
     ["https://api.comvi.io/v1/", "https://api.comvi.io"],
-    ["https://api.comvi.io/V1", "https://api.comvi.io"],
+    // Codex review 2 (M4): exactly /v1, case included; trailing slashes go first, so /v1// is
+    // the same root in `init` and in every later command. A query and a fragment are kept.
+    ["https://api.comvi.io/V1", "https://api.comvi.io/V1"],
+    ["https://api.comvi.io/v1//", "https://api.comvi.io"],
+    ["https://api.comvi.io/v1?token=t#f", "https://api.comvi.io?token=t#f"],
+    ["https://tms.example.com/api/v1/?token=t", "https://tms.example.com/api/v1?token=t"],
     ["http://localhost:3000/v1", "http://localhost:3000"],
     ["https://api.comvi.io/", "https://api.comvi.io"],
     ["https://api.comvi.io", "https://api.comvi.io"],
@@ -56,5 +61,47 @@ describe("apiRoot", () => {
     ["https://v1", "https://v1"],
   ])("%s → %s", (value, root) => {
     expect(apiRoot(value)).toBe(root);
+  });
+});
+
+describe("apiRoot is stable", () => {
+  it.each([
+    "https://api.comvi.io/v1//",
+    "https://api.comvi.io/V1/",
+    "https://x.test/api/v1/?t=1#f",
+  ])("%s: the root of the root is the root", (value) => {
+    expect(apiRoot(apiRoot(value))).toBe(apiRoot(value));
+  });
+});
+
+// Codex review 2 (M4): a route goes into the pathname, never after a query or into a fragment.
+describe("apiUrl", () => {
+  it.each([
+    ["https://api.comvi.io", "/v1/project", "https://api.comvi.io/v1/project"],
+    ["https://x.test/api/", "/v1/project", "https://x.test/api/v1/project"],
+    ["https://x.test/gw?token=t#frag", "/v1/project", "https://x.test/gw/v1/project?token=t#frag"],
+    [
+      "https://x.test/gw?token=t",
+      "/v1/translations?locales=de&namespaces=a",
+      "https://x.test/gw/v1/translations?token=t&locales=de&namespaces=a",
+    ],
+  ])("%s + %s → %s", (base, path, url) => {
+    expect(apiUrl(base, path)).toBe(url);
+  });
+});
+
+// Codex review 2 (H2): one redaction for every URL a message names.
+describe("redactUrl and redactText", () => {
+  it("keeps origin and path only", () => {
+    expect(redactUrl("https://x.test/gw/?token=s3cret#frag")).toBe("https://x.test/gw/");
+    expect(redactUrl("https://x.test/?token=s3cret")).toBe("https://x.test");
+  });
+
+  it("takes a query echoed in a body out", () => {
+    const url = "https://x.test/gw/v1/project?token=s3cret#frag";
+    expect(redactText("Route GET:/gw/v1/project?token=s3cret not found", url)).toBe(
+      "Route GET:/gw/v1/project not found",
+    );
+    expect(redactText("token=s3cret", url)).toBe("");
   });
 });

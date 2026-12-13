@@ -1,3 +1,4 @@
+import { apiUrl, redactText, redactUrl } from "@comvi/typegen";
 import { dotenvSourceOf } from "./EnvLoader";
 
 /**
@@ -21,20 +22,26 @@ export function isApiUrl(value: string): boolean {
 }
 
 /**
- * The base the CLI appends `/v1/…` to, from a URL `isApiUrl` accepted. A URL whose whole path is
- * `/v1` (copied from the API docs) is its server root; kept, it sent every request to
- * `/v1/v1/…`. Any other path is a prefix (a proxy at `/api/v1`) and is kept.
+ * The base the CLI adds `/v1/…` to, from a URL `isApiUrl` accepted, with trailing slashes taken
+ * off its path. A URL whose path is exactly `/v1` (copied from the API docs) is its server root;
+ * kept, it sent every request to `/v1/v1/…`. Any other path (a proxy at `/api/v1`, `/V1`) is a
+ * prefix and is kept, and so are a query and a fragment.
  */
 export function apiRoot(value: string): string {
+  return rootOf(value).root;
+}
+
+function rootOf(value: string): { root: string; dropped: boolean } {
   const url = new URL(value);
-  if (/^\/v1\/?$/i.test(url.pathname) && !url.search && !url.hash) return url.origin;
-  return value.replace(/\/+$/, "");
+  const path = url.pathname.replace(/\/+$/, "");
+  const dropped = path === "/v1";
+  return { root: `${url.origin}${dropped ? "" : path}${url.search}${url.hash}`, dropped };
 }
 
 /** `apiRoot`, saying so on stderr when it dropped a `/v1`. Called once, where the URL enters. */
 export function apiRootNoticed(value: string): string {
-  const root = apiRoot(value);
-  if (root !== value.replace(/\/+$/, "")) {
+  const { root, dropped } = rootOf(value);
+  if (dropped) {
     console.error(
       `ℹ  ${redactUrl(value)} ends with /v1, which the CLI adds itself: using ${redactUrl(root)}`,
     );
@@ -42,15 +49,7 @@ export function apiRootNoticed(value: string): string {
   return root;
 }
 
-/** A URL for a message: origin and path, never a query or fragment (a gateway token may sit there). */
-export function redactUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname === "/" ? "" : url.pathname}`;
-  } catch {
-    return value;
-  }
-}
+export { apiUrl, redactText, redactUrl };
 
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";

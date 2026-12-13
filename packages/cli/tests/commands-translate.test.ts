@@ -766,6 +766,16 @@ describe("comvi translate", () => {
       expect(http.paths()).not.toContain(PATHS.commit);
     });
 
+    // Codex review 2 (M2): a target with no local file is still read from the platform.
+    it("--locale uk with no local uk.json: the push preview reads uk from the platform", async () => {
+      serve({ [PATHS.fill]: contract.fill.dryRun, [PATHS.translations]: REMOTE });
+
+      expect(await translate(["--dry-run", "--force-mode", "override", "--locale", "uk"])).toBe(0);
+
+      const asked = new URL(http.urlFor(PATHS.translations)).searchParams.get("locales") ?? "";
+      expect(asked.split(",")).toContain("uk");
+    });
+
     it("--no-push prints only the platform line", async () => {
       serve({ [PATHS.fill]: contract.fill.dryRun });
 

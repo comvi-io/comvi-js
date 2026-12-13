@@ -215,6 +215,14 @@ describe("push", () => {
     expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("pt-BR");
   });
 
+  // Codex review 2 (M2): a requested locale with no local file stays in the preview's request.
+  it("--dry-run --locale en,pt_br asks for both, though only en has a local file", async () => {
+    http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
+
+    expect(await run(createPushCommand(), ["--dry-run", "--locale", "en,pt_br"])).toBe(0);
+    expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("en,pt-BR");
+  });
+
   it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
     http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
 

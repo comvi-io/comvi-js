@@ -366,6 +366,23 @@ describe("PlatformSource errors", () => {
   const source = (fetch: typeof globalThis.fetch, apiBaseUrl = "https://tms.test") =>
     new PlatformSource({ apiKey: KEY, apiBaseUrl, fetch });
 
+  // Codex review 2 (H2, M4): a gateway token in the base URL's query is sent, never printed, and
+  // the route goes into the pathname, not after the query.
+  it("routes under a base URL with a query and names it without the query", async () => {
+    const asked: string[] = [];
+    const f = (async (url: string) => {
+      asked.push(url);
+      return new Response("x", { status: 401 });
+    }) as unknown as typeof fetch;
+    const error = await source(f, "https://tms.test/gw?token=s3cret#frag")
+      .schema()
+      .catch((e: Error) => e);
+    expect(asked[0]).toBe("https://tms.test/gw/v1/project?token=s3cret#frag");
+    expect((error as Error).message).toBe(
+      "Cannot read the project of the API key from https://tms.test/gw: the API key was rejected",
+    );
+  });
+
   it.each([
     [403, "the API key may not read the schema (scope schema:read)"],
     [500, "HTTP 500"],

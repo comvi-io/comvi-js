@@ -5,6 +5,7 @@ import {
   isApiUrl,
   KEY_DESTINATION_FIX,
   keyMayGo,
+  redactUrl,
   type ApiSource,
 } from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
@@ -17,6 +18,7 @@ import {
   EXIT_ACCESS,
   EXIT_UNAVAILABLE,
   EXIT_VALIDATION,
+  ErrorCodes,
   exitCodeFor,
   exitFlushed,
   isTypegenError,
@@ -163,7 +165,7 @@ export function createInitCommand(): Command {
             );
           } else if (unchecked) {
             console.error(
-              `⚠  API key not validated: apiBaseUrl ${apiUrl} comes from the replaced ${configPath}. ` +
+              `⚠  API key not validated: apiBaseUrl ${redactUrl(apiUrl)} comes from the replaced ${configPath}. ` +
                 `${KEY_DESTINATION_FIX}, or pass --api-url.`,
             );
           } else if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {
@@ -262,7 +264,11 @@ function failureReason(error: unknown): string {
     case EXIT_ACCESS:
       return "the key was rejected";
     case EXIT_UNAVAILABLE:
-      return "the server could not be reached";
+      if (isTypegenError(error) && error.code === ErrorCodes.API_CONNECTION_FAILED)
+        return "the server could not be reached";
+      if (isTypegenError(error) && error.code === ErrorCodes.API_TIMEOUT)
+        return "the server did not answer in time";
+      return "the server answered, but not with a usable reply";
     case EXIT_VALIDATION:
       return "the API URL looks wrong";
     default:

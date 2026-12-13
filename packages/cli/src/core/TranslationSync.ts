@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, promises as fs } from "fs";
+import { lstatSync, readdirSync, realpathSync, promises as fs } from "fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import type {
   TranslationData,
@@ -12,7 +12,7 @@ import { flat, unsafePathSegmentReason, type CatalogInput } from "@comvi/typegen
 import { TypegenError, ErrorCodes, wrapError } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
-import { findLocale } from "../utils/locales";
+import { findLocale, localeKey } from "../utils/locales";
 import {
   detectJsonStyle,
   resolveJsonStyle,
@@ -469,18 +469,28 @@ export class TranslationSync {
       if (!existing.has(slot)) existing.set(slot, new Set());
       existing.get(slot)!.add(resolve(filePath));
     }
-    const byFoldedPath = new Map(
-      files.map((file) => [resolve(file.filePath).normalize("NFC").toLowerCase(), file]),
-    );
+    const byFoldedPath = new Map<string, typeof files>();
+    for (const file of files) {
+      const folded = resolve(file.filePath).normalize("NFC").toLowerCase();
+      byFoldedPath.set(folded, [...(byFoldedPath.get(folded) ?? []), file]);
+    }
     for (const { locale, namespace, filePath } of planned) {
-      // Another slot's file under another case is this very file where the file system folds case.
-      const other = byFoldedPath.get(filePath.normalize("NFC").toLowerCase());
-      if (
-        other &&
-        resolve(other.filePath) !== filePath &&
-        (other.namespace !== namespace || other.locale !== locale) &&
-        existsSync(filePath)
-      ) {
+      // Another slot's file under another case is this very file only where the file system
+      // folds case: the same file, not the same name, decides.
+      const target = await fileIdentity(filePath);
+      let other: (typeof files)[number] | undefined;
+      for (const file of byFoldedPath.get(filePath.normalize("NFC").toLowerCase()) ?? []) {
+        if (
+          target !== undefined &&
+          resolve(file.filePath) !== filePath &&
+          (file.namespace !== namespace || file.locale !== locale) &&
+          (await fileIdentity(file.filePath)) === target
+        ) {
+          other = file;
+          break;
+        }
+      }
+      if (other) {
         throw new TypegenError(
           `${other.filePath} holds namespace ${JSON.stringify(other.namespace)}, locale ` +
             `${JSON.stringify(other.locale)}: on this case-insensitive file system, writing namespace ` +
@@ -739,13 +749,15 @@ export class TranslationSync {
   }
 
   /**
-   * `<locale>.json`, or `default/<locale>.json` when that file alone holds the catalog: readers
-   * take both, so a pull updates it in place. Judged from the directory listing, never `exists`:
-   * a case-insensitive file system finds `Default/en.json` for `default/en.json`. A locale the
-   * tree lacks goes to the root, as before.
+   * `<locale>.json`, or the one file of the locale in `default/` when the root has none: readers
+   * take both, so a pull updates it in place, in its own spelling (`default/pt_br.json` for
+   * `pt-BR`). Judged from directory listings, never `exists` (a case-insensitive file system finds
+   * `Default/en.json` for `default/en.json`), and only a real file in a real directory counts: a
+   * symlink may lead into another namespace. A locale with no such file goes to the root, as before.
    */
   private defaultNamespaceFile(locale: string, defaultNamespace: string): string {
-    const file = `${locale}.${this.format}`;
+    const extension = `.${this.format}`;
+    const rootFile = join(this.translationsPath, `${locale}${extension}`);
     const names = (dir: string): string[] => {
       try {
         return readdirSync(dir);
@@ -754,14 +766,31 @@ export class TranslationSync {
       }
     };
     const rootNames = names(this.translationsPath);
+    const dir = join(this.translationsPath, defaultNamespace);
     if (
-      !rootNames.includes(file) &&
-      rootNames.includes(defaultNamespace) &&
-      names(join(this.translationsPath, defaultNamespace)).includes(file)
+      rootNames.includes(`${locale}${extension}`) ||
+      !rootNames.includes(defaultNamespace) ||
+      !lstatSync(dir).isDirectory()
     ) {
-      return join(this.translationsPath, defaultNamespace, file);
+      return rootFile;
     }
-    return join(this.translationsPath, file);
+    const key = localeKey(locale);
+    const slot = join(realpathSync(this.translationsPath), defaultNamespace);
+    const matches = names(dir).filter((name) => {
+      if (!name.endsWith(extension) || localeKey(name.slice(0, -extension.length)) !== key) {
+        return false;
+      }
+      const file = join(dir, name);
+      return lstatSync(file).isFile() && realpathSync(file) === join(slot, name);
+    });
+    if (matches.length > 1) {
+      throw new TypegenError(
+        `${matches.map((name) => join(dir, name)).join(" and ")} all hold locale ` +
+          `${JSON.stringify(locale)} of namespace ${JSON.stringify(defaultNamespace)}. Keep one.`,
+        ErrorCodes.VALIDATION_FAILED,
+      );
+    }
+    return matches.length === 1 ? join(dir, matches[0]!) : rootFile;
   }
 
   /**
@@ -931,6 +960,16 @@ export class TranslationSync {
     } catch (error) {
       throw wrapError(error, "Failed to create directory", ErrorCodes.FS_MKDIR_FAILED);
     }
+  }
+}
+
+/** `dev:ino` of a file, or undefined when there is none. */
+async function fileIdentity(path: string): Promise<string | undefined> {
+  try {
+    const stat = await fs.stat(path);
+    return `${stat.dev}:${stat.ino}`;
+  } catch {
+    return undefined;
   }
 }
 

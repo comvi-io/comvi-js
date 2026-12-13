@@ -165,6 +165,19 @@ describe("comvi init", () => {
       ["--api-url", "https://tms.example.com/api"],
       "the API URL looks wrong",
     ],
+    // Codex review 2 (L1): a server that answered was reached.
+    [
+      "a 200 that is no project",
+      { [PROJECT_PATH]: { body: { nope: true } } },
+      [],
+      "the server answered, but not with a usable reply",
+    ],
+    [
+      "a 429",
+      { [PROJECT_PATH]: { status: 429, statusText: "Too Many Requests", body: {} } },
+      [],
+      "the server answered, but not with a usable reply",
+    ],
   ] as const)(
     "still writes the config and exits 0 when the key check fails (%s), warning why, last",
     async (_label, routes, args, reason) => {
@@ -385,6 +398,23 @@ describe("comvi init", () => {
     expect(http.paths()).toEqual([]);
     expect(output.stderr).toContain("API key not validated");
     expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+  });
+
+  // Codex review 2 (H2): the kept address is named without its query.
+  it("--force keeping another server's apiBaseUrl names it without its query", async () => {
+    await nodeFs.writeFile(
+      join(cwd, ".comvirc.json"),
+      '{"apiBaseUrl":"https://tms.example.com/gw?token=s3cret"}',
+    );
+    vi.stubEnv("COMVI_API_KEY", "env-key");
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr).toContain(
+      "apiBaseUrl https://tms.example.com/gw comes from the replaced",
+    );
+    expect(output.stderr).not.toContain("s3cret");
   });
 
   it.each([

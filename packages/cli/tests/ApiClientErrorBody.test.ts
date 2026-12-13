@@ -206,4 +206,26 @@ describe("ApiClient surfaces the platform's error body", () => {
     expect(messages[1]).toContain(". https://api.test.com/gw has no such route");
     expect(messages.join("\n")).not.toMatch(/s3cret|frag/);
   });
+
+  // Codex review 2 (H2): a 404 body that repeats the route repeats its query too.
+  it("takes the query out of a route the error body repeats", async () => {
+    const gated = new ApiClient({
+      apiKey: "k",
+      apiBaseUrl: "https://api.test.com/gw?token=s3cret",
+      timeout: 1000,
+    });
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        JSON.stringify({ message: "Route GET:/gw/v1/project?token=s3cret not found" }),
+      ),
+    );
+
+    const message = (await rejectionOf(gated.validateApiKey())).message;
+
+    expect(message).toContain("Route GET:/gw/v1/project not found");
+    expect(message).not.toContain("s3cret");
+  });
 });

@@ -227,6 +227,18 @@ describe("ApiClient", () => {
     ]);
   });
 
+  // Codex review 2 (M4): the route goes into the base's pathname; its query and fragment stay.
+  it("routes under a base URL that has a query or a fragment", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => mockProjectInfo } as Response);
+
+    await new ApiClient({
+      apiKey: "k",
+      apiBaseUrl: "https://api.test.com/gw?token=t#frag",
+    }).validateApiKey();
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://api.test.com/gw/v1/project?token=t#frag");
+  });
+
   describe("validateApiKey", () => {
     it("should return project info for valid API key", async () => {
       fetchMock.mockResolvedValueOnce({

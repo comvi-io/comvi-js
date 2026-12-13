@@ -7,6 +7,7 @@
  * The API key comes from the options or `COMVI_API_KEY`; it is sent as a Bearer token
  * and never appears in a message, an error or a file.
  */
+import { apiUrl, redactUrl } from "./url";
 import { parseWireSchema, type WireSchema } from "./wire";
 
 export interface PlatformSourceOptions {
@@ -100,13 +101,13 @@ export class PlatformSource {
   private async json(path: string, what: string, route: "project" | "schema"): Promise<unknown> {
     let response: Response;
     try {
-      response = await this.doFetch(this.baseUrl + path, { headers: this.headers() });
+      response = await this.doFetch(apiUrl(this.baseUrl, path), { headers: this.headers() });
     } catch (e) {
       // fetch reports every network failure as "fetch failed"; why sits on its cause.
       const why = (e as { cause?: { code?: unknown } }).cause?.code;
       const reason = typeof why === "string" ? ` (${why})` : "";
       throw new PlatformError(
-        `Cannot reach ${this.baseUrl} for the ${what}: ${(e as Error).message}${reason}`,
+        `Cannot reach ${redactUrl(this.baseUrl)} for the ${what}: ${(e as Error).message}${reason}`,
         undefined,
         { cause: e, route },
       );
@@ -127,7 +128,7 @@ export class PlatformSource {
             ? "the API key may not read the schema (scope schema:read)"
             : `HTTP ${response.status}`;
       throw new PlatformError(
-        `Cannot read the ${what} from ${this.baseUrl}: ${reason}${code ? ` (${code})` : ""}`,
+        `Cannot read the ${what} from ${redactUrl(this.baseUrl)}: ${reason}${code ? ` (${code})` : ""}`,
         response.status,
         { code, route },
       );
@@ -135,7 +136,11 @@ export class PlatformSource {
     try {
       return await response.json();
     } catch {
-      throw new PlatformError(`The ${what} from ${this.baseUrl} is not JSON`, undefined, { route });
+      throw new PlatformError(
+        `The ${what} from ${redactUrl(this.baseUrl)} is not JSON`,
+        undefined,
+        { route },
+      );
     }
   }
 
@@ -149,7 +154,7 @@ export class PlatformSource {
       // A positive safe integer: an id of 0 or -1 would build request URLs no project has.
       if (!Number.isSafeInteger(info?.id) || (info.id as number) <= 0)
         throw new PlatformError(
-          `The project of the API key from ${this.baseUrl} has no valid id (a positive integer)`,
+          `The project of the API key from ${redactUrl(this.baseUrl)} has no valid id (a positive integer)`,
         );
       return info.id as number;
     })();
@@ -215,10 +220,13 @@ export class PlatformSource {
           throw e;
         }
         alive();
-        const response = await this.doFetch(`${this.baseUrl}/v1/projects/${id}/schema/stream`, {
-          headers: { ...this.headers(), Accept: "text/event-stream" },
-          signal: ctl.signal,
-        });
+        const response = await this.doFetch(
+          apiUrl(this.baseUrl, `/v1/projects/${id}/schema/stream`),
+          {
+            headers: { ...this.headers(), Accept: "text/event-stream" },
+            signal: ctl.signal,
+          },
+        );
         if (response.status === 401 || response.status === 403) {
           await response.body?.cancel().catch(() => undefined);
           fatal(

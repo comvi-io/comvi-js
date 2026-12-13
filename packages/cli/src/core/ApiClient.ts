@@ -19,7 +19,7 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { API_URL_RULE, isApiUrl, redactUrl } from "./apiBaseUrl";
+import { API_URL_RULE, apiUrl, isApiUrl, redactText, redactUrl } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
@@ -149,6 +149,7 @@ async function httpError(
   opts: RequestJsonOptions,
   signal: AbortSignal,
   base: string,
+  url: string,
 ): Promise<TypegenError> {
   if (response.status === 401) {
     await discardBody(response);
@@ -159,7 +160,10 @@ async function httpError(
     );
   }
 
-  const body = parseErrorBody(await readBoundedText(response, signal).catch(() => ""));
+  // A body may repeat the route it was asked for, query and all.
+  const body = parseErrorBody(
+    redactText(await readBoundedText(response, signal).catch(() => ""), url),
+  );
   const details: Record<string, unknown> = { status: response.status, ...body };
   // A caller that does not retry itself (the MT job poller) still honours it.
   if (response.status === 429) {
@@ -222,6 +226,7 @@ function unreachable(
   error: unknown,
   failure: string,
   base: string,
+  url: string,
   unansweredHint?: string,
 ): TypegenError {
   const wrapped = wrapError(
@@ -230,7 +235,7 @@ function unreachable(
     ErrorCodes.API_CONNECTION_FAILED,
   );
   return new TypegenError(
-    `${wrapped.message}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
+    `${redactText(wrapped.message, url)}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
       `points to it, and your network or proxy.${unansweredHint ? ` ${unansweredHint}` : ""}`,
     ErrorCodes.API_CONNECTION_FAILED,
     wrapped.cause,
@@ -423,7 +428,7 @@ export class ApiClient {
 
     this.apiKey = options.apiKey.trim();
     // Already the server root: `apiRoot` runs once, where the URL enters (config, flag, env).
-    this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, "");
+    this.apiBaseUrl = options.apiBaseUrl;
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
     this.writeTimeout = options.writeTimeout ?? options.timeout ?? DEFAULT_WRITE_TIMEOUT_MS;
     this.commitTimeout = options.commitTimeout ?? options.timeout ?? DEFAULT_COMMIT_TIMEOUT_MS;
@@ -462,7 +467,13 @@ export class ApiClient {
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
             throw isAbort
               ? error
-              : unreachable(error, opts.failure, redactUrl(this.apiBaseUrl), opts.unansweredHint);
+              : unreachable(
+                  error,
+                  opts.failure,
+                  redactUrl(this.apiBaseUrl),
+                  url,
+                  opts.unansweredHint,
+                );
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -482,7 +493,13 @@ export class ApiClient {
 
           const retryable = retryTransient && (response.status === 429 || response.status >= 500);
           if (!(retryable && attempt < MAX_RETRIES)) {
-            throw await httpError(response, opts, controller.signal, redactUrl(this.apiBaseUrl));
+            throw await httpError(
+              response,
+              opts,
+              controller.signal,
+              redactUrl(this.apiBaseUrl),
+              url,
+            );
           }
           retryAfterMs = retryDelayMs(response, attempt + 1);
           await discardBody(response);
@@ -512,7 +529,7 @@ export class ApiClient {
    * GET /v1/project
    */
   async validateApiKey(): Promise<ProjectInfo> {
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.project}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.project);
 
     try {
       const projectInfo = await this.requestJson<ProjectInfo>(
@@ -556,7 +573,10 @@ export class ApiClient {
     }
 
     const queryString = params.toString();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.translations}${queryString ? `?${queryString}` : ""}`;
+    const url = apiUrl(
+      this.apiBaseUrl,
+      `${API_ENDPOINTS.translations}${queryString ? `?${queryString}` : ""}`,
+    );
 
     try {
       const body = await this.requestJson<ApiTranslationsResponse>(
@@ -591,7 +611,7 @@ export class ApiClient {
    * GET /v1/project/locales — `undefined` from a platform that lacks it.
    */
   async fetchProjectLocales(): Promise<string[] | undefined> {
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectLocales}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.projectLocales);
 
     let body: unknown;
     try {
@@ -639,7 +659,7 @@ export class ApiClient {
    */
   async fetchNamespaces(): Promise<NamespaceInfo[]> {
     const project = await this.getProjectInfo();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectNamespaces(project.id)}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.projectNamespaces(project.id));
 
     try {
       const namespaces = await this.requestJson<NamespaceInfo[]>(
@@ -700,7 +720,7 @@ export class ApiClient {
     }
 
     const total = countTranslationValues(options.translations);
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectImportCommit(project.id)}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.projectImportCommit(project.id));
     try {
       // retryTransient: false — a commit that failed after send may already be
       // applied. A 409 TRANSACTION_CONFLICT is the exception: the platform
@@ -828,7 +848,7 @@ export class ApiClient {
    */
   async fillMissing(body: MtFillRequest): Promise<MtFillResponse> {
     const project = await this.getProjectInfo();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectMtFill(project.id)}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.projectMtFill(project.id));
     // A dry run only counts, so it keeps the read budget; an enqueue is a write.
     const timeoutMs = body.dryRun === true ? this.timeout : this.writeTimeout;
 
@@ -902,7 +922,7 @@ export class ApiClient {
     options: { timeoutMs?: number } = {},
   ): Promise<MtJobStatus | null> {
     const project = await this.getProjectInfo();
-    const url = `${this.apiBaseUrl}${API_ENDPOINTS.projectMtJobStatus(project.id, jobId)}`;
+    const url = apiUrl(this.apiBaseUrl, API_ENDPOINTS.projectMtJobStatus(project.id, jobId));
     // Never longer than the client's own read timeout.
     const timeoutMs = Math.min(options.timeoutMs ?? this.timeout, this.timeout);
 
