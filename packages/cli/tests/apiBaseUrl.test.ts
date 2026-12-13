@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { apiRoot, apiUrl, isApiUrl, redactText, redactUrl } from "../src/core/apiBaseUrl";
+import { describe, it, expect, vi } from "vitest";
+import { isApiUrl, scrubUrls, serverOf, warnApiV1 } from "../src/core/apiBaseUrl";
 
 /**
  * Release security review M1: the API key goes to `apiBaseUrl`, which a committed
@@ -37,73 +37,37 @@ describe("isApiUrl", () => {
   });
 });
 
-/** QA 2026-12-12: `--api-url …/v1` sent every request to `/v1/v1/…` (404). */
-describe("apiRoot", () => {
+describe("warnApiV1", () => {
+  // QA: /v1 in the base URL sent requests to /v1/v1/…. The URL stays as given; stderr says so.
   it.each([
-    ["https://api.comvi.io/v1", "https://api.comvi.io"],
-    ["https://api.comvi.io/v1/", "https://api.comvi.io"],
-    // Codex review 2 (M4): exactly /v1, case included; trailing slashes go first, so /v1// is
-    // the same root in `init` and in every later command. A query and a fragment are kept.
-    ["https://api.comvi.io/V1", "https://api.comvi.io/V1"],
-    ["https://api.comvi.io/v1//", "https://api.comvi.io"],
-    ["https://api.comvi.io/v1?token=t#f", "https://api.comvi.io?token=t#f"],
-    ["https://tms.example.com/api/v1/?token=t", "https://tms.example.com/api/v1?token=t"],
-    ["http://localhost:3000/v1", "http://localhost:3000"],
-    ["https://api.comvi.io/", "https://api.comvi.io"],
-    ["https://api.comvi.io", "https://api.comvi.io"],
-    // Only a path that is /v1 alone: a proxy prefix that ends in /v1 is kept.
-    ["https://tms.example.com/api/v1", "https://tms.example.com/api/v1"],
-    ["https://tms.example.com/v10", "https://tms.example.com/v10"],
-    ["https://tms.example.com/v1x", "https://tms.example.com/v1x"],
-    ["https://tms.example.com/v1/v1", "https://tms.example.com/v1/v1"],
-    // A one-label host named v1 is a host, not a path.
-    ["https://v1/", "https://v1"],
-    ["https://v1", "https://v1"],
-  ])("%s → %s", (value, root) => {
-    expect(apiRoot(value)).toBe(root);
+    ["https://api.comvi.io/v1", true],
+    ["https://api.comvi.io/v1/", true],
+    ["https://gw.test/api/v1?token=s3cret", true],
+    ["https://api.comvi.io", false],
+    ["https://api.comvi.io/v1x", false],
+    ["https://api.comvi.io/?next=/v1", false],
+  ])("%s → warns: %s", (url, warns) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    warnApiV1(url);
+    const said = errors.mock.calls.map((call) => String(call[0])).join("\n");
+    errors.mockRestore();
+
+    expect(said.includes("requests go to …/v1/v1/…")).toBe(warns);
+    expect(said).not.toContain("s3cret");
   });
 });
 
-describe("apiRoot is stable", () => {
-  it.each([
-    "https://api.comvi.io/v1//",
-    "https://api.comvi.io/V1/",
-    "https://x.test/api/v1/?t=1#f",
-  ])("%s: the root of the root is the root", (value) => {
-    expect(apiRoot(apiRoot(value))).toBe(apiRoot(value));
-  });
-});
-
-// Codex review 2 (M4): a route goes into the pathname, never after a query or into a fragment.
-describe("apiUrl", () => {
-  it.each([
-    ["https://api.comvi.io", "/v1/project", "https://api.comvi.io/v1/project"],
-    ["https://x.test/api/", "/v1/project", "https://x.test/api/v1/project"],
-    ["https://x.test/gw?token=t#frag", "/v1/project", "https://x.test/gw/v1/project?token=t#frag"],
-    [
-      "https://x.test/gw?token=t",
-      "/v1/translations?locales=de&namespaces=a",
-      "https://x.test/gw/v1/translations?token=t&locales=de&namespaces=a",
-    ],
-  ])("%s + %s → %s", (base, path, url) => {
-    expect(apiUrl(base, path)).toBe(url);
-  });
-});
-
-// Codex review 2 (H2): one redaction for every URL a message names.
-describe("redactUrl and redactText", () => {
-  it("keeps origin and path only", () => {
-    expect(redactUrl("https://x.test/gw/?token=s3cret#frag")).toBe("https://x.test/gw/");
-    expect(redactUrl("https://x.test/?token=s3cret")).toBe("https://x.test");
+describe("serverOf / scrubUrls", () => {
+  it("names a server by scheme, host and port only", () => {
+    expect(serverOf("https://gw.test:8443/p4th-s3cret/v1?token=q#f")).toBe("https://gw.test:8443");
+    expect(serverOf("not a url")).toBe("the API server");
   });
 
-  it("takes a query echoed in a body out", () => {
-    const url = "https://x.test/gw/v1/project?token=s3cret#frag";
-    expect(redactText("Route GET:/gw/v1/project?token=s3cret not found", url)).toBe(
-      "Route GET:/gw/v1/project not found",
-    );
-    // Codex review 3 (4): only `?query` and `#fragment` as written, never other text.
-    expect(redactText("token=s3cret", url)).toBe("token=s3cret");
-    expect(redactText('{"code":"X"}', "https://x.test/gw#code")).toBe('{"code":"X"}');
+  it("takes every URL and path out of a text", () => {
+    expect(
+      scrubUrls(
+        "Route GET:/v1/x?token=s3cret not found; see https://a.test/b?c=s3cret (code X) at path /gw/s3cret.",
+      ),
+    ).toBe("Route GET:<path> not found; see <url> (code X) at path <path>");
   });
 });

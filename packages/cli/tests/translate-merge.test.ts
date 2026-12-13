@@ -49,13 +49,13 @@ describe("mergeMissing", () => {
     return mergeMissing({ sync, defaultNamespace: "main", sourceLocale: "en", ...options });
   }
 
-  it("fills default/<locale>.json when that file alone holds the target (QA: refused naming a missing fr.json)", async () => {
+  it("refuses a target that would sit beside default/<locale>.json, before any request (A2)", async () => {
     await write("en.json", { a: "A" });
     await write("default/fr.json", { a: "Local" });
 
-    await expect(
-      assertMergePaths(sync, "default", "en", ["default"], ["fr"]),
-    ).resolves.not.toThrow();
+    await expect(assertMergePaths(sync, "default", "en", ["default"], ["fr"])).rejects.toThrow(
+      `${join(dir, "default", "fr.json")} holds namespace "default", locale "fr", but pull and translate write that namespace to ${join(dir, "fr.json")}`,
+    );
     expect(await fs.readdir(dir)).not.toContain("fr.json");
   });
 

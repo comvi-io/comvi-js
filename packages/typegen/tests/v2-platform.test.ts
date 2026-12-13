@@ -366,47 +366,32 @@ describe("PlatformSource errors", () => {
   const source = (fetch: typeof globalThis.fetch, apiBaseUrl = "https://tms.test") =>
     new PlatformSource({ apiKey: KEY, apiBaseUrl, fetch });
 
-  // Codex review 2 (H2, M4): a gateway token in the base URL's query is sent, never printed, and
-  // the route goes into the pathname, not after the query.
-  it("routes under a base URL with a query and names it without the query", async () => {
-    const asked: string[] = [];
-    const f = (async (url: string) => {
-      asked.push(url);
-      return new Response("x", { status: 401 });
-    }) as unknown as typeof fetch;
-    const error = await source(f, "https://tms.test/gw?token=s3cret#frag")
-      .schema()
-      .catch((e: Error) => e);
-    expect(asked[0]).toBe("https://tms.test/gw/v1/project?token=s3cret#frag");
-    expect((error as Error).message).toBe(
-      "Cannot read the project of the API key from https://tms.test/gw: the API key was rejected",
-    );
-  });
-
-  // Codex review 3 (1): a fetch adapter's network error may name the URL it was given.
-  it("takes the query out of a network error that names the URL", async () => {
-    const f = (async (url: string) => {
+  // Codex review: a token may sit in the base URL's path, query or fragment. A message names
+  // the server by origin only, and prints no URL a network error repeats.
+  it("names the server by origin only, in a refusal and in a network error", async () => {
+    const base = "https://tms.test/gw/p4th-s3cret?token=q-s3cret#f-s3cret";
+    const refused = (async () => new Response("x", { status: 401 })) as unknown as typeof fetch;
+    const broken = (async (url: string) => {
       throw new Error(`request to ${url} failed`);
     }) as unknown as typeof fetch;
-    const error = await source(f, "https://tms.test/gw?token=s3cret")
-      .schema()
-      .catch((e: Error) => e);
-    expect((error as Error).message).toBe(
-      "Cannot reach https://tms.test/gw for the project of the API key: request to https://tms.test/gw/v1/project failed",
-    );
-  });
 
-  // Codex review 3 (3): a trailing slash comes off the path only, never off the query.
-  it("keeps a query that ends in a slash", async () => {
-    const asked: string[] = [];
-    const f = (async (url: string) => {
-      asked.push(url);
-      return new Response("x", { status: 401 });
-    }) as unknown as typeof fetch;
-    await source(f, "https://tms.test/gw/?token=a/")
-      .schema()
-      .catch(() => undefined);
-    expect(asked[0]).toBe("https://tms.test/gw/v1/project?token=a/");
+    const messages = [
+      (
+        (await source(refused, base)
+          .schema()
+          .catch((e: Error) => e)) as Error
+      ).message,
+      (
+        (await source(broken, base)
+          .schema()
+          .catch((e: Error) => e)) as Error
+      ).message,
+    ];
+
+    expect(messages).toEqual([
+      "Cannot read the project of the API key from https://tms.test: the API key was rejected",
+      "Cannot reach https://tms.test for the project of the API key: request to <url> failed",
+    ]);
   });
 
   it.each([

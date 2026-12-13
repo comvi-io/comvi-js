@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, realpathSync, promises as fs } from "fs";
+import { promises as fs } from "fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import type {
   TranslationData,
@@ -12,7 +12,7 @@ import { flat, unsafePathSegmentReason, type CatalogInput } from "@comvi/typegen
 import { TypegenError, ErrorCodes, wrapError } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
-import { findLocale, localeKey } from "../utils/locales";
+import { findLocale } from "../utils/locales";
 import {
   detectJsonStyle,
   resolveJsonStyle,
@@ -83,7 +83,6 @@ export class TranslationSync {
   private fileTemplate: string;
   private format: "json";
   private project: string | undefined;
-  private caseFolding: boolean | undefined;
 
   /** The translations directory, absolute. */
   get directory(): string {
@@ -455,8 +454,7 @@ export class TranslationSync {
   /**
    * A namespace and locale live in one file. With the default template `en.json` and
    * `default/en.json` are both `default`/`en`, and every reader (push, check, typegen)
-   * refuses the pair: a write never creates it (it writes to the one that exists), nor goes
-   * on beside an existing pair. The
+   * refuses the pair: a write never creates it, nor goes on beside an existing pair. The
    * planned file itself may be anything (a malformed one is replaced), so only paths count.
    */
   private async assertOneFilePerSlot(
@@ -470,40 +468,27 @@ export class TranslationSync {
       if (!existing.has(slot)) existing.set(slot, new Set());
       existing.get(slot)!.add(resolve(filePath));
     }
-    const byFoldedPath = new Map<string, typeof files>();
-    for (const file of files) {
-      const folded = resolve(file.filePath).normalize("NFC").toLowerCase();
-      byFoldedPath.set(folded, [...(byFoldedPath.get(folded) ?? []), file]);
-    }
     for (const { locale, namespace, filePath } of planned) {
-      // Another slot's file under another case is this very file only where the file system
-      // folds case: the same file decides, and a hard link where case matters is no fold.
-      const target = await fileIdentity(filePath);
-      let other: (typeof files)[number] | undefined;
-      for (const file of byFoldedPath.get(filePath.normalize("NFC").toLowerCase()) ?? []) {
-        if (
-          target !== undefined &&
-          resolve(file.filePath) !== filePath &&
-          (file.namespace !== namespace || file.locale !== locale) &&
-          (await fileIdentity(file.filePath)) === target
-        ) {
-          other = file;
-          break;
-        }
-      }
-      if (other && (await this.foldsCase(other.filePath))) {
-        throw new TypegenError(
-          `${other.filePath} holds namespace ${JSON.stringify(other.namespace)}, locale ` +
-            `${JSON.stringify(other.locale)}: on this case-insensitive file system, writing namespace ` +
-            `${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)} to ${filePath} would replace it. ` +
-            "Rename one of them.",
-          ErrorCodes.VALIDATION_FAILED,
-        );
-      }
       const owners = [
         ...new Set([...(existing.get(`${namespace}\u0000${locale}`) ?? []), filePath]),
       ].sort();
       if (owners.length > 1) {
+        // The tree keeps `default` in `default/<locale>.json`; the write goes to the root.
+        const nested = owners.filter((owner) => owner !== filePath);
+        if (
+          namespace === defaultNamespace &&
+          nested.length === 1 &&
+          !(await pathExists(filePath)) &&
+          dirname(nested[0]!) === resolve(this.translationsPath, defaultNamespace)
+        ) {
+          throw new TypegenError(
+            `${nested[0]} holds namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}, ` +
+              `but pull and translate write that namespace to ${filePath}: with the default ` +
+              `fileTemplate, <locale>.json at the root is the namespace ${JSON.stringify(namespace)}. ` +
+              `Move the files of ${dirname(nested[0]!)} to ${resolve(this.translationsPath)} and run the command again.`,
+            ErrorCodes.VALIDATION_FAILED,
+          );
+        }
         throw new TypegenError(
           `Two files hold namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}: ` +
             `${owners.join(" and ")}. Keep one: with the default fileTemplate <locale>.json is the ` +
@@ -735,7 +720,7 @@ export class TranslationSync {
     assertPathSegment(namespace, "namespace from API response");
 
     if (this.usesDefaultFileLayout() && namespace === defaultNamespace) {
-      return this.assertContained(this.defaultNamespaceFile(locale, defaultNamespace));
+      return this.assertContained(join(this.translationsPath, `${locale}.${extension}`));
     }
 
     // One pass, a function replacer: the names are text (`$'`, `$&` are no patterns), and a
@@ -747,51 +732,6 @@ export class TranslationSync {
     );
 
     return this.assertContained(join(this.translationsPath, relativePath));
-  }
-
-  /**
-   * `<locale>.json`, or the one file of the locale in `default/` when the root has none: readers
-   * take both, so a pull updates it in place, in its own spelling (`default/pt_br.json` for
-   * `pt-BR`). Judged from directory listings, never `exists` (a case-insensitive file system finds
-   * `Default/en.json` for `default/en.json`), and only a real file in a real directory counts: a
-   * symlink may lead into another namespace. A locale with no such file goes to the root, as before.
-   */
-  private defaultNamespaceFile(locale: string, defaultNamespace: string): string {
-    const extension = `.${this.format}`;
-    const rootFile = join(this.translationsPath, `${locale}${extension}`);
-    const names = (dir: string): string[] => {
-      try {
-        return readdirSync(dir);
-      } catch {
-        return [];
-      }
-    };
-    const rootNames = names(this.translationsPath);
-    const dir = join(this.translationsPath, defaultNamespace);
-    if (
-      rootNames.includes(`${locale}${extension}`) ||
-      !rootNames.includes(defaultNamespace) ||
-      !lstatSync(dir).isDirectory()
-    ) {
-      return rootFile;
-    }
-    const key = localeKey(locale);
-    const slot = join(realpathSync(this.translationsPath), defaultNamespace);
-    const matches = names(dir).filter((name) => {
-      if (!name.endsWith(extension) || localeKey(name.slice(0, -extension.length)) !== key) {
-        return false;
-      }
-      const file = join(dir, name);
-      return lstatSync(file).isFile() && realpathSync(file) === join(slot, name);
-    });
-    if (matches.length > 1) {
-      throw new TypegenError(
-        `${matches.map((name) => join(dir, name)).join(" and ")} all hold locale ` +
-          `${JSON.stringify(locale)} of namespace ${JSON.stringify(defaultNamespace)}. Keep one.`,
-        ErrorCodes.VALIDATION_FAILED,
-      );
-    }
-    return matches.length === 1 ? join(dir, matches[0]!) : rootFile;
   }
 
   /**
@@ -931,33 +871,9 @@ export class TranslationSync {
     return results;
   }
 
-  /**
-   * Whether the file system under the translations directory folds case, judged once from an
-   * existing file found under its other-case name. Undecidable (no letters) counts as no.
-   */
-  private async foldsCase(existingFile: string): Promise<boolean> {
-    if (this.caseFolding === undefined) {
-      const rest = relative(this.translationsPath, existingFile);
-      const swapped = [...rest]
-        .map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()))
-        .join("");
-      const identity = await fileIdentity(existingFile);
-      this.caseFolding =
-        swapped !== rest &&
-        identity !== undefined &&
-        (await fileIdentity(join(this.translationsPath, swapped))) === identity;
-    }
-    return this.caseFolding;
-  }
-
   /** Whether the translations directory exists (as anything: a file is reported on reading). */
   async directoryExists(): Promise<boolean> {
-    try {
-      await fs.stat(this.translationsPath);
-      return true;
-    } catch {
-      return false;
-    }
+    return pathExists(this.translationsPath);
   }
 
   private async walkDirectory(dir: string, callback: (filePath: string) => void): Promise<void> {
@@ -983,13 +899,12 @@ export class TranslationSync {
   }
 }
 
-/** `dev:ino` of a file, or undefined when there is none. */
-async function fileIdentity(path: string): Promise<string | undefined> {
+async function pathExists(path: string): Promise<boolean> {
   try {
-    const stat = await fs.stat(path);
-    return `${stat.dev}:${stat.ino}`;
+    await fs.stat(path);
+    return true;
   } catch {
-    return undefined;
+    return false;
   }
 }
 

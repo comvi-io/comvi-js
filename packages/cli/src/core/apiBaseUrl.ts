@@ -1,4 +1,4 @@
-import { apiUrl, redactText, redactUrl } from "@comvi/typegen";
+import { scrubUrls, serverOf } from "@comvi/typegen";
 import { dotenvSourceOf } from "./EnvLoader";
 
 /**
@@ -22,34 +22,25 @@ export function isApiUrl(value: string): boolean {
 }
 
 /**
- * The base the CLI adds `/v1/…` to, from a URL `isApiUrl` accepted, with trailing slashes taken
- * off its path. A URL whose path is exactly `/v1` (copied from the API docs) is its server root;
- * kept, it sent every request to `/v1/v1/…`. Any other path (a proxy at `/api/v1`, `/V1`) is a
- * prefix and is kept, and so are a query and a fragment.
+ * The CLI adds `/v1/…` to the base URL itself. A base whose path ends in `/v1` sends requests to
+ * `…/v1/v1/…`: right behind a proxy that expects that prefix, wrong when the URL was copied from
+ * the API docs. The URL is used as given; this only says so, on stderr.
  */
-export function apiRoot(value: string): string {
-  return rootOf(value).root;
-}
-
-function rootOf(value: string): { root: string; dropped: boolean } {
-  const url = new URL(value);
-  const path = url.pathname.replace(/\/+$/, "");
-  const dropped = path === "/v1";
-  return { root: `${url.origin}${dropped ? "" : path}${url.search}${url.hash}`, dropped };
-}
-
-/** `apiRoot`, saying so on stderr when it dropped a `/v1`. Called once, where the URL enters. */
-export function apiRootNoticed(value: string): string {
-  const { root, dropped } = rootOf(value);
-  if (dropped) {
-    console.error(
-      `ℹ  ${redactUrl(value)} ends with /v1, which the CLI adds itself: using ${redactUrl(root)}`,
-    );
+export function warnApiV1(value: string): void {
+  let path: string;
+  try {
+    path = new URL(value).pathname.replace(/\/+$/, "");
+  } catch {
+    return;
   }
-  return root;
+  if (!path.endsWith("/v1")) return;
+  console.error(
+    `⚠  apiBaseUrl for ${serverOf(value)} ends with /v1, and the CLI adds /v1 itself: requests go to ` +
+      "…/v1/v1/…. Unless a proxy expects that prefix, remove /v1 from apiBaseUrl (or COMVI_API_BASE_URL).",
+  );
 }
 
-export { apiUrl, redactText, redactUrl };
+export { scrubUrls, serverOf };
 
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";

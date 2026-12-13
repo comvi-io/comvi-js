@@ -158,7 +158,7 @@ describe("ApiClient surfaces the platform's error body", () => {
       ),
     );
     expect((await rejectionOf(client.fetchTranslations())).message).toBe(
-      "Failed to fetch translations: 404 Not Found: Route GET:/v1/translations not found. " +
+      "Failed to fetch translations: 404 Not Found: Route GET:<path> not found. " +
         "https://api.test.com has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.",
     );
   });
@@ -186,86 +186,72 @@ describe("ApiClient surfaces the platform's error body", () => {
     expect(message).not.toContain("translations:write");
   });
 
-  // Codex review (F): a gateway token in the base URL's query never reaches a message.
-  it("names the server by origin and path only, never its query", async () => {
+  // Codex review: a token may sit in the base URL's path, query or fragment, and an error body
+  // may repeat the route. Messages name the server by origin and print no URL or path.
+  it("names the server by origin only, and prints no URL or path a body repeats", async () => {
     const gated = new ApiClient({
       apiKey: "k",
-      apiBaseUrl: "https://api.test.com/gw?token=s3cret#frag",
+      apiBaseUrl: "https://api.test.com/gw/p4th-s3cret?token=q-s3cret#f-s3cret",
       timeout: 1000,
     });
     fetchMock.mockReset();
     fetchMock.mockResolvedValueOnce(failure(401, "Unauthorized", ""));
-    fetchMock.mockResolvedValueOnce(failure(404, "Not Found", JSON.stringify({ message: "nope" })));
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        '{"message":"Route GET:\\/gw\\/p4th-s3cret\\/v1\\/translations?token\\u003dq-s3cret not found"}',
+      ),
+    );
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        400,
+        "Bad Request",
+        JSON.stringify({
+          code: "BAD",
+          message: "Bad request to https://api.test.com/gw/p4th-s3cret/v1/project?token=q-s3cret",
+        }),
+      ),
+    );
+    // Over the body limit: the JSON is cut and not parsed, so nothing of it is printed.
+    fetchMock.mockResolvedValueOnce(
+      failure(
+        404,
+        "Not Found",
+        JSON.stringify({ message: `${"x".repeat(70_000)} /gw/p4th-s3cret?token=q-s3cret` }),
+      ),
+    );
 
     const messages = [
       (await rejectionOf(gated.validateApiKey())).message,
       (await rejectionOf(gated.fetchTranslations())).message,
+      (await rejectionOf(gated.fetchTranslations())).message,
+      (await rejectionOf(gated.fetchTranslations())).message,
     ];
 
-    expect(messages[0]).toContain("Invalid API key: https://api.test.com/gw rejected it (401)");
-    expect(messages[1]).toContain(". https://api.test.com/gw has no such route");
-    expect(messages.join("\n")).not.toMatch(/s3cret|frag/);
+    expect(messages[0]).toContain("Invalid API key: https://api.test.com rejected it (401)");
+    expect(messages[1]).toContain("Route GET:<path> not found");
+    expect(messages[1]).toContain(". https://api.test.com has no such route");
+    expect(messages[2]).toContain("(BAD): Bad request to <url>");
+    expect(messages.join("\n")).not.toMatch(/s3cret|\/gw/);
   });
 
-  // Codex review 2 (H2): a 404 body that repeats the route repeats its query too.
-  it("takes the query out of a route the error body repeats", async () => {
+  it("prints no URL a network error repeats", async () => {
     const gated = new ApiClient({
       apiKey: "k",
-      apiBaseUrl: "https://api.test.com/gw?token=s3cret",
+      apiBaseUrl: "https://api.test.com/gw/p4th-s3cret?token=q-s3cret",
       timeout: 1000,
     });
     fetchMock.mockReset();
-    fetchMock.mockResolvedValueOnce(
-      failure(
-        404,
-        "Not Found",
-        JSON.stringify({ message: "Route GET:/gw/v1/project?token=s3cret not found" }),
+    fetchMock.mockRejectedValue(
+      new TypeError(
+        "request to https://api.test.com/gw/p4th-s3cret/v1/project?token=q-s3cret failed",
       ),
     );
 
     const message = (await rejectionOf(gated.validateApiKey())).message;
 
-    expect(message).toContain("Route GET:/gw/v1/project not found");
+    expect(message).toContain("cannot reach https://api.test.com: request to <url> failed.");
     expect(message).not.toContain("s3cret");
-  });
-
-  // Codex review 3 (1): redacted after JSON decoding, so an escaped route is caught too.
-  it("takes the query out of a JSON-escaped route the error body repeats", async () => {
-    const gated = new ApiClient({
-      apiKey: "k",
-      apiBaseUrl: "https://api.test.com/gw?token=s3cret",
-      timeout: 1000,
-    });
-    fetchMock.mockReset();
-    fetchMock.mockResolvedValueOnce(
-      failure(
-        404,
-        "Not Found",
-        '{"message":"Route GET:\\/gw\\/v1\\/project?token\\u003ds3cret not found"}',
-      ),
-    );
-
-    const message = (await rejectionOf(gated.validateApiKey())).message;
-
-    expect(message).toContain("Route GET:/gw/v1/project not found");
-    expect(message).not.toContain("s3cret");
-  });
-
-  // Codex review 3 (4): a fragment `#code` takes nothing out of the JSON body itself.
-  it("keeps the body's code under a base URL whose fragment is #code", async () => {
-    const gated = new ApiClient({
-      apiKey: "k",
-      apiBaseUrl: "https://api.test.com/gw#code",
-      timeout: 1000,
-    });
-    fetchMock.mockReset();
-    fetchMock.mockResolvedValueOnce(
-      failure(404, "Not Found", JSON.stringify({ code: "PROJECT_NOT_FOUND", message: "Gone" })),
-    );
-
-    const message = (await rejectionOf(gated.validateApiKey())).message;
-
-    expect(message).toContain("(PROJECT_NOT_FOUND)");
-    expect(message).toContain("The API key's project is gone");
   });
 });

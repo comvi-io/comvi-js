@@ -155,20 +155,6 @@ describe("the default namespace is the one named `default` (C1)", () => {
     });
   });
 
-  it("pull keeps `default` in default/<locale>.json when the tree keeps it there", async () => {
-    await fs.mkdir(join(root, "locales", "default"), { recursive: true });
-    await fs.writeFile(join(root, "locales", "default", "en.json"), JSON.stringify({ old: "Old" }));
-    stubFetch(ROUTES);
-
-    expect(await run(createPullCommand(), [])).toBe(0);
-
-    const read = (rel: string) => fs.readFile(join(root, "locales", rel), "utf-8").then(JSON.parse);
-    expect(await read("default/en.json")).toEqual({ title: "Title" });
-    await expect(fs.access(join(root, "locales", "en.json"))).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-  });
-
   it("<locale>.json beside default/<locale>.json is refused, as typegen refuses it", async () => {
     await fs.mkdir(join(root, "locales", "default"), { recursive: true });
     await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify({ a: "A" }));

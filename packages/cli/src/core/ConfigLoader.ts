@@ -11,7 +11,7 @@ import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import {
   API_URL_RULE,
-  apiRootNoticed,
+  warnApiV1,
   envSource,
   isApiUrl,
   KEY_DESTINATION_FIX,
@@ -248,7 +248,7 @@ export class ConfigLoader {
       }
 
       this.validateConfig(config, requireApiKey);
-      if (config.apiBaseUrl !== undefined) config.apiBaseUrl = apiRootNoticed(config.apiBaseUrl);
+      if (config.apiBaseUrl !== undefined) warnApiV1(config.apiBaseUrl);
       if (requireApiKey) this.checkKeyDestination(config, filePath);
 
       const dir = dirname(filePath);

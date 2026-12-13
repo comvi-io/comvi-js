@@ -1,56 +1,21 @@
 /**
- * An API URL for a message: origin and path, never a query or fragment (a gateway token may sit
- * there). Every message that names the API server goes through it.
+ * The API server as a message names it: scheme, host and port only. A path, query or fragment
+ * may hold a gateway token, so no message prints them.
  */
-export function redactUrl(value: string): string {
+export function serverOf(value: string): string {
   try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname === "/" ? "" : url.pathname}`;
+    return new URL(value).origin;
   } catch {
     return "the API server";
   }
 }
 
 /**
- * `text` with the query and fragment of `urls` taken out: an error body may repeat the route it
- * was asked for, query included. Only `?query` and `#fragment` as written are removed, never
- * other text, so give it decoded text (a JSON body's `message`, not its raw JSON).
+ * `text` with every URL and every `/path` in it replaced: a server's error message or a network
+ * error may repeat the address or the route it was asked for, token and all.
  */
-export function redactText(text: string, ...urls: string[]): string {
-  let out = text;
-  for (const value of urls) {
-    let url: URL;
-    try {
-      url = new URL(value);
-    } catch {
-      continue;
-    }
-    for (const part of [url.search, url.hash]) {
-      if (part.length > 1) out = out.split(part).join("");
-    }
-  }
-  return out;
-}
-
-/** The base URL with trailing slashes taken off its path only; query and fragment as given. */
-export function apiBase(value: string): string {
-  const url = new URL(value);
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}${url.search}${url.hash}`;
-}
-
-/**
- * `path` (`/v1/…`, with an optional `?query`) under the base URL: added to its pathname, its own
- * query merged into the base's, the fragment kept, so a base with `?token=…` still routes.
- */
-export function apiUrl(base: string, path: string): string {
-  const url = new URL(base);
-  const at = path.indexOf("?");
-  const pathname = at === -1 ? path : path.slice(0, at);
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}${pathname}`;
-  if (at !== -1) {
-    for (const [name, value] of new URLSearchParams(path.slice(at + 1))) {
-      url.searchParams.append(name, value);
-    }
-  }
-  return url.toString();
+export function scrubUrls(text: string): string {
+  return text
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]*/gi, "<url>")
+    .replace(/(^|[\s:="'([])\/[^\s"'<>)\]]*/g, "$1<path>");
 }

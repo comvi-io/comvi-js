@@ -193,14 +193,27 @@ describe("comvi init", () => {
     },
   );
 
-  it("drops a /v1 the --api-url ends with: requests go to /v1/project, not /v1/v1/project", async () => {
+  // QA: a base URL ending in /v1 sends requests to /v1/v1/…. 0.8.0 kept the URL; so does 0.8.1,
+  // and says so.
+  it("writes an --api-url ending in /v1 as given and warns that requests go to /v1/v1/…", async () => {
+    http = stubFetch({
+      "/v1/v1/project": {
+        status: 404,
+        statusText: "Not Found",
+        body: { message: "Route GET:/v1/v1/project not found" },
+      },
+    });
+
     await createInitCommand().parseAsync(
       ["--api-key", "flag-key", "--api-url", "https://api.comvi.io/v1/"],
       { from: "user" },
     );
 
-    expect(http.urlFor(PROJECT_PATH)).toBe("https://api.comvi.io/v1/project");
-    expect((await readConfig()).apiBaseUrl).toBe("https://api.comvi.io");
+    expect(http.paths()).toEqual(["/v1/v1/project"]);
+    expect((await readConfig()).apiBaseUrl).toBe("https://api.comvi.io/v1/");
+    expect(output.stderr).toContain(
+      "⚠  apiBaseUrl for https://api.comvi.io ends with /v1, and the CLI adds /v1 itself: requests go to …/v1/v1/….",
+    );
   });
 
   it("exits 4 blaming the URL, not the key, when --api-url is not a URL", async () => {
@@ -401,10 +414,10 @@ describe("comvi init", () => {
   });
 
   // Codex review 2 (H2): the kept address is named without its query.
-  it("--force keeping another server's apiBaseUrl names it without its query", async () => {
+  it("--force keeping another server's apiBaseUrl names only its origin", async () => {
     await nodeFs.writeFile(
       join(cwd, ".comvirc.json"),
-      '{"apiBaseUrl":"https://tms.example.com/gw?token=s3cret"}',
+      '{"apiBaseUrl":"https://tms.example.com/gw/p4th-s3cret?token=q-s3cret#f-s3cret"}',
     );
     vi.stubEnv("COMVI_API_KEY", "env-key");
 
@@ -412,7 +425,7 @@ describe("comvi init", () => {
 
     expect(http.paths()).toEqual([]);
     expect(output.stderr).toContain(
-      "apiBaseUrl https://tms.example.com/gw comes from the replaced",
+      "apiBaseUrl for https://tms.example.com comes from the replaced",
     );
     expect(output.stderr).not.toContain("s3cret");
   });

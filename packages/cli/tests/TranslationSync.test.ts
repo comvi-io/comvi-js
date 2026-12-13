@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, promises as fs, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { promises as fs } from "fs";
 import { join, relative } from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TranslationSync } from "../src/core/TranslationSync";
@@ -18,17 +17,6 @@ function stubReversedDirectoryListing(): void {
     (
       (await readdir(path, options as never)) as unknown[]
     ).reverse()) as unknown as typeof fs.readdir);
-}
-
-/** Whether the temp directory's file system folds case (macOS and Windows defaults). */
-function caseInsensitiveFs(): boolean {
-  const probe = mkdtempSync(join(tmpdir(), "comvi-case-"));
-  try {
-    writeFileSync(join(probe, "a"), "");
-    return existsSync(join(probe, "A"));
-  } finally {
-    rmSync(probe, { recursive: true, force: true });
-  }
 }
 
 describe("TranslationSync", () => {
@@ -762,218 +750,32 @@ describe("TranslationSync", () => {
       translations: { en: { default: { title: "Title" } } },
     };
 
-    it("writes into default/en.json when that file alone holds the catalog (QA: pull failed naming an en.json that did not exist)", async () => {
+    it("refuses to write en.json beside default/en.json, says to move default/, and writes nothing", async () => {
       const dir = await makeTempDir("comvi-cli-dup");
       await fs.mkdir(join(dir, "default"));
       await fs.writeFile(join(dir, "default", "en.json"), '{"old":"Old"}\n');
       const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
 
-      await sync.assertWritable(DEFAULT_EN);
-      expect((await sync.diffPull(DEFAULT_EN)).map(({ filePath }) => filePath)).toEqual([
-        join(dir, "default", "en.json"),
-      ]);
-      await sync.writeTranslations(DEFAULT_EN);
-
+      for (const attempt of [
+        () => sync.assertWritable(DEFAULT_EN),
+        () => sync.writeTranslations(DEFAULT_EN),
+        () => sync.replaceTranslations(DEFAULT_EN, {}),
+        () => sync.diffPull(DEFAULT_EN),
+      ]) {
+        const error = await rejectionOf(attempt());
+        expect(error).toBeInstanceOf(TypegenError);
+        expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
+        // QA 2026-12-12: the message named an en.json that does not exist. Same refusal and exit,
+        // now saying where pull writes `default` and what to move.
+        expect((error as TypegenError).message).toBe(
+          `${join(dir, "default", "en.json")} holds namespace "default", locale "en", but pull and ` +
+            `translate write that namespace to ${join(dir, "en.json")}: with the default fileTemplate, ` +
+            `<locale>.json at the root is the namespace "default". Move the files of ` +
+            `${join(dir, "default")} to ${dir} and run the command again.`,
+        );
+      }
       expect((await fs.readdir(dir)).sort()).toEqual(["default"]);
-      expect(JSON.parse(await fs.readFile(join(dir, "default", "en.json"), "utf-8"))).toEqual({
-        title: "Title",
-      });
-      expect((await sync.readTranslations()).translations).toEqual({
-        en: { default: { title: "Title" } },
-      });
-    });
-
-    it("updates default/<locale>.json in place, and puts a locale it lacks at the root, as 0.8.0 did", async () => {
-      const response = {
-        locales: ["en", "de"],
-        namespaces: ["default"],
-        translations: { en: { default: { title: "Title" } }, de: { default: { title: "Titel" } } },
-      };
-      const nested = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(nested, "default"));
-      await fs.writeFile(join(nested, "default", "en.json"), "{}\n");
-      await makeSync(nested, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
-      expect(await fs.readdir(join(nested, "default"))).toEqual(["en.json"]);
-      expect(JSON.parse(await fs.readFile(join(nested, "default", "en.json"), "utf-8"))).toEqual({
-        title: "Title",
-      });
-      expect((await fs.readdir(nested)).sort()).toEqual(["de.json", "default"]);
-
-      // A mixed tree: each existing file keeps its place, a new locale goes to the root.
-      const mixed = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(mixed, "default"));
-      await fs.writeFile(join(mixed, "en.json"), "{}\n");
-      await fs.writeFile(join(mixed, "default", "de.json"), "{}\n");
-      await makeSync(mixed, DEFAULT_FILE_TEMPLATE).writeTranslations({
-        locales: ["en", "de", "fr"],
-        namespaces: ["default"],
-        translations: {
-          en: { default: { title: "Title" } },
-          de: { default: { title: "Titel" } },
-          fr: { default: { title: "Titre" } },
-        },
-      });
-      expect((await fs.readdir(mixed)).sort()).toEqual(["default", "en.json", "fr.json"]);
-      expect(await fs.readdir(join(mixed, "default"))).toEqual(["de.json"]);
-
-      const flat = await makeTempDir("comvi-cli-dup");
-      await fs.writeFile(join(flat, "en.json"), "{}\n");
-      await makeSync(flat, DEFAULT_FILE_TEMPLATE).writeTranslations(response);
-      expect((await fs.readdir(flat)).sort()).toEqual(["de.json", "en.json"]);
-    });
-
-    // Codex review (A): on a case-insensitive file system `default/en.json` also finds `Default/en.json`.
-    it("never takes Default/<locale>.json, another namespace's file, for default/<locale>.json", async () => {
-      const dir = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(dir, "Default"));
-      await fs.writeFile(join(dir, "Default", "en.json"), '{"other":"Other"}\n');
-      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-      await sync.writeTranslations(DEFAULT_EN);
-
-      expect(await fs.readFile(join(dir, "Default", "en.json"), "utf-8")).toBe(
-        '{"other":"Other"}\n',
-      );
-      expect(JSON.parse(await fs.readFile(join(dir, "en.json"), "utf-8"))).toEqual({
-        title: "Title",
-      });
-    });
-
-    it.skipIf(!caseInsensitiveFs())(
-      "refuses a path another namespace's file holds under another case, on a case-insensitive file system",
-      async () => {
-        const dir = await makeTempDir("comvi-cli-dup");
-        await fs.mkdir(join(dir, "Admin"));
-        await fs.writeFile(join(dir, "Admin", "en.json"), '{"other":"Other"}\n');
-        const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-        await expect(
-          sync.writeTranslations({
-            locales: ["en"],
-            namespaces: ["admin"],
-            translations: { en: { admin: { a: "A" } } },
-          }),
-        ).rejects.toThrow(`${join(dir, "Admin", "en.json")} holds namespace "Admin", locale "en"`);
-        expect(await fs.readFile(join(dir, "Admin", "en.json"), "utf-8")).toBe(
-          '{"other":"Other"}\n',
-        );
-      },
-    );
-
-    // Codex review 2 (M1): where case matters, Admin/en.json and admin/en.json are two files.
-    it.skipIf(caseInsensitiveFs())(
-      "writes Admin/en.json beside admin/en.json on a case-sensitive file system",
-      async () => {
-        const dir = await makeTempDir("comvi-cli-dup");
-        await fs.mkdir(join(dir, "Admin"));
-        await fs.mkdir(join(dir, "admin"));
-        await fs.writeFile(join(dir, "Admin", "en.json"), "{}\n");
-        await fs.writeFile(join(dir, "admin", "en.json"), '{"other":"Other"}\n');
-        const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-        // Both orders: the folded map must keep every owner, not the last one listed.
-        for (const namespace of ["Admin", "admin"]) {
-          await sync.assertWritable({
-            locales: ["en"],
-            namespaces: [namespace],
-            translations: { en: { [namespace]: { a: "A" } } },
-          });
-        }
-        await sync.writeTranslations({
-          locales: ["en"],
-          namespaces: ["Admin"],
-          translations: { en: { Admin: { a: "A" } } },
-        });
-
-        expect(JSON.parse(await fs.readFile(join(dir, "Admin", "en.json"), "utf-8"))).toEqual({
-          a: "A",
-        });
-        expect(await fs.readFile(join(dir, "admin", "en.json"), "utf-8")).toBe(
-          '{"other":"Other"}\n',
-        );
-      },
-    );
-
-    // Codex review 3 (2): one file under two names where case matters is no case-insensitive
-    // file system: a hard link Admin/en.json → admin/en.json is written through, as in 0.8.0.
-    it.skipIf(caseInsensitiveFs())(
-      "writes admin/en.json hard-linked as Admin/en.json on a case-sensitive file system",
-      async () => {
-        const dir = await makeTempDir("comvi-cli-dup");
-        await fs.mkdir(join(dir, "Admin"));
-        await fs.mkdir(join(dir, "admin"));
-        await fs.writeFile(join(dir, "admin", "en.json"), "{}\n");
-        await fs.link(join(dir, "admin", "en.json"), join(dir, "Admin", "en.json"));
-        const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-        await sync.writeTranslations({
-          locales: ["en"],
-          namespaces: ["admin"],
-          translations: { en: { admin: { a: "A" } } },
-        });
-
-        expect(JSON.parse(await fs.readFile(join(dir, "admin", "en.json"), "utf-8"))).toEqual({
-          a: "A",
-        });
-      },
-    );
-
-    // Codex review 2 (H1): a symlinked default/ may lead into another namespace's directory.
-    it("writes the root file, not through a default/ symlink into another namespace", async () => {
-      const dir = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(dir, "common"));
-      await fs.writeFile(join(dir, "common", "en.json"), '{"common":"Common"}\n');
-      await fs.symlink("common", join(dir, "default"));
-      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-      await sync.writeTranslations(DEFAULT_EN);
-
-      expect(await fs.readFile(join(dir, "common", "en.json"), "utf-8")).toBe(
-        '{"common":"Common"}\n',
-      );
-      expect(JSON.parse(await fs.readFile(join(dir, "en.json"), "utf-8"))).toEqual({
-        title: "Title",
-      });
-    });
-
-    it("writes the root file, not through a default/<locale>.json symlink", async () => {
-      const dir = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(dir, "common"));
-      await fs.mkdir(join(dir, "default"));
-      await fs.writeFile(join(dir, "common", "en.json"), '{"common":"Common"}\n');
-      await fs.symlink(join("..", "common", "en.json"), join(dir, "default", "en.json"));
-      const sync = makeSync(dir, DEFAULT_FILE_TEMPLATE);
-
-      await sync.writeTranslations(DEFAULT_EN).catch(() => undefined);
-
-      expect(await fs.readFile(join(dir, "common", "en.json"), "utf-8")).toBe(
-        '{"common":"Common"}\n',
-      );
-    });
-
-    // Codex review 2 (M3): the nested file is found in any spelling of its locale.
-    it("updates default/pt_br.json for pt-BR, and refuses two spellings of one locale", async () => {
-      const dir = await makeTempDir("comvi-cli-dup");
-      await fs.mkdir(join(dir, "default"));
-      await fs.writeFile(join(dir, "default", "pt_br.json"), "{}\n");
-      const ptBr = {
-        locales: ["pt-BR"],
-        namespaces: ["default"],
-        translations: { "pt-BR": { default: { title: "Título" } } },
-      };
-
-      await makeSync(dir, DEFAULT_FILE_TEMPLATE).writeTranslations(ptBr);
-
-      expect(await fs.readdir(dir)).toEqual(["default"]);
-      expect(JSON.parse(await fs.readFile(join(dir, "default", "pt_br.json"), "utf-8"))).toEqual({
-        title: "Título",
-      });
-
-      await fs.writeFile(join(dir, "default", "pt-br.json"), "{}\n");
-      await expect(makeSync(dir, DEFAULT_FILE_TEMPLATE).writeTranslations(ptBr)).rejects.toThrow(
-        'hold locale "pt-BR" of namespace "default"',
-      );
-      expect(await fs.readdir(dir)).toEqual(["default"]);
+      expect(await fs.readFile(join(dir, "default", "en.json"), "utf-8")).toBe('{"old":"Old"}\n');
     });
 
     it("refuses when both files already exist, and the catalog path of either", async () => {

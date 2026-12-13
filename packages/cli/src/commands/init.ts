@@ -1,11 +1,11 @@
 import {
   API_URL_RULE,
-  apiRootNoticed,
   envSource,
   isApiUrl,
   KEY_DESTINATION_FIX,
   keyMayGo,
-  redactUrl,
+  serverOf,
+  warnApiV1,
   type ApiSource,
 } from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
@@ -97,9 +97,9 @@ export function createInitCommand(): Command {
             : kept
               ? "file"
               : "shell";
-        const givenUrl: string =
+        const apiUrl: string =
           options.apiUrl || process.env.COMVI_API_BASE_URL || kept || "https://api.comvi.io";
-        if (!isApiUrl(givenUrl)) {
+        if (!isApiUrl(apiUrl)) {
           const from =
             urlSource === "flag"
               ? "--api-url"
@@ -109,7 +109,8 @@ export function createInitCommand(): Command {
           console.error(`✗ Invalid API base URL (${from}): it must be ${API_URL_RULE}`);
           await exitFlushed(EXIT_VALIDATION);
         }
-        const apiUrl = apiRootNoticed(givenUrl);
+        // Written as given; a /v1 the CLI would add again is only pointed out.
+        warnApiV1(apiUrl);
 
         // The template the next pull or push would refuse is refused here, before it is written.
         try {
@@ -165,7 +166,7 @@ export function createInitCommand(): Command {
             );
           } else if (unchecked) {
             console.error(
-              `⚠  API key not validated: apiBaseUrl ${redactUrl(apiUrl)} comes from the replaced ${configPath}. ` +
+              `⚠  API key not validated: apiBaseUrl for ${serverOf(apiUrl)} comes from the replaced ${configPath}. ` +
                 `${KEY_DESTINATION_FIX}, or pass --api-url.`,
             );
           } else if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {

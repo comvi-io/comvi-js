@@ -15,7 +15,7 @@ import type {
   TranslationData,
   TranslationDiff,
 } from "../types";
-import { ErrorCodes, EXIT_FAILURE, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
+import { ErrorCodes, exitCodeFor, exitFlushed, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
 import { findLocale, resolveLocales } from "../utils/locales";
 import { parseListFlag, resolveFilter } from "../utils/filterResolution";
@@ -40,8 +40,8 @@ export function createPushCommand(): Command {
     .action(async (options: PushOptions) => {
       guardConsole(console);
       try {
-        const result = await runPush(options);
-        await exitFlushed(result.status === "preview" && result.wouldAbort ? EXIT_FAILURE : 0);
+        await runPush(options);
+        await exitFlushed(0);
       } catch (error) {
         if (isInvalidForceMode(error)) {
           console.error(`✗ ${error.message}`);
@@ -89,8 +89,6 @@ export type PushRunResult =
       remote: TranslationData;
       /** `undefined` when the platform did not list them. */
       projectLocales: string[] | undefined;
-      /** `--force-mode abort` would stop the real push on a conflict (exit 1). */
-      wouldAbort: boolean;
     }
   | { status: "pushed"; result: PushResult };
 
@@ -305,14 +303,11 @@ export async function runPush(
     log(`  ✅ New values: ${diff.created}`);
     log(`  ⚠️  Changed values: ${diff.conflicts} (they conflict with the platform)`);
 
-    // Only the flag fails the preview: a config `abort` exiting 1 would break CI previews in a patch.
-    const aborts = forceMode === "abort" && diff.conflicts > 0;
-    const wouldAbort = aborts && options.forceMode === "abort";
-    if (wouldAbort) {
-      log(`\n  --force-mode abort would stop this push: exit 1.`);
-    } else if (aborts) {
+    // A dry run exits as it always did; the conflict that would stop the real push is loud.
+    if (forceMode === "abort" && diff.conflicts > 0) {
       console.error(
-        '\n⚠  push.forceMode "abort" in .comvirc.json would stop this push on these conflicts.',
+        `\n⚠  The real push would stop here: force mode "abort" and ${counted(diff.conflicts, "conflicting value")}. ` +
+          "This dry run still exits 0.",
       );
     }
     if (diff.conflicts > 0) {
@@ -326,7 +321,6 @@ export async function runPush(
       local: localTranslations.translations,
       remote: remoteTranslations.translations,
       projectLocales,
-      wouldAbort,
     };
   }
 

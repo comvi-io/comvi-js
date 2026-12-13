@@ -164,43 +164,40 @@ describe("push", () => {
     expect(await run(createPushCommand(), ["--force-mode", "abort"])).toBe(1);
   });
 
-  it("--dry-run exits 1 where --force-mode abort would stop on a conflict, and commits nothing (QA: exit 0)", async () => {
-    http = stubFetch({
-      ...BASE,
-      [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
-      },
-    });
+  // QA: a dry run under abort exited 0 with conflicts. Its exit stays as in 0.8.0 (CI previews
+  // depend on it); the conflict that would stop the real push is now said loudly.
+  it.each([
+    ["the flag", ["--force-mode", "abort", "--dry-run"], undefined],
+    ["the config", ["--dry-run"], "abort"],
+  ] as const)(
+    "--dry-run with a conflict under abort from %s: exit 0 as before, a warning, nothing committed",
+    async (_label, args, configMode) => {
+      if (configMode) {
+        await write(".comvirc.json", {
+          apiBaseUrl: "https://api.test.com",
+          translationsPath: "./locales",
+          outputPath: "./types/i18n.d.ts",
+          augment: "@comvi/core",
+          push: { forceMode: configMode },
+        });
+      }
+      http = stubFetch({
+        ...BASE,
+        [PATHS.translations]: {
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
+        },
+      });
 
-    expect(await run(createPushCommand(), ["--force-mode", "abort", "--dry-run"])).toBe(1);
-    expect(output.stdout).toContain("--force-mode abort would stop this push: exit 1.");
-    expect(http.paths()).not.toContain(PATHS.commit);
-  });
-
-  it("--dry-run exits 0 and warns when the abort comes from .comvirc.json", async () => {
-    await write(".comvirc.json", {
-      apiBaseUrl: "https://api.test.com",
-      translationsPath: "./locales",
-      outputPath: "./types/i18n.d.ts",
-      augment: "@comvi/core",
-      push: { forceMode: "abort" },
-    });
-    http = stubFetch({
-      ...BASE,
-      [PATHS.translations]: {
-        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
-      },
-    });
-
-    expect(await run(createPushCommand(), ["--dry-run"])).toBe(0);
-    expect(output.stderr).toContain(
-      'push.forceMode "abort" in .comvirc.json would stop this push on these conflicts.',
-    );
-    expect(http.paths()).not.toContain(PATHS.commit);
-  });
+      expect(await run(createPushCommand(), [...args])).toBe(0);
+      expect(output.stderr).toContain(
+        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. This dry run still exits 0.',
+      );
+      expect(http.paths()).not.toContain(PATHS.commit);
+    },
+  );
 
   // Codex review (D): the preview asks the platform for the project's spelling, as the push does.
-  it("--dry-run --locale pt_br reads the remote catalog of pt-BR, and its conflict exits 1", async () => {
+  it("--dry-run --locale pt_br reads the remote catalog of pt-BR, and finds its conflict", async () => {
     await write("locales/pt_br.json", { greeting: "Olá (local)" });
     http = stubFetch({
       ...BASE,
@@ -211,7 +208,8 @@ describe("push", () => {
 
     expect(
       await run(createPushCommand(), ["--force-mode", "abort", "--dry-run", "--locale", "pt_br"]),
-    ).toBe(1);
+    ).toBe(0);
+    expect(output.stderr).toContain("1 conflicting value");
     expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe("pt-BR");
   });
 
