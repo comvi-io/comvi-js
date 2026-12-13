@@ -243,8 +243,8 @@ export const i18n = createI18n({
 });
 ```
 
-Until a catalog has loaded, `t()` returns the key. `i18n.ready` settles once the loads already
-running have finished, loaded or failed.
+`t()` returns the key for a message that is not loaded yet; await `i18n.ready` to wait for the
+loads in progress.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` from `@comvi/core/cdn` reads the project itself through the

@@ -274,8 +274,7 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-`loading` renders until the first catalog the app can show text from has arrived, or until
-every load has failed.
+Pass `loading` to render something while the catalogs load.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` reads the project itself through the

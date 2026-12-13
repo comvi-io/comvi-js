@@ -272,8 +272,7 @@ const i18n = createI18n({
 i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
 ```
 
-The app mounts once the loads already running have finished, loaded or failed: with the text
-when a catalog arrived, with the keys when none did.
+`i18n.ready` settles when the loads in progress have finished, so the app mounts after them.
 
 The endpoint is public, so the app needs no API key and no project ID.
 `api("https://api.comvi.io", { key })` reads the project itself through the
