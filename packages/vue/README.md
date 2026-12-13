@@ -253,6 +253,36 @@ each count:
 `select`, ordinals and exact values such as `=0` are in
 [Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
 
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```ts title="src/main.ts" check=group=vue-cdn
+import { createApp } from "vue";
+import { cdn, createI18n } from "@comvi/vue";
+import App from "./App.vue";
+
+const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+i18n.ready.then(() => createApp(App).use(i18n).mount("#app"));
+```
+
+`i18n.ready` settles when the loads in progress have finished, so the app mounts after them.
+
+The endpoint is public, so the app needs no API key and no project ID.
+`api("https://api.comvi.io", { key })` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
+`api()` for scripts and development, and never put the key in a browser bundle. Step by step:
+[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
+[`cdn()` and `api()`](https://comvi.io/docs/i18n/api/core-cdn).
+
 ## When the app grows
 
 | You want to                                                   | You use                                                    | Guide                                                                          |
