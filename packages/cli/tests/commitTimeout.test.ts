@@ -100,7 +100,7 @@ describe("the commit has its own, longer timeout", () => {
     await assertion;
   });
 
-  it("says a timed-out commit may still have been applied and is safe to re-run", async () => {
+  it("says a timed-out commit may still have been applied, and to check before pushing again", async () => {
     const client = new ApiClient({
       apiKey: "k",
       apiBaseUrl: "https://api.test.com",
@@ -113,7 +113,7 @@ describe("the commit has its own, longer timeout", () => {
     const assertion = expect(push(client)).rejects.toMatchObject({
       code: ErrorCodes.API_TIMEOUT,
       message: expect.stringMatching(
-        /timed out after 50ms.*may still have applied it.*safe to re-run/s,
+        /timed out after 50ms.*may still have applied it\. Check with 'comvi pull --dry-run' before pushing again/s,
       ),
     });
     void assertion.catch(() => {});

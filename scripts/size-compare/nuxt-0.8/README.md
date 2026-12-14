@@ -1,5 +1,7 @@
 # @comvi/nuxt vs @nuxtjs/i18n: client JS of a built Nuxt app
 
+**Superseded on 2026-12-11 by `../equal-work/`**, which puts number and date formatting on both sides of every pair or on neither; comvi.io no longer cites these figures. Kept for the record.
+
 What the comvi.io pages cite for Nuxt: how many gzip bytes of client JS each i18n module adds to the
 same one-page Nuxt app. Standalone npm apps, outside the pnpm workspace.
 

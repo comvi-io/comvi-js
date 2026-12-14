@@ -145,14 +145,145 @@ describe("comvi init", () => {
     expect(output.stdout).toContain("🔄 Validating API key...");
   });
 
-  it("still writes the config when the key is rejected by the API", async () => {
+  it.each([
+    ["rejected", REJECTED_KEY_ROUTES, [], "the key was rejected"],
+    [
+      "unreachable",
+      { [PROJECT_PATH]: { networkError: "connect ECONNREFUSED 127.0.0.1:3000" } },
+      ["--api-url", "http://localhost:3000"],
+      "the server could not be reached",
+    ],
+    [
+      "a wrong URL",
+      {
+        "/api/v1/project": {
+          status: 404,
+          statusText: "Not Found",
+          body: { message: "Route GET:/v1/project not found" },
+        },
+      },
+      ["--api-url", "https://tms.example.com/api"],
+      "the API URL looks wrong",
+    ],
+    // CodeRabbit: a 400 or 422 from a reachable server is not a wrong URL.
+    [
+      "a 400",
+      {
+        [PROJECT_PATH]: {
+          status: 400,
+          statusText: "Bad Request",
+          body: { code: "BAD_REQUEST", message: "X-Gateway header is required" },
+        },
+      },
+      [],
+      "the server rejected the request: X-Gateway header is required",
+    ],
+    [
+      "a 422 without a message",
+      { [PROJECT_PATH]: { status: 422, statusText: "Unprocessable Entity", body: {} } },
+      [],
+      "the server rejected the request: HTTP 422",
+    ],
+    [
+      "a 404 with a platform code",
+      {
+        [PROJECT_PATH]: {
+          status: 404,
+          statusText: "Not Found",
+          body: { code: "KEY_NOT_FOUND", message: "Key not found" },
+        },
+      },
+      [],
+      "the server rejected the request: Key not found",
+    ],
+    // Codex review 2 (L1): a server that answered was reached.
+    [
+      "a 200 that is no project",
+      { [PROJECT_PATH]: { body: { nope: true } } },
+      [],
+      "the server answered, but not with a usable reply",
+    ],
+    [
+      "a 429",
+      { [PROJECT_PATH]: { status: 429, statusText: "Too Many Requests", body: {} } },
+      [],
+      "the server answered, but not with a usable reply",
+    ],
+  ] as const)(
+    "still writes the config and exits 0 when the key check fails (%s), warning why, last",
+    async (_label, routes, args, reason) => {
+      http = stubFetch(routes as Routes);
+
+      await createInitCommand().parseAsync(["--api-key", "k", ...args], { from: "user" });
+
+      expect(await readConfig()).not.toHaveProperty("apiKey");
+      expect(output.stderr).toContain(`⚠  API key validation failed (${reason}): `);
+      expect(output.stderr.trimEnd().split("\n").at(-1)).toBe(
+        `⚠  .comvirc.json is written, but the API key was not validated: ${reason}. Fix it, then run 'comvi pull'.`,
+      );
+    },
+  );
+
+  // 0.8.0 differential: a rejected key prints the same stdout as 0.8.0 (the reason goes to stderr).
+  it("0.8.0: a 401 prints the same stdout, the hint line included", async () => {
     http = stubFetch(REJECTED_KEY_ROUTES);
 
-    await createInitCommand().parseAsync(["--api-key", "wrong-key"], { from: "user" });
+    await createInitCommand().parseAsync(["--api-key", "k"], { from: "user" });
 
-    expect(await readConfig()).not.toHaveProperty("apiKey");
-    expect(output.stderr).toContain("⚠  API key validation failed: Invalid API key");
-    expect(output.stdout).toContain("You can still create the config and fix the API key later.");
+    expect(output.stdout.split(cwd).join("<cwd>").split("\n")).toEqual([
+      "🔄 Validating API key...",
+      "   You can still create the config and fix the API key later.",
+      "✓ Created configuration file: <cwd>/.comvirc.json",
+      "",
+      "⚠  The API key is not written to .comvirc.json (it is committed). Set COMVI_API_KEY:",
+      "   export COMVI_API_KEY=your_api_key_here",
+      "",
+      "   Or add to .env file (keep it out of git):",
+      "   COMVI_API_KEY=your_api_key_here",
+      "",
+      "Next steps:",
+      "  1. Set COMVI_API_KEY environment variable",
+      "  2. Run 'comvi typegen' to generate types",
+      "     (or 'comvi typegen --watch' for real-time updates)",
+      "  3. Run 'comvi pull' to download translations",
+      "  4. Run 'comvi push' to upload translations",
+    ]);
+  });
+
+  // CodeRabbit: a blank key fails before any request; the URL is not to blame.
+  it("says a blank --api-key is empty, not that the URL looks wrong", async () => {
+    http = stubFetch({});
+
+    await createInitCommand().parseAsync(["--api-key", "   "], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr.trimEnd().split("\n").at(-1)).toBe(
+      "⚠  .comvirc.json is written, but the API key was not validated: the API key is empty. Fix it, then run 'comvi pull'.",
+    );
+    expect(output.stderr).not.toContain("the API URL looks wrong");
+  });
+
+  // QA: a base URL ending in /v1 sends requests to /v1/v1/…. 0.8.0 kept the URL; so does 0.8.1,
+  // and says so.
+  it("writes an --api-url ending in /v1 as given and warns that requests go to /v1/v1/…", async () => {
+    http = stubFetch({
+      "/v1/v1/project": {
+        status: 404,
+        statusText: "Not Found",
+        body: { message: "Route GET:/v1/v1/project not found" },
+      },
+    });
+
+    await createInitCommand().parseAsync(
+      ["--api-key", "flag-key", "--api-url", "https://api.comvi.io/v1/"],
+      { from: "user" },
+    );
+
+    expect(http.paths()).toEqual(["/v1/v1/project"]);
+    expect((await readConfig()).apiBaseUrl).toBe("https://api.comvi.io/v1/");
+    expect(output.stderr).toContain(
+      "⚠  apiBaseUrl for https://api.comvi.io ends with /v1, and the CLI adds /v1 itself: requests go to …/v1/v1/….",
+    );
   });
 
   it("exits 4 blaming the URL, not the key, when --api-url is not a URL", async () => {
@@ -350,6 +481,23 @@ describe("comvi init", () => {
     expect(http.paths()).toEqual([]);
     expect(output.stderr).toContain("API key not validated");
     expect(await readConfig()).toMatchObject({ apiBaseUrl: "https://api.comvi.io" });
+  });
+
+  // Codex review 2 (H2): the kept address is named without its query.
+  it("--force keeping another server's apiBaseUrl names only its origin", async () => {
+    await nodeFs.writeFile(
+      join(cwd, ".comvirc.json"),
+      '{"apiBaseUrl":"https://tms.example.com/gw/p4th-s3cret?token=q-s3cret#f-s3cret"}',
+    );
+    vi.stubEnv("COMVI_API_KEY", "env-key");
+
+    await createInitCommand().parseAsync(["--force"], { from: "user" });
+
+    expect(http.paths()).toEqual([]);
+    expect(output.stderr).toContain(
+      "apiBaseUrl for https://tms.example.com comes from the replaced",
+    );
+    expect(output.stderr).not.toContain("s3cret");
   });
 
   it.each([

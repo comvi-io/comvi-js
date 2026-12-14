@@ -465,7 +465,19 @@ describe("comvi push", () => {
     }
   });
 
+  it("exits 4 naming a translations directory that does not exist (QA: read as an empty push)", async () => {
+    const configPath = await writeConfig({ translationsPath: join(localesDir, "nope") });
+    http = stubFetch(DEFAULT_NAMESPACE_ROUTES);
+
+    expect(await runPush(["-c", configPath, "--force-mode", "override"])).toBe(4);
+    expect(output.stderr).toContain(
+      `does not exist (${join(localesDir, "nope")}): point translationsPath (or --path) at the directory`,
+    );
+    expect(http.paths()).not.toContain(PATHS.importCommit);
+  });
+
   it("exits 4 when there are no local translation files", async () => {
+    await fs.mkdir(localesDir, { recursive: true });
     const configPath = await writeConfig({ translationsPath: localesDir });
     http = stubFetch(DEFAULT_NAMESPACE_ROUTES);
 

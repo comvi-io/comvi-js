@@ -1,0 +1,33 @@
+# @nuxtjs/i18n 10.8.0 bundle-option probe, 2026-12-11T14:44:36Z, node v24.22.1. Each app = nuxt-i18n-format with only i18n.bundle (and, for lean-inline, the d() call) changed; built once, measured by measure.mjs, rendered by render-check.mjs.
+# experimental.optimizeMessageBundling is not probed: it defaults to true and its documentation says the client bundle is unaffected.
+# bundle per app: defaults {}; lean { fullInstall: false }; runtimeonly { fullInstall: false, runtimeOnly: true }; dropcompiler { fullInstall: false, dropMessageCompiler: true }; lean-inline { fullInstall: false } with d(when, { dateStyle: 'medium', timeZone: 'UTC' })
+node v24.22.1 | darwin arm64 | load 5.39 6.12 7.48
+
+## All client JS under .output/public/_nuxt/
+
+| app | JS files | min bytes | gzip-9 bytes | brotli-11 bytes | Δ min vs base | Δ gzip vs base | Δ brotli vs base |
+|---|---|---|---|---|---|---|---|
+| defaults | 5 | 249889 | 90618 | 80191 | +0 | +0 | +0 |
+| lean | 5 | 246979 | 89634 | 79362 | -2910 | -984 | -829 |
+| runtimeonly | 5 | 246979 | 89634 | 79332 | -2910 | -984 | -859 |
+| dropcompiler | 5 | 230066 | 84612 | 74914 | -19823 | -6006 | -5277 |
+| lean-inline | 5 | 246940 | 89596 | 79344 | -2949 | -1022 | -847 |
+
+# node v24.22.1, chromium 159.0.8154.6, 2026-12-11T14:44:38.429Z
+# SSR = <p> in the HTML the server returns; client = #__nuxt p textContent 1 s after the load event
+nuxt-i18n-format-lean                  SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  OK
+  HTML bytes 1763; requests: /_nuxt/Dv3Jo-86.js, /_nuxt/Cs79-nwJ.js, /_i18n/86f8cf30/en/messages.json, /_nuxt/Cs79-nwJ.js
+  GET /_i18n/86f8cf30/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: none
+nuxt-i18n-format-runtimeonly           SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  OK
+  HTML bytes 1763; requests: /_nuxt/Cr7mAFUx.js, /_nuxt/Cs79-nwJ.js, /_i18n/86f8cf30/en/messages.json, /_nuxt/Cs79-nwJ.js
+  GET /_i18n/86f8cf30/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: none
+nuxt-i18n-format-dropcompiler          SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "{n} item | {n} items · 1,234.5 · Dec 11, 2026"  NOT OK
+  HTML bytes 1763; requests: /_nuxt/xi2O89M_.js, /_nuxt/Cs79-nwJ.js, /_i18n/86f8cf30/en/messages.json, /_nuxt/Cs79-nwJ.js
+  GET /_i18n/86f8cf30/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: error: Hydration completed but contains mismatches.
+nuxt-i18n-format-lean-inline           SSR <p>2 items · 1,234.5 · Dec 11, 2026</p>  client "2 items · 1,234.5 · Dec 11, 2026"  OK
+  HTML bytes 1763; requests: /_nuxt/enaeV3ap.js, /_nuxt/CNnXW_bn.js, /_i18n/14ee3b17/en/messages.json, /_nuxt/CNnXW_bn.js
+  GET /_i18n/14ee3b17/en/messages.json -> {"en":{"items":"{n} item | {n} items"}}
+  console: none

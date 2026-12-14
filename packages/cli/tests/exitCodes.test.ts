@@ -164,6 +164,70 @@ describe("push", () => {
     expect(await run(createPushCommand(), ["--force-mode", "abort"])).toBe(1);
   });
 
+  // QA: a dry run under abort exited 0 with conflicts. Its exit stays as in 0.8.0 (CI previews
+  // depend on it); the conflict that would stop the real push is now said loudly.
+  it.each([
+    ["the flag", ["--force-mode", "abort", "--dry-run"], undefined],
+    ["the config", ["--dry-run"], "abort"],
+  ] as const)(
+    "--dry-run with a conflict under abort from %s: exit 0 as before, a warning, nothing committed",
+    async (_label, args, configMode) => {
+      if (configMode) {
+        await write(".comvirc.json", {
+          apiBaseUrl: "https://api.test.com",
+          translationsPath: "./locales",
+          outputPath: "./types/i18n.d.ts",
+          augment: "@comvi/core",
+          push: { forceMode: configMode },
+        });
+      }
+      http = stubFetch({
+        ...BASE,
+        [PATHS.translations]: {
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hola" } } } },
+        },
+      });
+
+      expect(await run(createPushCommand(), [...args])).toBe(0);
+      expect(output.stderr).toContain(
+        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. This dry run still exits 0.',
+      );
+      expect(http.paths()).not.toContain(PATHS.commit);
+    },
+  );
+
+  // 0.8.0 differential: a --locale in another spelling is previewed as 0.8.0 did (request and counts).
+  it.each([
+    ["pt_br", "pt_br", 0],
+    ["en,pt_br", "en,pt_br", 1],
+  ])(
+    "0.8.0: push --dry-run --locale %s sends the same request and prints the same counts",
+    async (locale, asked, created) => {
+      await write("locales/pt_br.json", { greeting: "Olá (local)" });
+      http = stubFetch({
+        ...BASE,
+        [PATHS.translations]: {
+          body: { locales: ["pt-BR"], namespaces: { default: { "pt-BR": { greeting: "Olá" } } } },
+        },
+      });
+
+      const code = await run(createPushCommand(), ["--dry-run", "--locale", locale]);
+
+      expect(code).toBe(0);
+      expect(new URL(http.urlFor(PATHS.translations)).searchParams.get("locales")).toBe(asked);
+      expect(output.log.filter((line) => /New values|Changed values/.test(line))).toEqual([
+        `  ✅ New values: ${created}`,
+        "  ⚠️  Changed values: 1 (they conflict with the platform)",
+      ]);
+    },
+  );
+
+  it("--dry-run exits 0 under --force-mode abort when nothing conflicts", async () => {
+    http = stubFetch({ ...BASE, [PATHS.translations]: TRANSLATIONS_OK });
+
+    expect(await run(createPushCommand(), ["--force-mode", "abort", "--dry-run"])).toBe(0);
+  });
+
   it("exits 1 when the platform refuses the commit for a conflict", async () => {
     http = stubFetch({
       ...BASE,
@@ -317,6 +381,7 @@ describe("push", () => {
 
   it("exits 4 when there is nothing to push, unless --allow-empty", async () => {
     await fs.rm(join(root, "locales"), { recursive: true });
+    await fs.mkdir(join(root, "locales"));
     http = stubFetch({ ...BASE });
 
     expect(await run(createPushCommand(), ["--force-mode", "override"])).toBe(4);

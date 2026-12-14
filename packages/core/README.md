@@ -226,6 +226,35 @@ The paragraph reads:
 Numbers, date ranges, relative time and lists are in
 [Format numbers, dates and currency](https://comvi.io/docs/i18n/formatting).
 
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```ts title="src/i18n.ts" check=group=core-cdn
+import { createI18n } from "@comvi/core";
+import { cdn } from "@comvi/core/cdn";
+
+export const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+```
+
+`t()` returns the key (or your `missing` value) for a message that has not loaded; await
+`i18n.ready` to wait for the loads in progress.
+
+The endpoint is public, so the app needs no API key and no project ID.
+`api("https://api.comvi.io", { key })` from `@comvi/core/cdn` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
+`api()` for scripts and development, and never put the key in a browser bundle. Step by step:
+[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
+[`@comvi/core/cdn`](https://comvi.io/docs/i18n/api/core-cdn).
+
 ## When the app grows
 
 | You want to                                                   | You use                                               | Guide                                                                          |

@@ -1,3 +1,4 @@
+import { scrubUrls, serverOf } from "@comvi/typegen";
 import { dotenvSourceOf } from "./EnvLoader";
 
 /**
@@ -19,6 +20,27 @@ export function isApiUrl(value: string): boolean {
     return false;
   }
 }
+
+/**
+ * The CLI adds `/v1/…` to the base URL itself. A base whose path ends in `/v1` sends requests to
+ * `…/v1/v1/…`: right behind a proxy that expects that prefix, wrong when the URL was copied from
+ * the API docs. The URL is used as given; this only says so, on stderr.
+ */
+export function warnApiV1(value: string): void {
+  let path: string;
+  try {
+    path = new URL(value).pathname.replace(/\/+$/, "");
+  } catch {
+    return;
+  }
+  if (!path.endsWith("/v1")) return;
+  console.error(
+    `⚠  apiBaseUrl for ${serverOf(value)} ends with /v1, and the CLI adds /v1 itself: requests go to ` +
+      "…/v1/v1/…. Unless a proxy expects that prefix, remove /v1 from apiBaseUrl (or COMVI_API_BASE_URL).",
+  );
+}
+
+export { scrubUrls, serverOf };
 
 /** What a refused value is told it must be. */
 export const API_URL_RULE = "an https URL (http only for localhost), without user:password";

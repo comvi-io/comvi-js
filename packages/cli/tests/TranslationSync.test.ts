@@ -750,7 +750,7 @@ describe("TranslationSync", () => {
       translations: { en: { default: { title: "Title" } } },
     };
 
-    it("refuses to write en.json beside default/en.json, naming both, and writes nothing", async () => {
+    it("refuses to write en.json beside default/en.json, says to move that file, and writes nothing", async () => {
       const dir = await makeTempDir("comvi-cli-dup");
       await fs.mkdir(join(dir, "default"));
       await fs.writeFile(join(dir, "default", "en.json"), '{"old":"Old"}\n');
@@ -765,8 +765,13 @@ describe("TranslationSync", () => {
         const error = await rejectionOf(attempt());
         expect(error).toBeInstanceOf(TypegenError);
         expect((error as TypegenError).code).toBe(ErrorCodes.VALIDATION_FAILED);
-        expect((error as TypegenError).message).toContain(
-          `${join(dir, "default", "en.json")} and ${join(dir, "en.json")}`,
+        // QA 2026-12-12: the message named an en.json that does not exist. Same refusal and exit,
+        // now saying where pull writes `default` and what to move.
+        expect((error as TypegenError).message).toBe(
+          `${join(dir, "default", "en.json")} holds namespace "default", locale "en", but pull and ` +
+            `translate write that namespace to ${join(dir, "en.json")}: with the default fileTemplate, ` +
+            `<locale>.json at the root is the namespace "default". Move ` +
+            `${join(dir, "default", "en.json")} to ${join(dir, "en.json")} and run the command again.`,
         );
       }
       expect((await fs.readdir(dir)).sort()).toEqual(["default"]);
@@ -844,13 +849,27 @@ describe("TranslationSync", () => {
     expect(result.translations).toEqual({});
   });
 
-  it("propagates scan failures other than a missing directory", async () => {
+  // QA: a raw ENOTDIR, exit 1. Readers say so (exit 4); a write fails creating the directory, as in 0.8.0.
+  it("reports a translations path that is a file as invalid input when reading it", async () => {
     const dir = await makeTempDir("comvi-cli-sync");
     const filePath = join(dir, "not-a-directory");
     await fs.writeFile(filePath, "plain file\n");
-    const sync = makeSync(filePath);
 
-    await expect(sync.readTranslations()).rejects.toThrow(/ENOTDIR/);
+    for (const sync of [makeSync(filePath), makeSync(join(filePath, "sub"))]) {
+      const error = await rejectionOf(sync.readTranslations());
+      expect(error).toMatchObject({ code: ErrorCodes.INVALID_INPUT });
+      expect((error as Error).message).toMatch(
+        / is not a directory: point translationsPath \(or --path\)/,
+      );
+      const written = await rejectionOf(
+        sync.writeTranslations({
+          locales: ["en"],
+          namespaces: ["default"],
+          translations: { en: { default: { a: "A" } } },
+        }),
+      );
+      expect(written).toMatchObject({ code: ErrorCodes.FS_MKDIR_FAILED });
+    }
   });
 
   it("ignores directory entries that are neither files nor directories", async () => {
@@ -864,24 +883,27 @@ describe("TranslationSync", () => {
     expect(result.locales).toEqual(["en"]);
   });
 
-  it("wraps directory-creation failures with FS_MKDIR_FAILED", async () => {
-    const dir = await makeTempDir("comvi-cli-sync");
-    const blocker = join(dir, "blocker");
-    await fs.writeFile(blocker, "a file where a directory is needed\n");
-    const sync = makeSync(join(blocker, "locales"));
+  it.skipIf(process.getuid?.() === 0)(
+    "wraps directory-creation failures with FS_MKDIR_FAILED",
+    async () => {
+      const dir = await makeTempDir("comvi-cli-sync");
+      const blocker = join(dir, "read-only");
+      await fs.mkdir(blocker, { mode: 0o500 });
+      const sync = makeSync(join(blocker, "locales"));
 
-    const error = await rejectionOf(
-      sync.writeTranslations({
-        locales: ["en"],
-        namespaces: ["common"],
-        translations: { en: { common: { hello: "Hello" } } },
-      }),
-    );
+      const error = await rejectionOf(
+        sync.writeTranslations({
+          locales: ["en"],
+          namespaces: ["common"],
+          translations: { en: { common: { hello: "Hello" } } },
+        }),
+      );
 
-    expect(error).toBeInstanceOf(TypegenError);
-    expect((error as TypegenError).code).toBe(ErrorCodes.FS_MKDIR_FAILED);
-    expect((error as TypegenError).message).toContain("Failed to create directory");
-  });
+      expect(error).toBeInstanceOf(TypegenError);
+      expect((error as TypegenError).code).toBe(ErrorCodes.FS_MKDIR_FAILED);
+      expect((error as TypegenError).message).toContain("Failed to create directory");
+    },
+  );
   /**
    * `push` forwards whatever `readTranslations` returns straight to the API,
    * and the API stringifies every value it is handed. A nested catalog used to
