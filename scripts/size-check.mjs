@@ -645,8 +645,10 @@ export function renderDesignCeilings(ceilings = [], results) {
 
 /**
  * The size figures the READMEs print. Each file names the rows its figures come from; every
- * `N.NN KB` in the file (a badge's `N.NN%20KB` included) must be the current figure of one of
- * them, so a README cannot keep a size the gate no longer measures.
+ * `N.N kB` in the file (a badge's `N.N%20kB` included) must be the current figure of one of
+ * them, so a README cannot keep a size the gate no longer measures. A figure is printed in kB of
+ * 1000 bytes with one decimal, as comvi.io and bundlejs print it; any other size figure (`KB`, a
+ * second decimal) is reported too.
  */
 export const README_SIZE_ROWS = {
   "README.md": ["core-icu", "fw-react-default", "fw-vue-default"],
@@ -664,11 +666,12 @@ export function readmeSizeFindings(results, read, rows = README_SIZE_ROWS) {
     const expected = names.map((name) => {
       const row = results.find((r) => r.name === name);
       if (!row) throw new Error(`${file}: no measured row "${name}"`);
-      return (row.gzipBytes / 1024).toFixed(2);
+      return `${(row.gzipBytes / 1000).toFixed(1)} kB`;
     });
     const text = read(file);
     const seen = new Set();
-    for (const [, figure] of text.matchAll(/(\d+\.\d\d)(?:%20| )KB\b/g)) {
+    for (const [, number, unit] of text.matchAll(/(\d+\.\d+)(?:%20| )(kB|KB)\b/g)) {
+      const figure = `${number} ${unit}`;
       seen.add(figure);
       if (!expected.includes(figure)) findings.push({ file, figure, expected });
     }
@@ -697,8 +700,8 @@ async function main() {
   for (const { file, figure, expected } of stale)
     console.error(
       figure
-        ? `${file} prints ${figure} KB; its rows measure ${expected.join(", ")} KB`
-        : `${file} does not print ${expected[0]} KB, the figure of one of its rows`,
+        ? `${file} prints ${figure}; its rows measure ${expected.join(", ")}`
+        : `${file} does not print ${expected[0]}, the figure of one of its rows`,
     );
   if (stale.length > 0) process.exitCode = 1;
   const failures = results.filter((result) => result.status === "fail");

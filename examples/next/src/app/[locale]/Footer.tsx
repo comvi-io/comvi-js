@@ -1,8 +1,10 @@
+"use client";
+
 import { useI18n } from "@comvi/next";
 
 const SOURCE = "https://github.com/comvi-io/comvi-js/tree/main/examples/next";
 
-/** A Server Component: no "use client", and no JavaScript of its own in the browser. */
+/** A Client Component, as `Header` is. */
 export function Footer() {
   const { t } = useI18n();
   return (

@@ -1,5 +1,7 @@
 # @comvi/vue vs vue-i18n: size on equal work
 
+**Superseded on 2026-12-11 by `../equal-work/`**, which puts number and date formatting on both sides of every pair or on neither; comvi.io no longer cites these figures. Kept for the record.
+
 What the comvi.io page "Comvi i18n vs vue-i18n" cites. Standalone npm package, outside the pnpm
 workspace, like the rest of `scripts/size-compare`.
 

@@ -116,11 +116,13 @@ describe("comvi init", () => {
         env: { COMVI_API_BASE_URL: proxy.url },
       });
 
-    // The check goes to that URL: with it down, init warns (and still writes
-    // the config, by design).
+    // The check goes to that URL: with it down, init warns why, still writes the
+    // config and exits 0 (by design).
     proxy.down();
     const offline = await init();
-    expect(offline.stderr).toContain("API key validation failed");
+    expect(offline.code).toBe(0);
+    expect(offline.stderr).toContain("API key was not validated");
+    expect(await ws.readJson<{ apiBaseUrl: string }>(".comvirc.json")).toBeTruthy();
     expect(offline.stderr).toContain("502");
     await rm(join(ws.dir, ".comvirc.json"));
 

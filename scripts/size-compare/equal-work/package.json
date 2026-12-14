@@ -1,0 +1,29 @@
+{
+  "name": "@comvi-internal/size-compare-equal-work",
+  "private": true,
+  "type": "module",
+  "description": "Every Comvi row next to the other library's row on equal work: the same rendered output, number and date formatting on both sides or on neither. esbuild fixtures rendered under Node. Run ./run.sh.",
+  "dependencies": {
+    "@comvi/core": "0.8.0",
+    "@comvi/next": "0.8.0",
+    "@comvi/react": "0.8.0",
+    "@comvi/svelte": "0.8.0",
+    "@comvi/vue": "0.8.0",
+    "@intlify/unplugin-vue-i18n": "11.2.9",
+    "@vitejs/plugin-vue": "6.1.1",
+    "esbuild": "0.28.2",
+    "i18next": "27.2.12",
+    "i18next-icu": "2.7.1",
+    "next": "16.5.1",
+    "next-intl": "4.17.2",
+    "petite-vue-i18n": "11.4.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.3",
+    "svelte": "5.60.2",
+    "svelte-i18n": "4.0.1",
+    "vite": "8.4.2",
+    "vue": "3.5.47",
+    "vue-i18n": "11.4.29"
+  }
+}

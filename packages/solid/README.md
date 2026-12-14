@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/solid"><img src="https://img.shields.io/npm/v/@comvi/solid?color=blue" alt="npm"></a>
-  <img src="https://img.shields.io/badge/min%2Bgzip-6.17%20KB-blue" alt="6.17 KB min+gzip">
+  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-6.3%20kB-blue" alt="6.3 kB min+gzip"></a>
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
@@ -34,7 +34,7 @@
 
 - **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
-- **Small:** 6.17 KB min+gzip, Solid not counted.
+- **Small:** 6.3 kB min+gzip, Solid not counted.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 
@@ -264,6 +264,44 @@ each count:
 
 `select`, ordinals and exact values such as `=0` are in
 [Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```tsx title="src/index.tsx" check=group=solid-cdn
+import { render } from "solid-js/web";
+import { cdn, createI18n, I18nProvider } from "@comvi/solid";
+import App from "./App";
+
+const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+render(
+  () => (
+    <I18nProvider i18n={i18n} loading={<p>Loading…</p>}>
+      <App />
+    </I18nProvider>
+  ),
+  document.getElementById("root")!,
+);
+```
+
+Pass `loading` to render something while the catalogs for the first render load; it covers that
+render only, not a later `i18n.load(...)` such as a new namespace.
+
+The endpoint is public, so the app needs no API key and no project ID.
+`api("https://api.comvi.io", { key })` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
+`api()` for scripts and development, and never put the key in a browser bundle. Step by step:
+[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
+[`cdn()` and `api()`](https://comvi.io/docs/i18n/api/core-cdn).
 
 ## When the app grows
 

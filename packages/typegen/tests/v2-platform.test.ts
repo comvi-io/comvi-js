@@ -366,6 +366,34 @@ describe("PlatformSource errors", () => {
   const source = (fetch: typeof globalThis.fetch, apiBaseUrl = "https://tms.test") =>
     new PlatformSource({ apiKey: KEY, apiBaseUrl, fetch });
 
+  // Codex review: a token may sit in the base URL's path, query or fragment. A message names
+  // the server by origin only, and prints no URL a network error repeats.
+  it("names the server by origin only, in a refusal and in a network error", async () => {
+    const base = "https://tms.test/gw/p4th-s3cret?token=q-s3cret#f-s3cret";
+    const refused = (async () => new Response("x", { status: 401 })) as unknown as typeof fetch;
+    const broken = (async (url: string) => {
+      throw new Error(`request to ${url} failed`);
+    }) as unknown as typeof fetch;
+
+    const messages = [
+      (
+        (await source(refused, base)
+          .schema()
+          .catch((e: Error) => e)) as Error
+      ).message,
+      (
+        (await source(broken, base)
+          .schema()
+          .catch((e: Error) => e)) as Error
+      ).message,
+    ];
+
+    expect(messages).toEqual([
+      "Cannot read the project of the API key from https://tms.test: the API key was rejected",
+      "Cannot reach https://tms.test for the project of the API key: request to <url> failed",
+    ]);
+  });
+
   it.each([
     [403, "the API key may not read the schema (scope schema:read)"],
     [500, "HTTP 500"],

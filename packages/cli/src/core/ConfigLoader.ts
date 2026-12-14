@@ -11,6 +11,7 @@ import { TypegenError, ErrorCodes } from "../utils/errors";
 import { atomicWriteFile } from "../utils/atomicWrite";
 import {
   API_URL_RULE,
+  warnApiV1,
   envSource,
   isApiUrl,
   KEY_DESTINATION_FIX,
@@ -247,6 +248,7 @@ export class ConfigLoader {
       }
 
       this.validateConfig(config, requireApiKey);
+      if (config.apiBaseUrl !== undefined) warnApiV1(config.apiBaseUrl);
       if (requireApiKey) this.checkKeyDestination(config, filePath);
 
       const dir = dirname(filePath);
@@ -314,10 +316,10 @@ export class ConfigLoader {
       requireApiKey &&
       (!config.apiKey || typeof config.apiKey !== "string" || config.apiKey.trim() === "")
     ) {
-      errors.push("apiKey is required");
       // Never advise the config file: it is committed.
       errors.push(
-        "  Set the COMVI_API_KEY environment variable (or COMVI_API_KEY=... in a .env file kept out of git)",
+        "apiKey is required: set the COMVI_API_KEY environment variable (or COMVI_API_KEY=... in a .env " +
+          "file kept out of git). Create a key in the project's settings → API keys.",
       );
     }
 

@@ -13,8 +13,8 @@ the middleware sends `/` to the visitor's language, and the switcher navigates b
 - **Markup in a translation:** `<T>` turns `<link>…</link>` from the catalog into a real `<a>`.
 - **Dates, numbers and currency:** formatted for the current locale.
 - **Server and client:** every layout and page calls `getI18n.bindServerHooks({ locale })` (an
-  instance per request), and then `useI18n()` works in Server Components (`Header.tsx`,
-  `Footer.tsx`) as it does in Client Components (`cards/`). The first HTML is already translated.
+  instance per request) and reads with its `t`; Client Components (`Header.tsx`, `Footer.tsx`,
+  `cards/`) read with `useI18n()`. The first HTML is already translated.
 - **Namespaces:** the `account` namespace is loaded only by the `/about` page, which hands it to its Client Components.
 - **Title, description, canonical and hreflang:** each page's `generateMetadata` translates its
   title and description and adds `getAlternates()`.

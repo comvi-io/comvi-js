@@ -466,7 +466,8 @@ export class TranslationSync {
       files = await this.findTranslationFiles(defaultNamespace);
     } catch (error) {
       // A directory that is a file: there is no tree to compare, and the write says why.
-      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return;
+      const cause = error instanceof TypegenError ? error.cause : error;
+      if ((cause as NodeJS.ErrnoException | undefined)?.code === "ENOTDIR") return;
       throw error;
     }
     const existing = new Map<string, Set<string>>();
@@ -480,6 +481,22 @@ export class TranslationSync {
         ...new Set([...(existing.get(`${namespace}\u0000${locale}`) ?? []), filePath]),
       ].sort();
       if (owners.length > 1) {
+        // The tree keeps `default` in `default/<locale>.json`; the write goes to the root.
+        const nested = owners.filter((owner) => owner !== filePath);
+        if (
+          namespace === defaultNamespace &&
+          nested.length === 1 &&
+          !(await pathExists(filePath)) &&
+          dirname(nested[0]!) === resolve(this.translationsPath, defaultNamespace)
+        ) {
+          throw new TypegenError(
+            `${nested[0]} holds namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}, ` +
+              `but pull and translate write that namespace to ${filePath}: with the default ` +
+              `fileTemplate, <locale>.json at the root is the namespace ${JSON.stringify(namespace)}. ` +
+              `Move ${nested[0]} to ${filePath} and run the command again.`,
+            ErrorCodes.VALIDATION_FAILED,
+          );
+        }
         throw new TypegenError(
           `Two files hold namespace ${JSON.stringify(namespace)}, locale ${JSON.stringify(locale)}: ` +
             `${owners.join(" and ")}. Keep one: with the default fileTemplate <locale>.json is the ` +
@@ -848,10 +865,23 @@ export class TranslationSync {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return [];
       }
+      if ((error as NodeJS.ErrnoException).code === "ENOTDIR") {
+        throw new TypegenError(
+          `${this.translationsPath} is not a directory: point translationsPath (or --path) at the ` +
+            "directory that holds your translation files.",
+          ErrorCodes.INVALID_INPUT,
+          error as Error,
+        );
+      }
       throw error;
     }
 
     return results;
+  }
+
+  /** Whether the translations directory exists (as anything: a file is reported on reading). */
+  async directoryExists(): Promise<boolean> {
+    return pathExists(this.translationsPath);
   }
 
   private async walkDirectory(dir: string, callback: (filePath: string) => void): Promise<void> {
@@ -874,6 +904,15 @@ export class TranslationSync {
     } catch (error) {
       throw wrapError(error, "Failed to create directory", ErrorCodes.FS_MKDIR_FAILED);
     }
+  }
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await fs.stat(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 
