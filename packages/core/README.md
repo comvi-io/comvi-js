@@ -39,7 +39,7 @@ With a framework, install its package instead: `@comvi/react`, `@comvi/vue`, `@c
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
 - **Prices and dates are formatted for the locale:** "$9.50" in English, "9,50 USD" in Ukrainian
   ([Numbers, money and dates](#numbers-money-and-dates)).
-- **Small:** 5.4 kB min+gzip, no dependencies.
+- **Small:** 5.5 kB min+gzip, no dependencies.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 

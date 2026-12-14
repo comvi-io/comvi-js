@@ -34,7 +34,7 @@
 
 - **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your template ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
-- **Small:** 6.3 kB min+gzip, Vue not counted.
+- **Small:** 6.4 kB min+gzip, Vue not counted.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 

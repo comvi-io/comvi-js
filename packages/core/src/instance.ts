@@ -387,6 +387,14 @@ const K = "\0";
  */
 const R = /* @__PURE__ */ Promise.resolve() as Promise<undefined>;
 
+/**
+ * Every catalog object flattened so far, for every instance: its flat form and the keys it left
+ * out. An SSR server makes an instance per request over the same loaded (or `messages`)
+ * objects; each used to walk every key again, a catalog of strings included (2,000 keys: ~90 µs
+ * of a ~130 µs request). A catalog is data the core never changes, read as given once.
+ */
+const FC = /* @__PURE__ */ new WeakMap<object, [Catalog, [string, 1 | 2][]]>();
+
 /** Runs `f`; what it throws is rethrown outside the caller's loop, so the loop goes on. */
 const safe = (f: void | (() => void)) => {
   try {
@@ -582,12 +590,21 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * `m` as a flat catalog (flat.ts): nested groups become flat keys; a collision or an invalid
    * leaf is left out and reported, in every build.
    */
-  /** Catalogs flattened before, by the object given: a catalog is reported once, not per entry. */
+  /** Catalogs this instance has taken, by the object given: a catalog is reported once, not per entry. */
   const fc = new WeakMap<object, Catalog>();
   const fm = (l: string, m: CatalogInput, n: string): Catalog => {
     let x = fc.get(m);
     if (!x) {
-      x = flat(m, (key, k) =>
+      // Flattened once per object for every instance (FC); what it left out is told to each,
+      // once: the entry is in `fc` before `onError` runs, so a handler that `add()`s the same
+      // object is not told again.
+      let f = FC.get(m);
+      if (!f) {
+        const left: [string, 1 | 2][] = [];
+        FC.set(m, (f = [flat(m, (key, k) => left.push([key, k])), left]));
+      }
+      fc.set(m, (x = f[0]));
+      f[1].forEach(([key, k]) =>
         report({
           code: "syntax",
           key,
@@ -600,7 +617,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             : undefined,
         }),
       );
-      if (x != m) fc.set(m, x);
     }
     return x;
   };
