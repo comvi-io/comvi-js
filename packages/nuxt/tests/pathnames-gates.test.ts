@@ -105,7 +105,7 @@ describe("the client graph (item 8, fix round D1)", () => {
         "#build/comvi.routing",
         "#build/comvi.detection",
         "#build/comvi.pathnames-data",
-        "#components",
+        "#app/components/nuxt-link",
         "vue",
         "vue-router",
         "h3",
