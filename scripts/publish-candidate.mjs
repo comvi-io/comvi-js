@@ -49,7 +49,11 @@
  *        re-run (GITHUB_RUN_ATTEMPT > 1) npm's same-version conflict (JSON
  *        error code E409 or EPUBLISHCONFLICT) means an earlier attempt staged
  *        it; on attempt 1 it is a failure, since another run's stage holds the
- *        version. The step summary lists every candidate with its stage id,
+ *        version. Sigstore's transparency-log error (npm code
+ *        TLOG_CREATE_ENTRY_ERROR) is retried per package, 4 attempts in all
+ *        with a doubling pause (COMVI_STAGE_RETRY_MS, 5 s); a conflict after
+ *        such a retry counts as this job's own earlier call. Any other error
+ *        fails the package at once. The step summary lists every candidate with its stage id,
  *        sha1 shasum (what `npm stage view` shows) and expected integrity,
  *        marks a stage an earlier attempt made as UNVERIFIED (CI cannot read
  *        stages back), and says how to approve (core first) only when every
@@ -221,6 +225,78 @@ export function stageOutcome(
           `another run staged it. Reject that stage on npm (\`npm stage reject <id>\`) or dispatch a new version`
       : `npm stage publish failed (exit ${status}): ${why}`,
   );
+}
+
+/** npm's error code when Sigstore's transparency log refuses the provenance entry (0.8.0: HTTP 500). */
+const TLOG_ERROR_CODE = "TLOG_CREATE_ENTRY_ERROR";
+/** How often one `npm stage publish` is tried when the transparency log fails; the pause doubles. */
+const STAGE_ATTEMPTS = 4;
+const STAGE_RETRY_BASE_MS = 5_000;
+
+/**
+ * Whether a failed `npm stage publish` is Sigstore's transparency-log error:
+ * the one failure retried. Matched by npm's error code only (the JSON error
+ * object, or the `npm error code <code>` line when no JSON came), never by
+ * words in free text. The log is asked for the provenance entry before the
+ * stage exists, so nothing is staged by such an attempt.
+ */
+export function isTlogError({ status, stdout, stderr }) {
+  if (status === 0) return false;
+  for (const text of [stdout, stderr]) {
+    const start = text.search(/^\{/m);
+    if (start === -1) continue;
+    try {
+      const code = JSON.parse(text.slice(start))?.error?.code;
+      if (code !== undefined) return code === TLOG_ERROR_CODE;
+    } catch {
+      // not JSON: the line form below
+    }
+  }
+  return new RegExp(`^npm error code ${TLOG_ERROR_CODE}\\s*$`, "m").test(stderr);
+}
+
+/**
+ * `stageOutcome` of `run()`, with the transparency-log error tried again: up
+ * to `maxAttempts` runs in all, pausing `baseMs`, `2 * baseMs`, … between
+ * them. Every other failure throws at once. A same-version conflict after a
+ * retry is read as a re-run's: this job's own earlier call may have staged
+ * the version before its answer was lost, and no other run is involved
+ * (reported UNVERIFIED like a re-run's, since CI cannot read stages back).
+ * At the limit the error says so.
+ */
+export function stageWithRetry(
+  run,
+  name,
+  {
+    dryRun = false,
+    rerun = false,
+    maxAttempts = STAGE_ATTEMPTS,
+    baseMs = STAGE_RETRY_BASE_MS,
+    sleep: pause = sleep,
+    log = console.warn,
+  } = {},
+) {
+  for (let attempt = 1; ; attempt++) {
+    const result = run();
+    if (attempt < maxAttempts && isTlogError(result)) {
+      const wait = baseMs * 2 ** (attempt - 1);
+      log(
+        `${name}: ${TLOG_ERROR_CODE} (attempt ${attempt} of ${maxAttempts}), ` +
+          `trying again in ${wait} ms`,
+      );
+      pause(wait);
+      rerun = true;
+      continue;
+    }
+    try {
+      return stageOutcome(result, name, { dryRun, rerun });
+    } catch (error) {
+      if (attempt > 1 && isTlogError(result)) {
+        error.message += ` (after ${attempt} attempts)`;
+      }
+      throw error;
+    }
+  }
 }
 
 /**
@@ -1001,6 +1077,7 @@ function stepSummary(text) {
 function stage(options) {
   // `promote`'s waits too: a typo fails the stage job, not the promotion.
   publishWaits();
+  const retryMs = msFromEnv("COMVI_STAGE_RETRY_MS", STAGE_RETRY_BASE_MS);
   const { candidates, git, tagging, staging, releaseTag, head } = releaseContext(options);
 
   // A re-run after a partial failure: what npm already shows is skipped here.
@@ -1124,9 +1201,20 @@ function stage(options) {
     console.log(`staging ${pkg.file} (sha256 ${fileDigest(pkg.tarball)})`);
     // An upload (and its provenance signing) that hangs fails this package,
     // not the job: the loop goes on and the summary says what failed.
-    const result = sh("npm", args, { capture: true, timeoutMs: STAGE_TIMEOUT_MS });
-    process.stderr.write(result.stderr);
-    outcomes.set(pkg.name, stageOutcome(result, pkg.name, { dryRun: options.dryRun, rerun }));
+    // The transparency-log error is tried again (stageWithRetry); every other one fails.
+    const run = () => {
+      const result = sh("npm", args, { capture: true, timeoutMs: STAGE_TIMEOUT_MS });
+      process.stderr.write(result.stderr);
+      return result;
+    };
+    outcomes.set(
+      pkg.name,
+      stageWithRetry(run, pkg.name, {
+        dryRun: options.dryRun,
+        rerun,
+        baseMs: retryMs,
+      }),
+    );
   });
 
   const rows = candidates.map((pkg) => {

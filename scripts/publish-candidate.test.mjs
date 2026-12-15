@@ -18,6 +18,7 @@ import {
   isPublished,
   parseArgs,
   stageOutcome,
+  stageWithRetry,
   stageSummary,
   testedPackages,
   publishAll,
@@ -1685,6 +1686,136 @@ test("stageOutcome: any other failure fails, on a re-run too — words like 'sta
   assert.throws(() =>
     stageOutcome({ ...npmHttpError("E500", "500 Internal"), status: 0 }, "@comvi/core"),
   );
+});
+
+/** npm 11.21.0 under --json when Sigstore's transparency log fails (0.8.0's stage job, 11.12.2026). */
+const NPM_TLOG_ERROR = {
+  status: 1,
+  stdout:
+    JSON.stringify(
+      {
+        error: {
+          code: "TLOG_CREATE_ENTRY_ERROR",
+          summary: "error creating tlog entry - (500) unexpected result from transparency log",
+          detail: "",
+        },
+      },
+      null,
+      2,
+    ) + "\n",
+  stderr:
+    "npm error code TLOG_CREATE_ENTRY_ERROR\n" +
+    "npm error error creating tlog entry - (500) unexpected result from transparency log\n",
+};
+const STAGE_OK = { status: 0, stdout: NPM_STAGE_OK(ID), stderr: "" };
+
+/** Runs `stageWithRetry` over a queue of npm results; returns what it did. */
+function stageRetried(results, options = {}) {
+  const queue = [...results];
+  const calls = [];
+  const pauses = [];
+  const run = () => {
+    calls.push(1);
+    if (queue.length === 0) throw new Error("npm called more often than scripted");
+    return queue.shift();
+  };
+  const log = [];
+  let outcome;
+  let error;
+  try {
+    outcome = stageWithRetry(run, "@comvi/core", {
+      sleep: (ms) => pauses.push(ms),
+      log: (line) => log.push(line),
+      ...options,
+    });
+  } catch (caught) {
+    error = caught;
+  }
+  return { outcome, error, calls: calls.length, pauses, log, left: queue.length };
+}
+
+test("stageWithRetry: a TLOG error then success is retried, after a backoff, and stages", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, STAGE_OK]);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.outcome, { stageId: ID });
+  assert.equal(r.calls, 2);
+  assert.equal(r.pauses.length, 1);
+  assert.ok(r.pauses[0] > 0);
+  assert.match(r.log.join("\n"), /@comvi\/core: TLOG_CREATE_ENTRY_ERROR \(attempt 1 of 4\)/);
+});
+
+test("stageWithRetry: the TLOG error is read from stderr alone, and the backoff grows", () => {
+  const onStderr = { status: 1, stdout: "", stderr: NPM_TLOG_ERROR.stderr };
+  const r = stageRetried([onStderr, NPM_TLOG_ERROR, onStderr, STAGE_OK], { baseMs: 100 });
+  assert.deepEqual(r.outcome, { stageId: ID });
+  assert.equal(r.calls, 4);
+  assert.deepEqual(r.pauses, [100, 200, 400]);
+});
+
+test("stageWithRetry: the retry limit fails with the TLOG error and the attempt count", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR], {
+    maxAttempts: 4,
+  });
+  assert.equal(r.outcome, undefined);
+  assert.match(r.error.message, /TLOG_CREATE_ENTRY_ERROR/);
+  assert.match(r.error.message, /after 4 attempts/);
+  assert.equal(r.calls, 4);
+  assert.equal(r.pauses.length, 3, "no pause after the last attempt");
+});
+
+test("stageWithRetry: a conflict after a retry is the job's own earlier attempt, so it is skipped", () => {
+  const conflict = npmHttpError("E409", "409 Conflict - Cannot stage previously published version");
+  // The first call was not a rerun, the second is: the first may have staged it
+  // before its answer was lost, and no other run is involved.
+  const r = stageRetried([NPM_TLOG_ERROR, conflict]);
+  assert.deepEqual(r.outcome, { alreadyStaged: true });
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: a conflict on the first call of a first attempt still fails (another run's stage)", () => {
+  const conflict = npmHttpError("E409", "409 Conflict");
+  const r = stageRetried([conflict]);
+  assert.match(r.error.message, /another run staged it/);
+  assert.equal(r.calls, 1);
+  assert.equal(r.pauses.length, 0);
+});
+
+test("stageWithRetry: a conflict on a re-run is skipped without retrying", () => {
+  const conflict = npmHttpError("E409", "409 Conflict");
+  const r = stageRetried([conflict], { rerun: true });
+  assert.deepEqual(r.outcome, { alreadyStaged: true });
+  assert.equal(r.calls, 1);
+});
+
+test("stageWithRetry: any other error fails at once, never retried", () => {
+  for (const result of [
+    npmHttpError("E503", "503 Service Unavailable"),
+    npmHttpError("E403", "403 Forbidden - tlog entry staged already (409)"),
+    npmHttpError("ENEEDAUTH", "This command requires you to be logged in"),
+    NPM_PUBLIC_ALREADY,
+    { status: 1, stdout: "", stderr: "npm error something about a tlog went wrong\n" },
+    { status: 1, stdout: "not json", stderr: "" },
+    // A TLOG code on exit 0 is no failure to retry, and no stage id either.
+    { ...NPM_TLOG_ERROR, status: 0 },
+  ]) {
+    const r = stageRetried([result, STAGE_OK], { rerun: false });
+    assert.ok(r.error, JSON.stringify(result));
+    assert.equal(r.calls, 1, JSON.stringify(result));
+    assert.equal(r.left, 1, "the scripted success was never reached");
+  }
+});
+
+test("stageWithRetry: a non-TLOG error after a TLOG retry fails", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, npmHttpError("E503", "503 Service Unavailable")]);
+  assert.match(r.error.message, /npm stage publish failed \(exit 1\): E503/);
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: a dry run never retries or sleeps on success", () => {
+  const dry = { status: 0, stdout: NPM_STAGE_OK(), stderr: NPM_DRY_STDERR };
+  const r = stageRetried([dry], { dryRun: true });
+  assert.deepEqual(r.outcome, { stageId: null });
+  assert.equal(r.pauses.length, 0);
 });
 
 /** A clock that only moves when the code under test sleeps. */
