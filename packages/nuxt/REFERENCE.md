@@ -31,8 +31,8 @@ npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 2
 
 ## Setup
 
-Add the module, list your locales in `nuxt.config.ts`, and put the loader in `comvi.i18n.ts`.
-`useI18n()`, `useFormat()` and `<T>` are auto-imported, and templates have `$t`.
+Add the module, list your locales in `nuxt.config.ts`, and point `catalogs.dir` at your JSON
+catalogs. `useI18n()`, `useFormat()` and `<T>` are auto-imported, and templates have `$t`.
 
 The data go to `nuxt.config.ts` (`timeZone` is required: the server and the browser format dates in
 one zone):
@@ -40,31 +40,28 @@ one zone):
 ```ts title="nuxt.config.ts" check=group=nuxt-app
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
-  comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
+  comvi: {
+    locales: ["en", "uk"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    catalogs: { dir: "./locales" },
+  },
 });
 ```
 
-The functions go to `comvi.i18n.ts` next to it. Catalogs are nested or flat JSON:
-`locales/<locale>.json` for the `default` namespace and `locales/<ns>/<locale>.json` for any other,
-the layout `comvi pull` writes. Name each one in a static import: the same file is bundled for the
-browser, the server render and Nitro routes, and Nitro does not bundle an import whose path is
-built at runtime (``import(`./locales/${locale}.json`)`` works in pages only). A dynamic
-import returns a module, so the loader returns its `default`, the catalog; a pair with no entry
-rejects:
+Catalogs are nested or flat JSON: `locales/<locale>.json` for the `default` namespace and
+`locales/<ns>/<locale>.json` for any other, the layout `comvi pull` writes. `catalogs.dir` is
+resolved against the project root. At build time the module lists the directory and gives each file
+a dynamic import of its own, in the browser, the server render and Nitro routes alike: a catalog
+is its own chunk, fetched the first time a page needs its locale and namespace, and no page hints it
+with `<link rel="prefetch">`. A pair with no file fails to load (`load_failed`), and the
+`fallbackLocale`'s text renders. Another layout is read with `catalogs.fileTemplate`, for example
+`"{languageTag}/{namespace}.json"`, the same template as `types.fileTemplate` and the CLI's
+`fileTemplate`.
 
-```ts title="comvi.i18n.ts" check=group=nuxt-app
-import { defineI18nOptions } from "@comvi/nuxt/i18n";
-
-const catalogs = {
-  "default/en": () => import("./locales/en.json"),
-  "default/uk": () => import("./locales/uk.json"),
-};
-
-export default defineI18nOptions(() => ({
-  loader: async (locale, ns) =>
-    (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
-}));
-```
+The build stops when the directory does not exist, when it holds both `en.json` and
+`default/en.json`, and when `comvi.namespaces` names a namespace that has no file. In `nuxt dev`
+a catalog you add or delete is picked up without a restart; an edit reloads like any other import.
 
 ```json title="locales/en.json"
 { "home": { "title": "Hello, {name}!" } }
@@ -202,7 +199,12 @@ failed ones too.
 
 ## Load catalogs
 
-The loader in Setup imports the catalogs bundled with the app. For JSON files on a server or a CDN,
+`catalogs.dir` imports the catalogs bundled with the app. A `loader` that `comvi.i18n.ts` returns
+replaces that loader. The factory's second argument holds the same catalogs, keyed as `cdn()`'s
+`fallback`: `"<locale>"` for the `default` namespace, `"<locale>:<ns>"` for the others. Without
+`catalogs.dir`, it is `{}`.
+
+For JSON files on a server or a CDN,
 `cdn(url)` from `@comvi/nuxt/i18n` fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
 ([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
 platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
@@ -234,12 +236,9 @@ import { cdn, createCatalogStore, defineI18nOptions } from "@comvi/nuxt/i18n";
 
 const store = createCatalogStore();
 
-export default defineI18nOptions(() => ({
-  loader: cdn("https://cdn.example.com/i18n", {
-    store,
-    // keys: "<locale>", or "<locale>:<namespace>"
-    fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
-  }),
+// `catalogs`: the files of `comvi.catalogs.dir`, used when the CDN does not answer
+export default defineI18nOptions((event, { catalogs }) => ({
+  loader: cdn("https://cdn.example.com/i18n", { store, fallback: catalogs }),
   onError(error) {
     if (error.code === "load_failed")
       console.error(`No catalog for ${error.locale}/${error.ns}`, error.cause);

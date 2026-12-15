@@ -26,18 +26,14 @@ export type { I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
  * Types the default export of `comvi.i18n.ts`: the factory comes back unchanged. The
  * module calls it once per instance — with the request's H3 event on a server (the page
  * render, `useTranslation(event)`), with `undefined` in the browser — and creates the
- * instance from `nuxt.config`'s `comvi` data and what it returns.
+ * instance from `nuxt.config`'s `comvi` data and what it returns. Its second argument holds
+ * the catalogs of `comvi.catalogs.dir`, keyed as `cdn()`'s `fallback`; a `loader` it returns
+ * replaces the module's loader over them.
  *
  * @example
  * ```ts
- * // A static import per catalog: Nitro does not bundle a path built at runtime.
- * const catalogs = {
- *   "default/en": () => import("./locales/en.json"),
- *   "default/uk": () => import("./locales/uk.json"),
- * };
- * export default defineI18nOptions(() => ({
- *   loader: async (locale, ns) =>
- *     (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
+ * export default defineI18nOptions((event, { catalogs }) => ({
+ *   loader: cdn("https://cdn.example.com/i18n", { fallback: catalogs }),
  * }));
  * ```
  */
