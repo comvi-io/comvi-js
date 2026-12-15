@@ -80,6 +80,7 @@
     "@comvi/typegen": "workspace:*",
     "@nuxt/module-builder": "^1.0.4",
     "@nuxt/schema": "^4.7.1",
+    "@nuxtjs/sitemap": "^9.4.0",
     "@types/node": "^22.20.5",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
