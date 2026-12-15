@@ -617,7 +617,11 @@ async function e2eExample(example, packages, options, cdn) {
       result.build = built
         ? { status: "pass" }
         : { status: "fail", message: firstLine(error.message) };
-      if (!built) return result;
+      // The report keeps one line; the log gets the build's own output.
+      if (!built) {
+        console.error(`\n${example.name}: ${tail(error.message, 60)}\n`);
+        return result;
+      }
       // k3 would have skipped without --cdn; failing it for a server that never
       // came up would report a CDN problem nobody tested.
       failAll(
@@ -715,7 +719,10 @@ async function recipePhases(ctx, result) {
     result.build = built
       ? { status: "pass" }
       : { status: "fail", message: firstLine(error.message) };
-    if (!built) return;
+    if (!built) {
+      console.error(`\n${example.name}: ${tail(error.message, 60)}\n`);
+      return;
+    }
     failSteps(result, example, ["a", "b", "c", "d", "d2"], error);
   }
   // `failed` is undone before `pressure`: the later builds are of the example as committed.
