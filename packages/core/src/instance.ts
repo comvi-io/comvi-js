@@ -739,6 +739,28 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     // An empty namespace is the default one (`i18n.ns("")`, `useI18n("")` and its `<T>`).
     n ||= D;
     const ch = chain(l);
+    // Development: a per-call locale whose own chain has no catalog of the namespace in place,
+    // failed or in flight, and which the instance's locale chain does not load (with a loader):
+    // `t()` reads only what is in place, so nothing will ever fill it. Once per instance, locale
+    // and namespace.
+    if (
+      __DEV__ &&
+      l != s.locale &&
+      !ch
+        .slice(0, ch.o)
+        .some(
+          (x) =>
+            s.c[n]?.[x[0]] ||
+            bad.has(x[0] + K + n) ||
+            s.ld.includes(x[0] + K + n) ||
+            (load && chain(s.locale).some((y) => y[0] == x[0])),
+        ) &&
+      !idle.has(K + K + l + K + n) &&
+      idle.add(K + K + l + K + n)
+    )
+      console.warn(
+        `[${reporter()}] "${key}" is read with the locale "${l}" (namespace "${n}"), which has no catalog and which nothing loads: t() reads only catalogs already in place. Put the catalog in the \`messages\` option, call i18n.add() with it, or name "${l}" in \`fallbackLocale\``,
+      );
     const i = look(s, key, n, ch);
     if (i >= 0) {
       // A fallback locale answered: no report, a development warning once per
