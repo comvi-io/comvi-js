@@ -118,8 +118,9 @@ declare module "#app" {
   export function useRequestURL(): URL;
 }
 
-declare module "#components" {
-  export const NuxtLink: import("vue").Component;
+declare module "#app/components/nuxt-link" {
+  const NuxtLink: import("vue").Component;
+  export default NuxtLink;
 }
 
 // Nitro's auto-import entry, as the server utilities see it. Only the one
