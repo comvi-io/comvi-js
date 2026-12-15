@@ -58,7 +58,7 @@ own, in the browser, the server render and Nitro routes alike: a catalog is its 
 the first time a page needs its locale and namespace, and in a Vite build no page hints it with
 `<link rel="prefetch">`. A pair with no file fails to load (`load_failed`): a page renders the
 `fallbackLocale`'s text, and `useTranslation(event)` in a Nitro route throws when the locale and
-its fallbacks all fail. Another layout is read with `catalogs.fileTemplate`, for example
+its parents fail to load, even when the `fallbackLocale`'s catalog loads. Another layout is read with `catalogs.fileTemplate`, for example
 `"{languageTag}/{namespace}.json"`, the same template as `types.fileTemplate` and the CLI's
 `fileTemplate`.
 
@@ -133,7 +133,8 @@ tested on Windows. It types the keys and params from JSON catalogs, the ones the
 `types: { from: "./locales" }` (relative to the project root) to `comvi` in `nuxt.config.ts`.
 `nuxt prepare`, `nuxt typecheck` and `nuxt build` write `.nuxt/types/comvi.d.ts` from the
 `defaultLocale` catalogs, and `nuxt dev` rewrites it when a catalog changes; there is nothing to
-commit. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
+commit. A source that cannot be read stops `nuxt typecheck` and `nuxt build`; under `nuxt prepare`
+(a `postinstall` before `comvi pull`) it is a warning. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
 comment:
 
 <!-- prettier-ignore -->
@@ -208,7 +209,8 @@ failed ones too.
 `catalogs.dir` imports the catalogs bundled with the app. A `loader` that `comvi.i18n.ts` returns
 replaces that loader. The factory's second argument holds the same catalogs, keyed as `cdn()`'s
 `fallback` reads them: `"<locale>:<ns>"` for every catalog, `"en:default"` included, so any `root`
-of `cdn()` finds them. Without `catalogs.dir`, it is `{}`.
+of `cdn()` finds them. A catalog is under the locale as `locales` spells it and under its canonical
+tag, the form the instance asks for a parent in (`zh-Hant` for `zh-Hant-TW`). Without `catalogs.dir`, it is `{}`.
 
 For JSON files on a server or a CDN,
 `cdn(url)` from `@comvi/nuxt/i18n` fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
