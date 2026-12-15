@@ -348,8 +348,8 @@ const registry = process.env.FAKE_NPM_REGISTRY;
 fs.appendFileSync(path.join(registry, "calls.log"), argv.join(" ") + "\\n");
 const stateFile = path.join(registry, "state.json");
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-// Written whole and renamed into place: a reader (the test, or a \`npm view\` the CLI left running
-// at its deadline) never sees a half-written file.
+// Written whole and renamed into place: a \`npm view\` the CLI kills mid-write at its deadline
+// leaves the old file, never a half-written one.
 const save = () => {
   const tmp = stateFile + "." + process.pid + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(state));
