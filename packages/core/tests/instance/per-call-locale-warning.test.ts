@@ -294,6 +294,22 @@ describe("each condition of the per-call locale warning stands alone (COMVI-127 
     expect(lines()).toEqual([expect.stringContaining('with the locale "pt-BR"')]);
   });
 
+  it("a handover carries the declared namespace's parent as failed → the parent does not count as loading it → warns", () => {
+    const { load } = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "pt",
+      messages: { en: { title: "T" } },
+      loader: load,
+    });
+    core(i18n).p!("shop");
+    const v = view(i18n, state(i18n), { shop: { pt: null } });
+
+    translate(i18n, v, "title", { locale: "pt-BR" }, "shop");
+
+    expect(lines()).toEqual([expect.stringContaining('with the locale "pt-BR"')]);
+  });
+
   it("an idle namespace named like a declaration marker does not make the namespace look declared", () => {
     vi.useFakeTimers();
     try {

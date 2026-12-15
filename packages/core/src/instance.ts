@@ -768,7 +768,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             !(
               load &&
               (cnt[n] || dec.has(n)) &&
-              own.some((x) => !bad.has(x[0] + K + n) && chain(s.locale).some((y) => y[0] == x[0]))
+              own.some(
+                (x) =>
+                  !bad.has(x[0] + K + n) &&
+                  !s.x?.includes(x[0] + K + n) &&
+                  chain(s.locale).some((y) => y[0] == x[0]),
+              )
             ))
         ) {
           pcw.add(dk);
