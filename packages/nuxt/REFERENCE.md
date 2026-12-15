@@ -31,8 +31,8 @@ npm install @comvi/nuxt # peer: nuxt ^3.12.3 || ^4.0.0; Vue 3.5 or newer; Node 2
 
 ## Setup
 
-Add the module, list your locales in `nuxt.config.ts`, and put the loader in `comvi.i18n.ts`.
-`useI18n()`, `useFormat()` and `<T>` are auto-imported, and templates have `$t`.
+Add the module, list your locales in `nuxt.config.ts`, and point `catalogs.dir` at your JSON
+catalogs. `useI18n()`, `useFormat()` and `<T>` are auto-imported, and templates have `$t`.
 
 The data go to `nuxt.config.ts` (`timeZone` is required: the server and the browser format dates in
 one zone):
@@ -40,31 +40,34 @@ one zone):
 ```ts title="nuxt.config.ts" check=group=nuxt-app
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
-  comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
+  comvi: {
+    locales: ["en", "uk"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    catalogs: { dir: "./locales" },
+  },
 });
 ```
 
-The functions go to `comvi.i18n.ts` next to it. Catalogs are nested or flat JSON:
-`locales/<locale>.json` for the `default` namespace and `locales/<ns>/<locale>.json` for any other,
-the layout `comvi pull` writes. Name each one in a static import: the same file is bundled for the
-browser, the server render and Nitro routes, and Nitro does not bundle an import whose path is
-built at runtime (``import(`./locales/${locale}.json`)`` works in pages only). A dynamic
-import returns a module, so the loader returns its `default`, the catalog; a pair with no entry
-rejects:
+Catalogs are nested or flat JSON: `locales/<locale>.json` for the `default` namespace and
+`locales/<ns>/<locale>.json` for any other, the layout `comvi pull` writes. A relative
+`catalogs.dir` is resolved against the app's root directory, also when a layer sets it. A file's
+locale is matched to `locales` case- and separator-insensitively, so `pt-br.json` is the catalog of
+`pt-BR`. At build time the module lists the directory and gives each file a dynamic import of its
+own, in the browser, the server render and Nitro routes alike: a catalog is its own chunk, fetched
+the first time a page needs its locale and namespace, and in a Vite build no page hints it with
+`<link rel="prefetch">`. A pair with no file fails to load (`load_failed`): a page renders the
+`fallbackLocale`'s text, and `useTranslation(event)` in a Nitro route throws when the locale and
+its parents fail to load, even when the `fallbackLocale`'s catalog loads. Another layout is read with `catalogs.fileTemplate`, for example
+`"{languageTag}/{namespace}.json"`, the same template as `types.fileTemplate` and the CLI's
+`fileTemplate`.
 
-```ts title="comvi.i18n.ts" check=group=nuxt-app
-import { defineI18nOptions } from "@comvi/nuxt/i18n";
-
-const catalogs = {
-  "default/en": () => import("./locales/en.json"),
-  "default/uk": () => import("./locales/uk.json"),
-};
-
-export default defineI18nOptions(() => ({
-  loader: async (locale, ns) =>
-    (await catalogs[`${ns}/${locale}` as keyof typeof catalogs]()).default,
-}));
-```
+The build stops when the directory does not exist or cannot be read; when two files are one
+catalog (`en.json` and `default/en.json`, or `pt-br.json` and `pt_BR.json`); when a locale or
+namespace name contains `:`, or a path contains `#` or `?`; and when `comvi.namespaces` names a
+namespace that no file has (inline `comvi.messages` count as `default`). Under `nuxt prepare`, a
+directory that does not exist yet is a warning, and the map is empty. In `nuxt dev` a catalog you
+add or delete is picked up without a restart; an edit reloads like any other import.
 
 ```json title="locales/en.json"
 { "home": { "title": "Hello, {name}!" } }
@@ -130,7 +133,9 @@ tested on Windows. It types the keys and params from JSON catalogs, the ones the
 `types: { from: "./locales" }` (relative to the project root) to `comvi` in `nuxt.config.ts`.
 `nuxt prepare`, `nuxt typecheck` and `nuxt build` write `.nuxt/types/comvi.d.ts` from the
 `defaultLocale` catalogs, and `nuxt dev` rewrites it when a catalog changes; there is nothing to
-commit. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
+commit. A broken catalog fails all three commands. A source that does not exist yet is a warning
+under `nuxt prepare` (a `postinstall` before `comvi pull`) and `nuxt typecheck`, which loads Nuxt
+the same way, and fails `nuxt build`. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
 comment:
 
 <!-- prettier-ignore -->
@@ -167,10 +172,10 @@ and the error lists the declared namespaces; a name held in a `string` passes `l
 `has()` unchecked ([limit](https://comvi.io/docs/i18n/limitations#namespace-typos-config)). In
 `comvi.namespaces` a misspelt name stops the module: with `types`, every name there must exist in
 the `types.from` source (inline `comvi.messages` count as `default`), the same thing the type
-checker says for `useI18n("name")`. The error lists every unknown name, the source it read and what
+checker says for `useI18n("name")`; with `catalogs`, in `catalogs.dir` ([Setup](#setup)). The error lists every unknown name, the source it read and what
 that source has; fix the name, or add the catalogs (update a schema with `comvi pull`). The check
 runs once, at module setup (`nuxt dev`, `nuxt build`, `nuxt prepare`, `nuxt typecheck`); the dev
-watcher does not repeat it after a catalog edit. Without `types` there is no check. Catalogs with no
+watcher does not repeat it after a catalog edit. Without `types` or `catalogs` there is no check. Catalogs with no
 `default` namespace take `useI18n("<namespace>")` and `useTranslation(event, { ns })`: the bare
 calls are type errors there. The check is on a direct call: the function passed itself as a callback typed `() => …` is not checked. Options typed `any` as a whole show no namespace: write `useTranslation<"shop">(event, options)`. A wrapper hook types its namespace with `NsArg`:
 `<N extends NsArg<string>>(ns: N) => useI18n(ns)`. A wrapper's `t` is typed `UseI18n<"shop">["t"]`, the `t` that `useI18n("shop")` returns. Both types are imported: `import type { NsArg, UseI18n } from "@comvi/nuxt"`.
@@ -202,7 +207,13 @@ failed ones too.
 
 ## Load catalogs
 
-The loader in Setup imports the catalogs bundled with the app. For JSON files on a server or a CDN,
+`catalogs.dir` imports the catalogs bundled with the app. A `loader` that `comvi.i18n.ts` returns
+replaces that loader. The factory's second argument holds the same catalogs, keyed as `cdn()`'s
+`fallback` reads them: `"<locale>:<ns>"` for every catalog, `"en:default"` included, so any `root`
+of `cdn()` finds them. A catalog is under the locale as `locales` spells it and under its canonical
+tag, the form the instance asks for a parent in (`zh-Hant` for `zh-Hant-TW`). Without `catalogs.dir`, it is `{}`.
+
+For JSON files on a server or a CDN,
 `cdn(url)` from `@comvi/nuxt/i18n` fetches `<url>/<locale>.json` and `<url>/<ns>/<locale>.json`
 ([Load translations on demand](https://comvi.io/docs/i18n/loading-translations)). The Comvi
 platform serves its catalogs in this layout ([Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi)).
@@ -234,12 +245,9 @@ import { cdn, createCatalogStore, defineI18nOptions } from "@comvi/nuxt/i18n";
 
 const store = createCatalogStore();
 
-export default defineI18nOptions(() => ({
-  loader: cdn("https://cdn.example.com/i18n", {
-    store,
-    // keys: "<locale>", or "<locale>:<namespace>"
-    fallback: { en: () => import("./locales/en.json").then((m) => m.default) },
-  }),
+// `catalogs`: the files of `comvi.catalogs.dir`, used when the CDN does not answer
+export default defineI18nOptions((event, { catalogs }) => ({
+  loader: cdn("https://cdn.example.com/i18n", { store, fallback: catalogs }),
   onError(error) {
     if (error.code === "load_failed")
       console.error(`No catalog for ${error.locale}/${error.ns}`, error.cause);

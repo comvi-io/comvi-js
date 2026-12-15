@@ -33,6 +33,9 @@ export default defineNuxtConfig({
     fallbackLocale: "en",
     // The server and the browser format dates in one zone.
     timeZone: "UTC",
+    // The catalogs: `<locale>.json` and `<namespace>/<locale>.json`. Each file is its
+    // own chunk, loaded the first time a page needs it.
+    catalogs: { dir: "./src/locales" },
     // Writes the declaration that makes `t()` check keys and parameters, from the
     // English catalogs, before `nuxt dev`, `nuxt typecheck` and `nuxt build`.
     types: { from: "./src/locales" },
