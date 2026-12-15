@@ -61,12 +61,16 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
     // Written when the navigation lands, also when its redirect lands on the URL on screen
     // (16, duplicated); not when it was aborted (4) or cancelled by a newer one (8), whose end
     // leaves the cookie another navigation decided where it is.
+    // Another navigation's landing writes it only where it left the instance in that locale (a
+    // link to the URL on screen that ended a switch whose locale had loaded): a retry of that
+    // switch then finds the cookie it would have written.
     const pending = state._comviCookie;
     const landed = !failure || failure.type === 16;
     const mine = owns(router, pending, navOf(to));
     if (pending && (landed || mine)) {
       delete state._comviCookie;
-      if (landed && mine) pending.ref.value = pending.value;
+      if (landed && (mine || pending.value === state.$i18n.locale))
+        pending.ref.value = pending.value;
     }
     // The navigation ended: the next one reads the locale on screen when it starts (a newer
     // navigation that cancelled this one, 8, has read it already).
@@ -85,19 +89,23 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
 type Popping = { _comviPops?: (string | null)[] };
 interface HistoryRouter extends RouterLike {
   options?: { history?: { listen(callback: (to: string) => void): () => void } };
+  listening?: boolean;
   onError(handler: (error: unknown, to?: unknown) => void): unknown;
 }
 /** The listener bound last: a new binding (another app, a test's) replaces it. */
 let unbind: (() => void) | undefined;
+/** The navigations (first routes) that took a mark. */
+const marked = new WeakSet<object>();
 
 /**
- * Whether the navigation `nav` (its first route) began with Back or Forward, read once (a
- * second read answers false). vue-router's history reports each Back or Forward it acts on
- * (not the one it makes itself to undo an aborted traversal) with its URL, which is the
- * navigation's `fullPath`: the mark is that navigation's, whichever navigation's middleware
- * runs first, and ends with it, however it ends (a Back an earlier guard aborts leaves none).
- * Nuxt's router without pages has no history object and navigates on the browser's
- * `popstate`: there the mark is the next navigation's, and any navigation's end clears it.
+ * Whether the navigation `nav` (its first route) began with Back or Forward. vue-router's
+ * history reports each Back or Forward it acts on (not the one it makes itself to undo an
+ * aborted traversal, nor one while the router does not listen) with its URL, which is the
+ * navigation's `fullPath`. The module's first middleware asks first, before any middleware of
+ * the app can wait, so the mark goes to the navigation it started, not to a newer one to the
+ * same URL; the navigation keeps it, and a Back an earlier guard aborts leaves none. Nuxt's
+ * router without pages has no history object and navigates on the browser's `popstate`: there
+ * the mark is the next navigation's, and any navigation's end clears it.
  */
 export function popped(nuxtApp: object, router: HistoryRouter, nav: unknown): boolean {
   const state = nuxtApp as Popping;
@@ -113,15 +121,20 @@ export function popped(nuxtApp: object, router: HistoryRouter, nav: unknown): bo
     router.afterEach(end);
     router.onError((_error, to) => end(to));
     const history = router.options && router.options.history;
-    if (history) unbind = history.listen((to) => void list.push(to));
+    if (history)
+      unbind = history.listen((to) => void (router.listening !== false && list.push(to)));
     else {
-      const mark = () => void list.push(null);
+      const mark = () => void (list.includes(null) || list.push(null));
       addEventListener("popstate", mark);
       unbind = () => removeEventListener("popstate", mark);
     }
   }
+  if (marked.has(nav as object)) return true;
   let i = pops.indexOf((nav as { fullPath: string }).fullPath);
   if (i < 0) i = pops.indexOf(null);
-  if (i >= 0) pops.splice(i, 1);
+  if (i >= 0) {
+    pops.splice(i, 1);
+    marked.add(nav as object);
+  }
   return i >= 0;
 }

@@ -895,15 +895,15 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
 });
 
 describe("Back or Forward under Nuxt's router without pages (no history object)", () => {
-  it("a popstate marks the next navigation only: read twice → true, then false", () => {
+  it("a popstate marks the next navigation only: it reads true twice, the one after it false", () => {
     const app = useNuxtApp();
     const router = { options: {}, afterEach: () => {}, onError: () => {} };
     const nav = { fullPath: "/x" };
-    popped(app, router, nav);
+    popped(app, router, { fullPath: "/" });
 
     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
     const reads = [popped(app, router, nav), popped(app, router, nav)];
 
-    expect(reads).toEqual([true, false]);
+    expect([...reads, popped(app, router, { fullPath: "/x" })]).toEqual([true, true, false]);
   });
 });
