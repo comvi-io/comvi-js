@@ -88,6 +88,7 @@ export default defineConfig({
       "#build/comvi.routing": resolve(__dirname, "./tests/mocks/comvi-routing.ts"),
       "#comvi/routing": resolve(__dirname, "./tests/mocks/comvi-routing.ts"),
       "#comvi/detection": resolve(__dirname, "./tests/mocks/comvi-detection.ts"),
+      "#comvi/catalog-routes": resolve(__dirname, "./tests/mocks/comvi-catalog-routes.ts"),
       "#imports": resolve(__dirname, "./tests/mocks/nitro-imports.ts"),
     },
   },

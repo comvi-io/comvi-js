@@ -53,8 +53,9 @@ function reachableSpecifiers(entry: string): Array<{ specifier: string; from: st
 describe("the Nitro graph of src/runtime/server", () => {
   const entries = listFiles(SERVER_DIR);
 
-  it("walks the server utility and the server plugin", () => {
+  it("walks the server utility, the server plugin and the catalog middleware", () => {
     expect(entries.map((file) => relative(SERVER_DIR, file)).sort()).toEqual([
+      "middleware/catalog.ts",
       "plugins/comvi.ts",
       "utils/useTranslation.ts",
     ]);
@@ -78,6 +79,7 @@ describe("the Nitro graph of src/runtime/server", () => {
       .filter((specifier) => specifier.startsWith("#"));
 
     expect([...new Set(specifiers)].sort()).toEqual([
+      "#comvi/catalog-routes",
       "#comvi/detection",
       "#comvi/hosts",
       "#comvi/options",

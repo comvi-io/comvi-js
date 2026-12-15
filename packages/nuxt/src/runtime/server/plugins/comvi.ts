@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { H3Event } from "h3";
 import { end } from "../../utils/instances";
+import { installCatalogScope } from "../../utils/catalog-scope";
 
 /**
  * The slice of Nitro's app this plugin uses, declared here rather than imported:
@@ -22,6 +24,8 @@ interface NitroAppLike {
  * aborts the loads in flight and runs the plugins' teardowns; every path is idempotent.
  */
 export default function comviRequestEnd(nitroApp: NitroAppLike): void {
+  // The store of the loader's catalog scope (utils/catalog-scope), before the first request.
+  installCatalogScope(new AsyncLocalStorage<true>());
   nitroApp.hooks.hook("request", (event) => {
     event.node?.res?.once?.("close", () => end(event));
   });
