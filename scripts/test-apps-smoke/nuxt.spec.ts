@@ -1426,10 +1426,12 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
   expect(post).toContain(link("de", "/de/beitrag/hallo"));
   expect(post).toContain(link("uk", "/uk/post/pryvit"));
   // The page's own links come after its values; the layout's switch renders before them on
-  // the server (the named limit): the untranslated slug until hydration.
+  // the server and names the translated slug all the same (COMVI-12).
   expect(testAttr(post, "page-switch-de", "href")).toBe("/de/beitrag/hallo");
   expect(testAttr(post, "page-link-uk", "href")).toBe("/uk/post/pryvit");
-  expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hello");
+  expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hallo");
+  expect(testAttr(post, "switch-uk", "href")).toBe("/uk/post/pryvit");
+  expect(testAttr(post, "switch-en", "href")).toBe("/post/hello");
   const promo = (await enter(request, "/promo")).html;
   expect(promo).not.toContain('hreflang="de"');
   expect(promo).toContain(link("uk", "/uk/akciya"));
@@ -1458,11 +1460,16 @@ test("21b2: useLocaleParams is per request: concurrent renders with an await bef
   });
 });
 
-test("21c: in a browser: after hydration the layout's switch names the translated slug and lands there; console clean", async ({
+test("21c: in a browser: the layout's switch names the translated slug before and after hydration, no mismatch, and lands there; console clean", async ({
   page,
 }) => {
-  await page.goto("/post/hello");
+  // The production build reports an attribute mismatch (`__VUE_PROD_HYDRATION_MISMATCH_DETAILS__`).
+  const mismatches: string[] = [];
+  page.on("console", (m) => /mismatch/i.test(m.text()) && mismatches.push(m.text()));
+  const server = (await page.goto("/post/hello"))!;
+  expect(testAttr(await server.text(), "switch-de", "href")).toBe("/de/beitrag/hallo");
   await hydrated(page);
+  expect(mismatches).toEqual([]);
   await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
   await id(page, "switch-de").click();
   await expect(page).toHaveURL(/\/de\/beitrag\/hallo$/);

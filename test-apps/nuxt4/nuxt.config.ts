@@ -131,6 +131,9 @@ export default defineNuxtConfig({
       },
   vite: {
     plugins: [tailwindVitePlugin],
+    // comvi-e2e (COMVI-12): the production build reports an attribute that hydration found
+    // different from the server's (`href` included) as a console error, which fails a test.
+    define: { __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "true" },
   },
 
   // The catalog source and its credential: private, server only (`NUXT_COMVI_SOURCE`

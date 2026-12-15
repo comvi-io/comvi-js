@@ -73,8 +73,17 @@ const defaultRouteState = {
 };
 const routeState = reactive({ ...defaultRouteState });
 
+/** The Nuxt app's runtime hooks (`nuxtApp.hook`); `callNuxtHook` runs one as Nuxt would. */
+const nuxtHooks = new Map<string, Array<(...args: any[]) => unknown>>();
+export async function callNuxtHook(name: string, ...args: unknown[]) {
+  for (const fn of nuxtHooks.get(name) ?? []) await fn(...args);
+}
+
 const mockNuxtApp = {
   $i18n: null as any,
+  hook: (name: string, fn: (...args: any[]) => unknown) => {
+    nuxtHooks.set(name, [...(nuxtHooks.get(name) ?? []), fn]);
+  },
   provide: (key: string, value: any) => {
     (mockNuxtApp as any)[`$${key}`] = value;
   },
@@ -374,6 +383,7 @@ export function resetMocks() {
     "_comviShown",
     "_comviLocaleParams",
     "_comviLocaleBound",
+    "_comviMade",
     "_comviLocale",
     "_comviTargetEnds",
     "_comviPops",
@@ -384,6 +394,7 @@ export function resetMocks() {
     "ssrContext",
   ])
     delete (mockNuxtApp as Record<string, unknown>)[key];
+  nuxtHooks.clear();
   cookieStore.clear();
   cookieOptions.clear();
   cookieWrites.clear();

@@ -2,7 +2,7 @@ import { useRoute, useRouter } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
 import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
-import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { offMapPath, useCurrentParams, useMadeLinks } from "./useLocaleParams";
 import { useRouting } from "../utils/routing";
 import { routing as baked } from "#build/comvi.routing";
 
@@ -49,12 +49,17 @@ export function useSwitchPath() {
   const current = useLocale();
   const currentParams = useCurrentParams();
   const router = useRouter();
+  const made = useMadeLinks();
 
   /**
    * @param locale - one of the configured locales; another has no URL (`""`, an inert link, as
    *   `localePath` gives), with a warning in development.
    */
   function switchLocalePath(locale: string, at: typeof route = route): string {
+    return made(make(locale, at), () => make(locale, at));
+  }
+
+  function make(locale: string, at: typeof route): string {
     if (!locales.includes(locale)) {
       if (import.meta.dev) {
         console.warn(

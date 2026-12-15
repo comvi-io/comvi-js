@@ -1,4 +1,4 @@
-import { useNuxtApp, useRoute } from "#app";
+import { useNuxtApp, useRoute, useRouter } from "#app";
 import { checkParams } from "#build/comvi.pathnames";
 import {
   getCurrentInstance,
@@ -30,7 +30,18 @@ interface Bound {
   /** Set in a component: one made outside (never released) does not outrank a layout. */
   own: boolean;
 }
-type State = { _comviLocaleParams?: ShallowRef<Bound | undefined>; _comviLocaleBound?: Bound[] };
+/** A link the server made from the values: the URL it rendered and the call that made it. */
+type Made = { url: string; again: () => string };
+/** The values of the page on screen the server rendered last, handed to the browser. */
+type Sent = { path: string; values: LocaleParams };
+type State = {
+  _comviLocaleParams?: ShallowRef<Bound | undefined>;
+  _comviLocaleBound?: Bound[];
+  _comviMade?: Made[];
+  isHydrating?: boolean;
+  payload?: { comviParams?: Sent };
+  hook?: (name: "app:rendered", fn: (ctx: { renderResult?: { html?: string } }) => void) => void;
+};
 
 /** The slot of the component that set values, kept on the Nuxt app (one per request on the server). */
 function state(): ShallowRef<Bound | undefined> {
@@ -92,8 +103,8 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
  * screen while that component is active (give a layout a getter). From a parent page or a layout, a name the page on screen
  * does not have is ignored; from the page itself it is an error (development: thrown here; a
  * production build gives that locale no URL, as for any value the page cannot use). A switch
- * rendered before the page's setup (in `app.vue` or a layout) has the slug on screen in the
- * server HTML until hydration.
+ * rendered before the page's setup (in `app.vue` or a layout) names the translated value in
+ * the server HTML too: its `href` is rewritten once the app has rendered.
  *
  * @example
  * ```vue
@@ -156,16 +167,78 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
  */
 export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefined {
   const slot = state();
+  const nuxtApp = useNuxtApp() as unknown as State;
   return (route) => {
     const own = slot.value;
     // A plain value from the page applies to the URL it was set on; from a parent or a layout
     // it applies while that component is active, whatever page is on screen (one answer per
     // URL, whatever the way there).
-    if (!own || (!own.live && own.page && own.path !== route.path)) return;
-    const values = toValue(own.value);
-    return values && pick(values, route, own.page);
+    const values =
+      own && (own.live || !own.page || own.path === route.path) ? toValue(own.value) : undefined;
+    // Hydration: the values the server rendered last, so a switch rendered before the page's
+    // setup is the server's link. The live ones are read all the same: a render tracks them.
+    const sent = nuxtApp.payload?.comviParams;
+    if (!import.meta.server && nuxtApp.isHydrating && sent && sent.path === route.path)
+      return sent.values;
+    return values && pick(values, route, own!.page);
   };
 }
+
+/**
+ * Server: keeps each switch link to the page on screen (`useSwitchLocalePath()`, a
+ * `<NuxtLinkLocale locale>` link to it) as made. One rendered before the page set its values
+ * (a switch in `app.vue` or a layout) names the value on screen; once the app has rendered,
+ * an `href` whose link the final values make differently is rewritten in the HTML, and the
+ * values go to the browser, whose hydration renders the same link. Browser: nothing kept.
+ * Called in a composable's setup.
+ */
+export function useMadeLinks(): (url: string, again: () => string) => string {
+  if (!import.meta.server) return (url) => url;
+  const nuxtApp = useNuxtApp() as unknown as State;
+  let list = nuxtApp._comviMade;
+  if (!list) {
+    const made: Made[] = (list = nuxtApp._comviMade = []);
+    const route = useRoute();
+    const router = useRouter();
+    const read = useCurrentParams();
+    // NuxtLink's `href` of a path, with the app's base path (the path itself under "/").
+    const href = (url: string) => (/^\/(?!\/)/.test(url) ? router.resolve(url).href : url);
+    nuxtApp.hook?.("app:rendered", ({ renderResult }) => {
+      // The payload's serializer keeps a ref's reactive object as one.
+      const values = read(route);
+      if (values) nuxtApp.payload!.comviParams = { path: route.path, values };
+      // Each `href` the server wrote for a link to the one the final values make; one pass, so
+      // a new URL is never rewritten again. "" is no URL (an inert link without `href`): not
+      // rewritten. Made again, a link is not kept again.
+      const now = new Map<string, string>();
+      for (const { url, again } of made.splice(0)) {
+        const fresh = again();
+        if (url && fresh && fresh !== url) now.set(escapeAttr(href(url)), escapeAttr(href(fresh)));
+      }
+      if (now.size && renderResult?.html)
+        renderResult.html = renderResult.html.replace(
+          /(\shref=")([^"]*)"/g,
+          (all, start: string, value: string) =>
+            now.has(value) ? `${start}${now.get(value)}"` : all,
+        );
+    });
+  }
+  const made = list;
+  return (url, again) => {
+    made.push({ url, again });
+    return url;
+  };
+}
+
+const ESCAPED: Record<string, string> = {
+  "&": "&amp;",
+  '"': "&quot;",
+  "'": "&#39;",
+  "<": "&lt;",
+  ">": "&gt;",
+};
+/** An attribute value as Vue's server renderer writes it. */
+const escapeAttr = (value: string) => value.replace(/[&"'<>]/g, (c) => ESCAPED[c]!);
 
 /**
  * The URL of a route OFF `comvi.pathnames` in `locale` with that locale's values merged over its

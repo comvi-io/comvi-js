@@ -3883,3 +3883,20 @@ ceiling or other cap changed; every other row stays within its limits.
 | Row             | Over core-icu-cdn before | Measured | Cap before |  Cap |
 | --------------- | -----------------------: | -------: | ---------: | ---: |
 | `react-icu-cdn` |                     +772 |     +796 |       +774 | +796 |
+
+## 2026-12-15 — owner raise of `fw-nuxt-server` (COMVI-12, `fix/comvi-12-nuxt-locale-params-ssr`), Node v24.22.1
+
+A language switch in `app.vue` or a layout renders before the page's `useLocaleParams()`, so its
+server HTML named the slug on screen. The server now keeps each switch link it makes
+(`useSwitchLocalePath()`, `<NuxtLinkLocale locale>`), rewrites the `href` of those the final values
+change once the app has rendered (`app:rendered`), and puts the values in the payload so hydration
+makes the same link. That adds +370 B gz to `fw-nuxt-server` (15,892 B without the fix on develop
+68be113f → 16,262 B, one sweep, the same machine), 4 B over its ceiling. The owner approved the raise
+on 2026-12-15: ceiling = ceil(16,262 × 1.02) = 16,588, budget = min(ceiling, ceil(16,262 × 1.05)) =
+16,588. `fw-nuxt-client` grows +143 B (15,472 → 15,615 B, the hydration read and the two link
+wrappers) within its budget of 15,689. No other budget or ceiling changed. The row is re-measured
+after the other Nuxt lots of 0.8.1 (COMVI-287, COMVI-125, COMVI-41) merge.
+
+| Row              | Develop | Measured | Budget / ceiling before | Budget / ceiling |
+| ---------------- | ------: | -------: | ----------------------: | ---------------: |
+| `fw-nuxt-server` |  15,892 |   16,262 |                  16,258 |           16,588 |

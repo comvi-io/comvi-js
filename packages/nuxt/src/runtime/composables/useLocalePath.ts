@@ -1,5 +1,5 @@
 import { useRoute, useRouter } from "#app";
-import { offMapPath, useCurrentParams } from "./useLocaleParams";
+import { offMapPath, useCurrentParams, useMadeLinks } from "./useLocaleParams";
 import { switchPath } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 import type { RouteLocationRaw } from "vue-router";
@@ -145,9 +145,15 @@ export function useLocaleUrl() {
    * @param locale - defaults to the current locale; one outside `locales` has no URL (`""`).
    * A URL that leaves the site or has a blocked scheme (`allowedUrl`) has none either.
    */
+  const made = useMadeLinks();
+
   function localePath(path: RouteLocationRaw, locale?: string, sw = false): string {
-    const url = build(path, locale, sw);
-    return url && allowedUrl(url) ? url : "";
+    const make = () => {
+      const url = build(path, locale, sw);
+      return url && allowedUrl(url) ? url : "";
+    };
+    // A switch link may be the page on screen: made again from its final values on the server.
+    return sw ? made(make(), make) : make();
   }
 
   function build(path: RouteLocationRaw, locale?: string, sw = false): string {

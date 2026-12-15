@@ -659,9 +659,12 @@ on screen then. A plain value from the page applies to the URL it was set on; fr
 or a layout it applies to whatever page is on screen while that component is active, and a name
 that page does not have is ignored (give a layout a getter). On the server they live with the
 request.
-Limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a
-layout) has the slug on screen in the server HTML, and the translated slug once the page has
-hydrated. A switch inside the page, and hreflang, have it in the server HTML.
+A switch rendered before the page's `<script setup>` runs (one in `app.vue` or a layout) has the
+translated slug in the server HTML too: once the app has rendered, the server rewrites the `href`
+of each link from `useSwitchLocalePath()` or `<NuxtLinkLocale locale>` that the final values
+change, and hands the values to the browser, so hydration renders the same link. Only an `href`
+is rewritten: such a URL printed as text, or compared in a template, before the page's setup has
+the slug on screen in the server HTML.
 
 ### `localePrefix: "never"`
 

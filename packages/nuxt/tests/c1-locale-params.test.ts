@@ -24,6 +24,7 @@ import {
   setMockRoute,
   setRouterOverride,
   useNuxtApp,
+  callNuxtHook,
 } from "./mocks/nuxt-app";
 import { setPathnames } from "./mocks/comvi-pathnames";
 import { useState } from "#app";
@@ -189,6 +190,88 @@ describe("useLocaleParams", () => {
       params: { slug: "other" },
     });
     expect(useSwitchLocalePath()("de")).toBe("/de/artikel/other");
+  });
+});
+
+/**
+ * COMVI-12: a switch in `app.vue` or a layout renders before the page's setup gives the values.
+ * The server rewrites its `href` once the app has rendered and hands the values to the browser,
+ * whose hydration makes the same link.
+ */
+describe("a switch rendered before the page sets its values", () => {
+  type App = { payload?: Record<string, unknown>; isHydrating?: boolean };
+  const SENT = { path: "/blog/hello", values: { de: { slug: "hallo" } } };
+
+  it("server: the rendered href names the translated slug, the payload carries the values", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    on("/blog/hello");
+    (useNuxtApp() as App).payload = {};
+    const switchLocalePath = useSwitchLocalePath();
+    const layout = `<nav><a href="${switchLocalePath("de")}">de</a><a href="${switchLocalePath("uk")}">uk</a></nav>`;
+    useLocaleParams({ de: { slug: "hallo" } });
+    const renderResult = { html: layout };
+
+    await callNuxtHook("app:rendered", { renderResult });
+
+    expect(renderResult.html).toBe(
+      '<nav><a href="/de/artikel/hallo">de</a><a href="/uk/blog/hello">uk</a></nav>',
+    );
+    expect((useNuxtApp() as App).payload).toEqual({ comviParams: SENT });
+  });
+
+  it("server: a <NuxtLinkLocale locale> link to the page is rewritten the same way", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    on("/blog/hello");
+    (useNuxtApp() as App).payload = {};
+    const layout = mount(NuxtLinkLocale, { props: { to: "/blog/hello", locale: "de" } }).html();
+    useLocaleParams({ de: { slug: "hallo" } });
+    const renderResult = { html: layout };
+
+    await callNuxtHook("app:rendered", { renderResult });
+
+    expect(renderResult.html).toBe('<a href="/de/artikel/hallo"></a>');
+  });
+
+  it("server: no values, the HTML and the payload untouched", async () => {
+    vi.stubGlobal("__COMVI_TEST_SERVER__", true);
+    on("/blog/hello");
+    (useNuxtApp() as App).payload = {};
+    const renderResult = { html: `<a href="${useSwitchLocalePath()("de")}">de</a>` };
+
+    await callNuxtHook("app:rendered", { renderResult });
+
+    expect([renderResult.html, (useNuxtApp() as App).payload]).toEqual([
+      '<a href="/de/artikel/hello">de</a>',
+      {},
+    ]);
+  });
+
+  it("hydration: a switch made before the page's setup is the server's link", () => {
+    on("/blog/hello");
+    Object.assign(useNuxtApp(), { isHydrating: true, payload: { comviParams: SENT } });
+
+    const href = useSwitchLocalePath()("de");
+
+    expect(href).toBe("/de/artikel/hallo");
+  });
+
+  it("hydration of another URL than the server's: its values are not read", () => {
+    on("/blog/other");
+    Object.assign(useNuxtApp(), { isHydrating: true, payload: { comviParams: SENT } });
+
+    const href = useSwitchLocalePath()("de");
+
+    expect(href).toBe("/de/artikel/other");
+  });
+
+  it("after hydration: the page's live values, not the server's", () => {
+    on("/blog/hello");
+    Object.assign(useNuxtApp(), { isHydrating: false, payload: { comviParams: SENT } });
+    useLocaleParams({ de: { slug: "servus" } });
+
+    const href = useSwitchLocalePath()("de");
+
+    expect(href).toBe("/de/artikel/servus");
   });
 });
 

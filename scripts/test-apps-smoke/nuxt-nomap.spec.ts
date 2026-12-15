@@ -5,11 +5,15 @@ import { enter, expect, expectNoD1Code, hydrated, push, test } from "./nuxt-vari
  * `comvi.pathnames`): `useLocaleParams` on `/post/[slug]` merges the locale's slug over the
  * route's params, through the router.
  */
-test("M1: the server HTML: the page's switch and hreflang name the translated slug", async () => {
+test("M1: the server HTML: the page's switch, the layout's and hreflang name the translated slug", async () => {
   const { html, statuses } = await enter("/post/hello");
   expect(statuses).toEqual([200]);
   expect(html).toMatch(
     /data-testid="page-switch-de"[^>]*href="\/de\/post\/hallo"|href="\/de\/post\/hallo"[^>]*data-testid="page-switch-de"/,
+  );
+  // The layout's switch renders before the page's values (COMVI-12).
+  expect(html).toMatch(
+    /data-testid="switch-de"[^>]*href="\/de\/post\/hallo"|href="\/de\/post\/hallo"[^>]*data-testid="switch-de"/,
   );
   expect(html).toContain(
     '<link rel="alternate" hreflang="de" href="https://example.com/de/post/hallo">',
