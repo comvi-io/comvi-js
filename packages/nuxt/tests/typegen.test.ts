@@ -192,6 +192,19 @@ describe("comvi.types", () => {
     );
   });
 
+  it("nuxt prepare (or nuxt typecheck, which loads Nuxt the same way) on a broken catalog → the command fails", async () => {
+    const a = app();
+    a.nuxt.options._prepare = true;
+    write(a.root, "i18n/locales/en.json", '{ "hello": ');
+    setupTypes(a.nuxt, { from: "./i18n/locales" }, "en");
+
+    const prepared = a.prepare();
+
+    await expect(prepared).rejects.toThrow(
+      /^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: .*en\.json: invalid JSON/,
+    );
+  });
+
   it("nuxt dev: a settings error typegen throws at start is reported, and prepare:types still resolves", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const types of [

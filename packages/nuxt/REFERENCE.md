@@ -133,8 +133,9 @@ tested on Windows. It types the keys and params from JSON catalogs, the ones the
 `types: { from: "./locales" }` (relative to the project root) to `comvi` in `nuxt.config.ts`.
 `nuxt prepare`, `nuxt typecheck` and `nuxt build` write `.nuxt/types/comvi.d.ts` from the
 `defaultLocale` catalogs, and `nuxt dev` rewrites it when a catalog changes; there is nothing to
-commit. A source that cannot be read stops `nuxt typecheck` and `nuxt build`; under `nuxt prepare`
-(a `postinstall` before `comvi pull`) it is a warning. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
+commit. A broken catalog fails all three commands. A source that does not exist yet is a warning
+under `nuxt prepare` (a `postinstall` before `comvi pull`) and `nuxt typecheck`, which loads Nuxt
+the same way, and fails `nuxt build`. For `{ "greeting": "Hello, {name}!" }` in `locales/en.json` the file reads, after a header
 comment:
 
 <!-- prettier-ignore -->
