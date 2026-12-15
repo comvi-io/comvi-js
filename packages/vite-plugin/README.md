@@ -58,6 +58,8 @@ export default defineConfig({
 a catalog. Vitest writes it once when the run starts, not again when a catalog changes, and a
 catalog that does not parse stops the run, as it stops `vite build`. In an app that depends on `@comvi/react`, it reads:
 
+A `build` script that type-checks before Vite runs (`tsc -b && vite build`) reads the types before the file exists on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or run `comvi typegen` (from `@comvi/cli`) before the type check; see [Type safety](https://comvi.io/docs/i18n/type-safety).
+
 <!-- prettier-ignore -->
 ```ts title="src/types/i18n.d.ts" check=group=vite-plugin-typed
 /**

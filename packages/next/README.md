@@ -274,6 +274,19 @@ In `src/app/[locale]/layout.tsx`, import `LocaleSwitcher` from `./LocaleSwitcher
 link is `/en/about`: click it, and the page reads "About us" at `/about` again. A cookie
 remembers the choice.
 
+Under `as-needed` and `prefix-and-default`, a production build on Next 16.4 or 16.5 can log 404s
+for prefetch requests after a switch to the default locale, such as `/about` after `/uk/about`.
+Navigation still works. The cause is Next's `experimental.optimisticRouting`, which is on by
+default; setting it to `false` in `next.config.ts` removes the errors:
+
+```ts title="next.config.ts"
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi()({
+  experimental: { optimisticRouting: false },
+});
+```
+
 ## A link or bold text inside a sentence
 
 Keep the sentence whole in the catalog and mark its parts with tags. Add a `terms` message to each

@@ -150,6 +150,8 @@ declare module '@comvi/svelte' {
 export {};
 ```
 
+`vite dev` and `vite build` write the file, but a `build` script that type-checks first (`tsc -b && vite build`, `svelte-check`) runs before it exists on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or run `comvi typegen` (from `@comvi/cli`) before the type check ([Type safety](https://comvi.io/docs/i18n/type-safety)).
+
 Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
 `greting` for `greeting`:
 
