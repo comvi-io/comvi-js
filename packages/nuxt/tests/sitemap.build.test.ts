@@ -3,7 +3,7 @@
  * The sitemap recipe of the documentation ("Nuxt: sitemap"), on production builds of
  * `fixtures/sitemap` against this package's `dist/` and `@nuxtjs/sitemap`: three locales, a
  * translated page (`/about`), a page switched off in one locale (`/pricing`, `fr: false`), posts
- * whose slugs differ by locale (`useLocaleParams`), a page the source leaves out (`/contact`), an
+ * whose slugs differ by locale (`useLocaleParams`), one with a `#` in its slugs (server-rendered builds only), a page the source leaves out (`/contact`), an
  * old URL that redirects (`/old`) and a deleted post the CMS still lists (`gone`). Each sitemap is
  * read whole, as the server answers it or as `nuxt generate` writes it: every URL lists an
  * alternate for each locale the page has, and for no other.
@@ -318,6 +318,35 @@ const AS_NEEDED_CONTACT = page(
   ],
 );
 
+// The post with a `#` in its slugs: listed by the source only.
+const ALWAYS_PRIMER = page(
+  [
+    "https://example.com/en/blog/c%23-primer",
+    "https://example.com/de/artikel/c%23-einstieg",
+    "https://example.com/fr/blog/c%23-introduction",
+  ],
+  [
+    "de https://example.com/de/artikel/c%23-einstieg",
+    "en https://example.com/en/blog/c%23-primer",
+    "fr https://example.com/fr/blog/c%23-introduction",
+    "x-default https://example.com/en/blog/c%23-primer",
+  ],
+);
+
+const AS_NEEDED_PRIMER = page(
+  [
+    "https://example.com/blog/c%23-primer",
+    "https://example.com/de/artikel/c%23-einstieg",
+    "https://example.com/fr/blog/c%23-introduction",
+  ],
+  [
+    "de https://example.com/de/artikel/c%23-einstieg",
+    "en https://example.com/blog/c%23-primer",
+    "fr https://example.com/fr/blog/c%23-introduction",
+    "x-default https://example.com/blog/c%23-primer",
+  ],
+);
+
 // `domains`: `example.com` serves `en` (its default) and `fr`, `example.de` serves `de`.
 const DOMAINS_HOME = [
   "de https://example.de/",
@@ -348,12 +377,19 @@ const DOMAINS_LAUNCH = [
   "fr https://example.com/fr/blog/lancement",
   "x-default https://example.com/blog/launch",
 ];
+const DOMAINS_PRIMER = [
+  "de https://example.de/artikel/c%23-einstieg",
+  "en https://example.com/blog/c%23-primer",
+  "fr https://example.com/fr/blog/c%23-introduction",
+  "x-default https://example.com/blog/c%23-primer",
+];
 const EXAMPLE_DE = {
   "https://example.de/": DOMAINS_HOME,
   "https://example.de/ueber-uns": DOMAINS_ABOUT,
   "https://example.de/pricing": DOMAINS_PRICING,
   "https://example.de/artikel/hallo": DOMAINS_HELLO,
   "https://example.de/artikel/start": DOMAINS_LAUNCH,
+  "https://example.de/artikel/c%23-einstieg": DOMAINS_PRIMER,
 };
 
 describe("Nuxt Sitemap with prerendered pages and no options", () => {
@@ -380,7 +416,7 @@ describe("Nuxt Sitemap with server-rendered pages and the recipe's source", () =
     const next = await sitemapOf("as-needed-source");
 
     expect(failed).toEqual({});
-    expect(next).toEqual(AS_NEEDED_PAGES);
+    expect(next).toEqual({ ...AS_NEEDED_PAGES, ...AS_NEEDED_PRIMER });
   });
 
   it("a deleted post and an old URL that redirects → left out, each with a warning on the server", async () => {
@@ -395,13 +431,13 @@ describe("Nuxt Sitemap with server-rendered pages and the recipe's source", () =
   it("localePrefix always → every URL of the listed pages, without the redirect, the deleted post or /contact", async () => {
     const sitemap = await sitemapOf("always-source");
 
-    expect(sitemap).toEqual(ALWAYS_PAGES);
+    expect(sitemap).toEqual({ ...ALWAYS_PAGES, ...ALWAYS_PRIMER });
   });
 
   it("localePrefix as-needed → every URL of the listed pages, without the redirect, the deleted post or /contact", async () => {
     const sitemap = await sitemapOf("as-needed-source");
 
-    expect(sitemap).toEqual(AS_NEEDED_PAGES);
+    expect(sitemap).toEqual({ ...AS_NEEDED_PAGES, ...AS_NEEDED_PRIMER });
   });
 
   it("domains, on example.com → the URLs of en and fr, with alternates on each locale's domain", async () => {
@@ -417,6 +453,8 @@ describe("Nuxt Sitemap with server-rendered pages and the recipe's source", () =
       "https://example.com/fr/blog/bonjour": DOMAINS_HELLO,
       "https://example.com/blog/launch": DOMAINS_LAUNCH,
       "https://example.com/fr/blog/lancement": DOMAINS_LAUNCH,
+      "https://example.com/blog/c%23-primer": DOMAINS_PRIMER,
+      "https://example.com/fr/blog/c%23-introduction": DOMAINS_PRIMER,
     });
   });
 

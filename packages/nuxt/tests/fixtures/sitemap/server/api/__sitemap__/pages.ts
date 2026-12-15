@@ -4,13 +4,19 @@ import { getRequestHeader } from "h3";
 // The stand builds this one file in every mode: the values of the docs page's recipe, by mode.
 const mode = process.env.COMVI_FIXTURE_MODE;
 
-// Your app's `comvi.locales`.
+// Your `comvi.locales`, as codes: a locale written `{ code: "en", … }` is "en".
 const LOCALES = ["en", "de", "fr"];
 // The default locale's home: "https://example.com" under `localePrefix: "as-needed"`,
 // "https://example.com/en" under "always".
 const HOME = mode === "always" ? "https://example.com/en" : "https://example.com";
 // With `comvi.domains`, every domain's host; without, [].
-const DOMAINS: string[] = mode === "domains" ? ["example.com", "example.de"] : [];
+// The stand writes one in capitals, as a config might.
+const DOMAINS = (mode === "domains" ? ["example.com", "Example.DE"] : []).map(normalize);
+
+/** A host as `@comvi/nuxt` compares it: trimmed and lowercased, its port kept. */
+function normalize(host: string) {
+  return host.trim().toLowerCase();
+}
 
 /** Every page once, by its URL in any one locale it has. Throws when the CMS fails. */
 async function pages(): Promise<string[]> {
@@ -22,7 +28,7 @@ async function pages(): Promise<string[]> {
     `${HOME}/pricing`,
     // The stand: an old URL that redirects.
     `${HOME}/old`,
-    ...posts.map((post) => `${HOME}/blog/${post.slug}`),
+    ...posts.map((post) => `${HOME}/blog/${encodeURIComponent(post.slug)}`),
   ];
 }
 
@@ -89,7 +95,7 @@ const entries = defineCachedFunction(
 
 export default defineSitemapEventHandler(async (event) => {
   // Nuxt Sitemap passes the sitemap request's X-Forwarded-Host, else its Host, as `host`.
-  const host = (getRequestHeader(event, "host") ?? "").trim().toLowerCase();
+  const host = normalize(getRequestHeader(event, "host") ?? "");
   if (DOMAINS.length && !DOMAINS.includes(host)) return [];
   return entries(DOMAINS.length ? host : "");
 });

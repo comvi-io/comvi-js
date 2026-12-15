@@ -2,7 +2,13 @@
 import { posts } from "../../cms";
 
 const { t, locale } = useI18n();
-const slugs = computed(() => posts.map((post) => post[locale.value as keyof typeof post]));
+// Not the post with a `#` in its slugs: Nitro's prerenderer answers 404 for its encoded path
+// (`%23`), so only the server-rendered builds, through the source, list it.
+const slugs = computed(() =>
+  posts
+    .map((post) => post[locale.value as keyof typeof post])
+    .filter((slug) => !slug.includes("#")),
+);
 </script>
 
 <template>
