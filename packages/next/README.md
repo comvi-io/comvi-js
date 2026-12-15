@@ -51,6 +51,8 @@ npm install @comvi/next
 
 ## Quick start
 
+This quick start is for Next.js 16. On Next.js 15, leave out `cacheComponents` and `partialPrefetching` in `next.config.ts` and the `--cache-components` flag in the command below: Next 15.5 warns that the two config keys are unrecognized and ignores them.
+
 Start from a new Next.js app and remove its root layout and home page. The new ones go under
 `src/app/[locale]`:
 
@@ -273,6 +275,23 @@ In `src/app/[locale]/layout.tsx`, import `LocaleSwitcher` from `./LocaleSwitcher
 `/uk/about`. Click "Українська" and the page reads "Про нас" at `/uk/about`. There the English
 link is `/en/about`: click it, and the page reads "About us" at `/about` again. A cookie
 remembers the choice.
+
+On Next.js 16.4 and 16.5, under `as-needed` and `prefix-and-default`, a production build can log
+404s for prefetch requests of an unprefixed link after a switch to the default locale. Under
+`as-needed`, that is the switch from `/uk/about` to `/about`; under `prefix-and-default`, a named
+switch stays at `/en/about`. Navigation still works. The cause is Next's `experimental.optimisticRouting`, which is
+on by default. Add `experimental: { optimisticRouting: false }` to your existing config to remove
+the errors; with `types` on, it reads:
+
+```ts title="next.config.ts" check=group=next-optimistic
+import { withComvi } from "@comvi/next/plugin";
+
+export default withComvi({ types: { from: "./src/locales", sourceLocale: "en" } })({
+  cacheComponents: true,
+  partialPrefetching: true,
+  experimental: { optimisticRouting: false },
+});
+```
 
 ## A link or bold text inside a sentence
 
