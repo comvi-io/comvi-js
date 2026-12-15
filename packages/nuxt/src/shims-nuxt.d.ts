@@ -102,11 +102,11 @@ declare module "#app" {
         failure?: { type: number } | void,
       ) => void,
     ): () => void;
-    onError(hook: () => void): () => void;
+    onError(hook: (error: unknown, to?: unknown) => void): () => void;
     options?: {
       strict?: boolean;
       /** vue-router's history; Nuxt's router without pages has none. */
-      history?: { listen(callback: () => void): () => void };
+      history?: { listen(callback: (to: string) => void): () => void };
     };
   };
   export function useHead(input: unknown): void;

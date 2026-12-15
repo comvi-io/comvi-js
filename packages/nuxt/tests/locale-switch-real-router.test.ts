@@ -898,10 +898,11 @@ describe("Back or Forward under Nuxt's router without pages (no history object)"
   it("a popstate marks the next navigation only: read twice → true, then false", () => {
     const app = useNuxtApp();
     const router = { options: {}, afterEach: () => {}, onError: () => {} };
-    popped(app, router);
+    const nav = { fullPath: "/x" };
+    popped(app, router, nav);
 
     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-    const reads = [popped(app, router), popped(app, router)];
+    const reads = [popped(app, router, nav), popped(app, router, nav)];
 
     expect(reads).toEqual([true, false]);
   });
