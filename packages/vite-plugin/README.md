@@ -78,7 +78,7 @@ declare module '@comvi/react' {
 export {};
 ```
 
-A type check that runs before Vite (`tsc -b && vite build`, or a separate `svelte-check`) finds no file on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or run `npx comvi typegen --from ./src/locales --source-locale en` (from `@comvi/cli`; in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
+A type check that runs before Vite (`tsc -b && vite build`, or a separate `svelte-check`) finds no file on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or install `@comvi/cli` (`npm install -D @comvi/cli`) and run `npx comvi typegen --from ./src/locales --source-locale en` (in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
 
 ## The error it catches
 

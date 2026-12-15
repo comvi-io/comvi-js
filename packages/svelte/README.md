@@ -150,7 +150,7 @@ declare module '@comvi/svelte' {
 export {};
 ```
 
-`vite dev` and `vite build` write the file, but the scaffold's `build` is only `vite build` and `svelte-check` runs in `npm run check`, which finds no file on a fresh checkout, and then `t()` accepts any key. Run `npm run check` in CI or inside `build`, after the file is written. Commit the generated file, or run `npx comvi typegen --from ./src/locales --source-locale en` (from `@comvi/cli`; in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
+`vite dev` and `vite build` write the file, but the scaffold's `build` is only `vite build` and `svelte-check` runs in `npm run check`, which finds no file on a fresh checkout, and then `t()` accepts any key. Run `npm run check` in CI or inside `build`, after the file is written. Commit the generated file, or install `@comvi/cli` (`npm install -D @comvi/cli`) and run `npx comvi typegen --from ./src/locales --source-locale en` (in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
 
 Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
 `greting` for `greeting`:
