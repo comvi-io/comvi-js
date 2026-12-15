@@ -13,7 +13,7 @@ import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
 import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
-import { fromInstance, track } from "./utils/instances";
+import { fromInstance, fromNested, markNested, track } from "./utils/instances";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
@@ -64,10 +64,17 @@ export default defineNuxtPlugin({
     // instance (the caller's context holds it) and Nuxt's error render (an in-process request
     // that forwards the headers, not the context) count: an outside request with the header
     // renders the page, so no shared cache can store a 404 for everyone.
+    // A loader without the header nests one level deeper before it stops: the page rendered
+    // for its sub-request loads once, and that page's own sub-request (a page render whose
+    // caller was itself a sub-request of an instance) answers 404 here. Observed on a built
+    // Nuxt 4.7.1 app: 2 loader calls for a JSON request, 6 for an HTML one (Nuxt error-renders
+    // each 404 once), then the page renders with the load failed.
     if (
       import.meta.server &&
-      event?.headers?.get("x-comvi-catalog") &&
-      (fromInstance(event) || nuxtApp.ssrContext?.error)
+      event &&
+      (fromNested(event) ||
+        (event.headers?.get("x-comvi-catalog") &&
+          (fromInstance(event) || nuxtApp.ssrContext?.error)))
     )
       throw createError({ statusCode: 404, statusMessage: "No catalog route" });
 
@@ -109,6 +116,7 @@ export default defineNuxtPlugin({
     const i18n = createI18n({ ...config, locale, ...options(event), ...payload });
 
     if (import.meta.server && event) {
+      markNested(event);
       track(event, i18n);
       nuxtApp.hook("app:rendered", () => {
         const snapshot = handover(i18n);
