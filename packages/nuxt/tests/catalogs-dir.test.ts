@@ -135,7 +135,7 @@ describe("comvi.catalogs: the loader of a directory", () => {
 
     const load = () => options(undefined).loader("uk", "account");
 
-    expect(load).toThrow("[@comvi/nuxt] No catalog for uk/account in `comvi.catalogs.dir`.");
+    expect(load).toThrow("[@comvi/nuxt] comvi.catalogs: no uk:account");
   });
 
   it("a locale named like an Object.prototype member → no catalog, not the prototype's", async () => {
@@ -145,7 +145,7 @@ describe("comvi.catalogs: the loader of a directory", () => {
 
     const load = () => options(undefined).loader("constructor", "default");
 
-    expect(load).toThrow("No catalog for constructor/default");
+    expect(load).toThrow("comvi.catalogs: no constructor:default");
   });
 
   it("a custom fileTemplate → the files are read by it", async () => {
@@ -254,7 +254,7 @@ describe("comvi.catalogs: build-time checks", () => {
     const run = setup(root, { catalogs: { dir: "./i18n/nope" } });
 
     await expect(run).rejects.toThrow(
-      `[@comvi/nuxt] \`comvi.catalogs.dir\` "./i18n/nope" is not a directory (resolved to ${join(root, "i18n/nope")}).`,
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/nope")} is not a directory`,
     );
   });
 
@@ -264,7 +264,7 @@ describe("comvi.catalogs: build-time checks", () => {
     const run = setup(root, { catalogs: {} });
 
     await expect(run).rejects.toThrow(
-      '[@comvi/nuxt] `comvi.catalogs.dir` must name the catalogs directory, e.g. "./i18n/locales"',
+      '[@comvi/nuxt] comvi.catalogs: must be { dir: "./locales", fileTemplate? }',
     );
   });
 
@@ -274,7 +274,7 @@ describe("comvi.catalogs: build-time checks", () => {
     const run = setup(root, { catalogs: "./i18n/locales" });
 
     await expect(run).rejects.toThrow(
-      '[@comvi/nuxt] `comvi.catalogs` must be an object, e.g. { dir: "./i18n/locales" }',
+      '[@comvi/nuxt] comvi.catalogs: must be { dir: "./locales", fileTemplate? }',
     );
   });
 
@@ -283,7 +283,9 @@ describe("comvi.catalogs: build-time checks", () => {
 
     const run = setup(root, { catalogs: { dir: "./i18n/locales", langDir: "x" } });
 
-    await expect(run).rejects.toThrow("[@comvi/nuxt] `comvi.catalogs.langDir` is not an option.");
+    await expect(run).rejects.toThrow(
+      '[@comvi/nuxt] comvi.catalogs: must be { dir: "./locales", fileTemplate? }',
+    );
   });
 
   it("<locale>.json beside default/<locale>.json → a setup error naming both", async () => {
@@ -292,7 +294,7 @@ describe("comvi.catalogs: build-time checks", () => {
     const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
 
     await expect(run).rejects.toThrow(
-      `two catalogs of namespace "default", locale "en": ${join(root, "i18n/locales/default/en.json")} and ${join(root, "i18n/locales/en.json")}. Keep one.`,
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales/en.json")}: the same catalog as ${join(root, "i18n/locales/default/en.json")}`,
     );
   });
 
@@ -305,7 +307,7 @@ describe("comvi.catalogs: build-time checks", () => {
     });
 
     await expect(run).rejects.toThrow(
-      '`comvi.namespaces` names "acount", which the catalogs in ./i18n/locales (`comvi.catalogs.dir`) do not have; they have: account, default.',
+      `[@comvi/nuxt] comvi.namespaces: acount not in ${join(root, "i18n/locales")}, which has account, default`,
     );
   });
 
@@ -327,7 +329,7 @@ describe("comvi.catalogs: build-time checks", () => {
     await setup(root, { catalogs: { dir: "./i18n/locales" } });
 
     expect(warn).toHaveBeenCalledWith(
-      `[@comvi/nuxt] \`comvi.catalogs.dir\` has no catalogs (${join(root, "i18n/locales")}): expected <locale>.json or <namespace>/<locale>.json.`,
+      `[@comvi/nuxt] comvi.catalogs: no catalogs in ${join(root, "i18n/locales")}`,
     );
   });
 
@@ -456,7 +458,9 @@ describe("comvi.catalogs in nuxt dev", () => {
 
     await watch(["add", join(root, "i18n/locales/default/en.json")]);
 
-    expect(error).toHaveBeenCalledWith(expect.stringContaining("two catalogs of namespace"));
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("the same catalog as") }),
+    );
     expect(kit.updateTemplates).not.toHaveBeenCalled();
   });
 
@@ -578,7 +582,7 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     });
 
     await expect(run).rejects.toThrow(
-      `two catalogs of namespace "default", locale "pt-BR": ${join(root, "i18n/locales/pt-br.json")} and ${join(root, "i18n/locales/pt_BR.json")}. Keep one.`,
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales/pt_BR.json")}: the same catalog as ${join(root, "i18n/locales/pt-br.json")}`,
     );
   });
 
@@ -634,7 +638,7 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
 
     await expect(run).rejects.toThrow(
-      'names the namespace "a:b", and a namespace name cannot contain ":".',
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales/a:b/en.json")}: "#", "?" or ":"`,
     );
   });
 
@@ -644,7 +648,7 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
 
     await expect(run).rejects.toThrow(
-      'names the locale "en:x", and a locale name cannot contain ":".',
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales/en:x.json")}: "#", "?" or ":"`,
     );
   });
 
@@ -653,7 +657,9 @@ describe("comvi.catalogs: keys, locales and file names", () => {
 
     const run = setup(root, { catalogs: { dir: `./i18n/lo${char}cales` } });
 
-    await expect(run).rejects.toThrow('contains "#" or "?"');
+    await expect(run).rejects.toThrow(
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, `i18n/lo${char}cales/en.json`)}: "#", "?" or ":"`,
+    );
   });
 
   it("a directory named with a space and quotes → loads", async () => {
@@ -673,7 +679,7 @@ describe("comvi.catalogs: keys, locales and file names", () => {
 
     const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
 
-    await expect(run).rejects.toThrow("cannot read");
+    await expect(run).rejects.toThrow(/comvi\.catalogs: EACCES/);
     chmodSync(join(root, "i18n/locales/account"), 0o755);
   });
 
@@ -686,8 +692,8 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     const load = () => options(undefined).loader("en", "default");
 
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("The catalog map is empty until it exists."),
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales")} is not a directory`,
     );
-    expect(load).toThrow("No catalog for en/default");
+    expect(load).toThrow("comvi.catalogs: no en:default");
   });
 });

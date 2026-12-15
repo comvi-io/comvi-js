@@ -25,14 +25,7 @@ import type {
 } from "./types";
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
-import {
-  catalogDir,
-  catalogsSource,
-  isWithin,
-  namespacesOf,
-  scanCatalogs,
-  signatureOf,
-} from "./catalogs";
+import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
   checkRoutingOptions,
   findUnknownRoutingOptionKeys,
@@ -330,30 +323,29 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 
     // `comvi.catalogs`: the directory is checked here and read again each time the options
     // module is generated, so a file added in `nuxt dev` is in the next one.
-    const prepare = !!(nuxt.options as unknown as { _prepare?: boolean })._prepare;
     const catalogs =
       options.catalogs === undefined
         ? undefined
-        : catalogDir(options.catalogs, nuxt.options.rootDir, prepare);
+        : catalogDir(
+            options.catalogs,
+            nuxt.options.rootDir,
+            (nuxt.options as unknown as { _prepare?: boolean })._prepare,
+          );
     const scan = () => scanCatalogs(catalogs!, [...localeCodes, options.defaultLocale]);
     if (catalogs) {
       const found = scan();
-      if (!found.length && !catalogs.missing)
-        console.warn(
-          `[@comvi/nuxt] \`comvi.catalogs.dir\` has no catalogs (${catalogs.dir}): expected <locale>.json or <namespace>/<locale>.json.`,
-        );
       // A namespace the directory does not have would load nothing: the same typo check as
-      // `comvi.types.from`'s. Inline `messages` provide `default`.
-      else if (found.length && options.namespaces?.length) {
-        const have = namespacesOf(found);
-        if (Object.keys(options.messages ?? {}).length && !have.includes("default"))
-          have.unshift("default");
-        const unknown = options.namespaces.filter((ns) => !have.includes(ns));
-        if (unknown.length)
-          throw new Error(
-            `[@comvi/nuxt] \`comvi.namespaces\` names ${unknown.map((ns) => JSON.stringify(ns)).join(", ")}, which the catalogs in ${catalogs.given} (\`comvi.catalogs.dir\`) do not have; they have: ${have.join(", ")}. Fix the name in \`comvi.namespaces\`, or add the namespace's catalogs to ${catalogs.given}.`,
-          );
-      }
+      // `comvi.types.from`'s. Inline `messages` provide `default`. An empty directory is a
+      // warning, not a check.
+      const have = new Set(found.map((entry) => entry.ns));
+      if (Object.keys(options.messages ?? {}).length) have.add("default");
+      const unknown = options.namespaces?.filter((ns) => !have.has(ns)) ?? [];
+      if (!found.length && !catalogs.missing)
+        console.warn(`[@comvi/nuxt] comvi.catalogs: no catalogs in ${catalogs.dir}`);
+      else if (found.length && unknown.length)
+        throw new Error(
+          `[@comvi/nuxt] comvi.namespaces: ${unknown.join(", ")} not in ${catalogs.dir}, which has ${[...have].join(", ")}`,
+        );
       // `nuxt dev`: a catalog added or removed is a new map (an edit is Vite's own update).
       // Nuxt watches the app's source directories; a path in `watch` outside them is watched
       // too, and restarts Nuxt only when that path itself changes, not a file under it.
@@ -367,32 +359,24 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           "nitro:init",
           (n) => (nitro = n),
         );
-        // One update per burst of events (`comvi pull` writes many files), and only when the
-        // map changed.
-        let last = signatureOf(found);
+        // One update per burst of events (`comvi pull` writes many files), only when the map
+        // changed; a failed scan is logged, the server stays up.
+        let last = JSON.stringify(found);
         let timer: ReturnType<typeof setTimeout> | undefined;
         const update = async () => {
-          timer = undefined;
-          try {
-            const next = signatureOf(scan());
-            if (next === last) return;
-            last = next;
-            await updateTemplates({ filter: (t) => t.filename === "comvi.options.mjs" });
-            await nitro?.hooks.callHook("rollup:reload");
-          } catch (error) {
-            console.error(`[@comvi/nuxt] \`comvi.catalogs\`: ${(error as Error).message}`);
-          }
+          const next = JSON.stringify(scan());
+          if (next === last) return;
+          last = next;
+          await updateTemplates({ filter: (t) => t.filename === "comvi.options.mjs" });
+          await nitro?.hooks.callHook("rollup:reload");
         };
         nuxt.hook("builder:watch", (event, path) => {
-          if (event !== "add" && event !== "unlink" && event !== "addDir" && event !== "unlinkDir")
-            return;
+          if (!/^(add|unlink)/.test(event)) return;
           if (!isWithin(catalogs.dir, resolvePath(nuxt.options.srcDir, path))) return;
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(update, 100);
+          clearTimeout(timer);
+          timer = setTimeout(() => update().catch(console.error), 100);
         });
-        nuxt.hook("close", () => {
-          if (timer) clearTimeout(timer);
-        });
+        nuxt.hook("close", () => clearTimeout(timer));
       }
     }
 
@@ -692,8 +676,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           : `export const options = () => ({});\n`) +
       (catalogs
         ? catalogsSource(scan()) +
-          `const context = Object.freeze({ catalogs });\n` +
-          `export const options = (event) => { const o = factory(event, context) ?? {}; return o.loader ? o : { ...o, loader }; };\n`
+          `export const options = (e) => { const o = factory(e, { catalogs }) ?? {}; return o.loader ? o : { ...o, loader }; };\n`
         : "") +
       `export const config = ${JSON.stringify(data)};\n`;
     addTemplate({ filename: "comvi.options.mjs", getContents: optionsContents });

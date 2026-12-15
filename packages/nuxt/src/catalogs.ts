@@ -9,12 +9,13 @@ import path from "node:path";
 import { LocalSource, localeKey } from "@comvi/typegen";
 import type { NuxtI18nCatalogs } from "./types";
 
-const PREFIX = "[@comvi/nuxt]";
+/** Every build error of the option: `[@comvi/nuxt] comvi.catalogs: <what>`. */
+const fail = (what: string): never => {
+  throw new Error(`[@comvi/nuxt] comvi.catalogs: ${what}`);
+};
 
 /** The checked option: the directory, absolute, and the layout reader. */
 export interface CatalogDir {
-  /** The option as written, for messages. */
-  given: string;
   dir: string;
   source: LocalSource;
   /** `nuxt prepare` with no directory: the map is empty. */
@@ -39,117 +40,75 @@ export function catalogDir(
   rootDir: string,
   prepare = false,
 ): CatalogDir {
-  if (typeof catalogs !== "object" || catalogs === null || Array.isArray(catalogs))
-    throw new TypeError(
-      `${PREFIX} \`comvi.catalogs\` must be an object, e.g. { dir: "./i18n/locales" }`,
-    );
-  for (const key of Object.keys(catalogs))
-    if (key !== "dir" && key !== "fileTemplate")
-      throw new Error(`${PREFIX} \`comvi.catalogs.${key}\` is not an option.`);
-  if (typeof catalogs.dir !== "string" || catalogs.dir === "")
-    throw new TypeError(
-      `${PREFIX} \`comvi.catalogs.dir\` must name the catalogs directory, e.g. "./i18n/locales"`,
-    );
+  if (
+    typeof catalogs?.dir !== "string" ||
+    !catalogs.dir ||
+    Object.keys(catalogs).some((key) => key !== "dir" && key !== "fileTemplate")
+  )
+    fail('must be { dir: "./locales", fileTemplate? }');
   const dir = path.resolve(rootDir, catalogs.dir);
-  let isDir = false;
+  let missing = true;
   try {
-    isDir = statSync(dir).isDirectory();
+    missing = !statSync(dir).isDirectory();
   } catch {
     // reported below
   }
-  const message = `${PREFIX} \`comvi.catalogs.dir\` "${catalogs.dir}" is not a directory (resolved to ${dir}).`;
-  if (!isDir && !prepare) throw new Error(message);
-  if (!isDir) console.warn(`${message} The catalog map is empty until it exists.`);
-  let source: LocalSource;
+  if (missing) {
+    if (!prepare) fail(`${dir} is not a directory`);
+    console.warn(`[@comvi/nuxt] comvi.catalogs: ${dir} is not a directory`);
+  }
+  let source!: LocalSource;
   try {
     source = new LocalSource({ dir, fileTemplate: catalogs.fileTemplate });
   } catch (error) {
-    throw new Error(`${PREFIX} \`comvi.catalogs.fileTemplate\`: ${(error as Error).message}`);
+    fail((error as Error).message);
   }
-  return { given: catalogs.dir, dir, source, missing: !isDir };
-}
-
-/** Every `.json` file under `dir`, relative, `/`-separated; an unreadable directory throws. */
-function listJson(dir: string, base = ""): string[] {
-  const out: string[] = [];
-  let entries;
-  try {
-    entries = readdirSync(path.join(dir, base), { withFileTypes: true });
-  } catch (error) {
-    throw new Error(
-      `${PREFIX} \`comvi.catalogs.dir\`: cannot read ${path.join(dir, base)}: ${(error as Error).message}`,
-    );
-  }
-  for (const entry of entries) {
-    const rel = base ? `${base}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...listJson(dir, rel));
-    else if (entry.name.endsWith(".json")) out.push(rel);
-  }
-  return out;
+  return { dir, source, missing };
 }
 
 /** `/` separators: an `import()` specifier, the same on Windows. */
 export const toImportPath = (file: string): string => file.replace(/\\/g, "/");
 
+/** Every `.json` file under `dir`, relative, `/`-separated; an unreadable directory throws. */
+function listJson(dir: string, base = ""): string[] {
+  let entries!: import("node:fs").Dirent[];
+  try {
+    entries = readdirSync(path.join(dir, base), { withFileTypes: true });
+  } catch (error) {
+    fail((error as Error).message);
+  }
+  return entries.flatMap((entry) => {
+    const rel = base ? `${base}/${entry.name}` : entry.name;
+    return entry.isDirectory() ? listJson(dir, rel) : entry.name.endsWith(".json") ? [rel] : [];
+  });
+}
+
 /**
  * The catalogs in the directory now, sorted. A file's locale is matched to `locales` by the
  * platform's comparison (`localeKey`: `pt-br.json` is `pt-BR`) and keeps the configured
- * spelling; a locale no entry of `locales` names keeps the file's. Build errors: two files for
- * one catalog (`en.json` and `default/en.json`, `pt-br.json` and `pt-BR.json`), a locale or
- * namespace with `:` (the separator of the map's keys), a path with `#` or `?` (not a plain
- * file path for the bundler).
+ * spelling. Build errors: a path with `#` or `?` (not a plain file path for the bundler), a
+ * locale or namespace with `:` (the separator of the map's keys), two files for one catalog
+ * (`en.json` and `default/en.json`, `pt-br.json` and `pt_BR.json`).
  */
 export function scanCatalogs(
   { dir, source, missing }: CatalogDir,
   locales: readonly string[],
 ): CatalogEntry[] {
-  if (missing) return [];
-  const configured = new Map<string, string>();
-  for (const code of locales) {
-    const key = localeKey(code);
-    const other = configured.get(key);
-    if (other !== undefined && other !== code)
-      throw new Error(
-        `${PREFIX} \`comvi.locales\` has "${other}" and "${code}", one locale for the catalogs: keep one spelling.`,
-      );
-    configured.set(key, code);
-  }
-  const found = new Map<string, CatalogEntry & { rel: string }>();
-  for (const rel of listJson(dir).sort()) {
-    const ref = source.namespaceOf(rel);
-    if (!ref) continue;
-    const file = path.join(dir, rel);
-    for (const [what, value] of [
-      ["locale", ref.locale],
-      ["namespace", ref.ns],
-    ] as const)
-      if (value.includes(":"))
-        throw new Error(
-          `${PREFIX} \`comvi.catalogs.dir\`: ${file} names the ${what} ${JSON.stringify(value)}, and a ${what} name cannot contain ":".`,
-        );
-    if (/[#?]/.test(file))
-      throw new Error(
-        `${PREFIX} \`comvi.catalogs.dir\`: the path ${file} contains "#" or "?", which a bundler reads as a query or a hash. Rename the file or directory.`,
-      );
-    const locale = configured.get(localeKey(ref.locale)) ?? ref.locale;
-    const id = `${locale}:${ref.ns}`;
-    const previous = found.get(id);
-    if (previous)
-      throw new Error(
-        `${PREFIX} \`comvi.catalogs.dir\` has two catalogs of namespace ${JSON.stringify(ref.ns)}, locale ${JSON.stringify(locale)}: ${path.join(dir, previous.rel)} and ${file}. Keep one.`,
-      );
-    found.set(id, { locale, ns: ref.ns, file: toImportPath(file), rel });
-  }
-  return [...found.values()].map(({ locale, ns, file }) => ({ locale, ns, file }));
+  const spelled = new Map(locales.map((code) => [localeKey(code), code]));
+  const found = new Map<string, CatalogEntry>();
+  if (!missing)
+    for (const rel of listJson(dir).sort()) {
+      const ref = source.namespaceOf(rel);
+      if (!ref) continue;
+      const file = toImportPath(path.join(dir, rel));
+      const locale = spelled.get(localeKey(ref.locale)) ?? ref.locale;
+      const id = `${locale}:${ref.ns}`;
+      if (/[#?]/.test(file) || /:/.test(ref.locale + ref.ns)) fail(`${file}: "#", "?" or ":"`);
+      if (found.has(id)) fail(`${file}: the same catalog as ${found.get(id)!.file}`);
+      found.set(id, { locale, ns: ref.ns, file });
+    }
+  return [...found.values()];
 }
-
-/** The namespaces of a scan, sorted. */
-export const namespacesOf = (entries: readonly CatalogEntry[]): string[] =>
-  [...new Set(entries.map((entry) => entry.ns))].sort();
-
-/** What the generated map holds: its keys and files, to tell whether a new scan changed it. */
-export const signatureOf = (entries: readonly CatalogEntry[]): string =>
-  JSON.stringify(entries.map(({ locale, ns, file }) => [locale, ns, file]));
 
 /**
  * The source of the generated map and its loader. The keys are `"<locale>:<namespace>"` for
@@ -157,23 +116,15 @@ export const signatureOf = (entries: readonly CatalogEntry[]): string =>
  * whatever its `root`. Assigned onto a prototype-free object and frozen, so no file name reaches
  * `Object.prototype` (an object literal would read a `__proto__` key as the prototype).
  */
-export function catalogsSource(entries: readonly CatalogEntry[]): string {
-  return (
-    `const catalogs = Object.create(null);\n` +
-    entries
-      .map(
-        ({ locale, ns, file }) =>
-          `catalogs[${JSON.stringify(`${locale}:${ns}`)}] = () => import(${JSON.stringify(file)}).then((m) => m.default);\n`,
-      )
-      .join("") +
-    `Object.freeze(catalogs);\n` +
-    `const loader = (locale, ns) => {\n` +
-    `  const load = catalogs[locale + ":" + ns];\n` +
-    `  if (!load) throw new Error("[@comvi/nuxt] No catalog for " + locale + "/" + ns + " in \`comvi.catalogs.dir\`.");\n` +
-    `  return load();\n` +
-    `};\n`
-  );
-}
+export const catalogsSource = (entries: readonly CatalogEntry[]): string =>
+  "const catalogs = Object.create(null);\n" +
+  entries
+    .map(
+      ({ locale, ns, file }) =>
+        `catalogs[${JSON.stringify(`${locale}:${ns}`)}] = () => import(${JSON.stringify(file)}).then((m) => m.default);\n`,
+    )
+    .join("") +
+  'Object.freeze(catalogs);\nconst loader = (l, n) => (catalogs[l + ":" + n] || (() => { throw Error("[@comvi/nuxt] comvi.catalogs: no " + l + ":" + n); }))();\n';
 
 /** `file` is `dir` or below it, by `p`'s rules (`path.win32`: another drive is outside). */
 export function isWithin(dir: string, file: string, p: typeof path = path): boolean {
