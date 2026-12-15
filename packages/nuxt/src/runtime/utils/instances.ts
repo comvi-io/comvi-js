@@ -17,6 +17,15 @@ export function track<T extends I18n>(event: H3Event, i18n: T): T {
   return i18n;
 }
 
+/**
+ * Whether `event` is an in-process sub-request made by a server instance's loader:
+ * Nitro passes the caller's `event.context` (`event.$fetch`) to the sub-request as
+ * `node.req.__unenv__`. An outside request cannot set it, so it can never pass.
+ */
+export function fromInstance(event: H3Event): boolean {
+  return !!(event.node?.req as { __unenv__?: Context } | undefined)?.__unenv__?.[KEY];
+}
+
 /** Destroys every instance of `event`'s request (idempotent: `destroy()` is, and the set empties). */
 export function end(event: H3Event | undefined): void {
   const set = (event?.context as Context | undefined)?.[KEY];

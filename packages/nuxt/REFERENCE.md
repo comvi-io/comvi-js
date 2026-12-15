@@ -247,17 +247,25 @@ export default defineI18nOptions(() => ({
 }));
 ```
 
-### A loader that asks your own server: `x-comvi-catalog`
+### A loader that asks your own server
 
-A custom loader that requests catalogs from the app's own server (a Nitro route, through `$fetch` in
-the browser and `event.$fetch` on the server) must send the header `x-comvi-catalog: 1`. Nuxt renders a URL with no server route
-as a page, and without the header the module cannot tell a catalog request from a page view: that
-page render calls the loader, which requests the URL again, and the server render nests without
-end. With
-it, the module answers a request that no server route answers with a 404, and the load fails with
-`load_failed`. A loader that reads an outside URL, such as a CDN, does not send it. The header is
-checked only on the server's own requests (`event.$fetch` from a loader): a visitor's request that
-carries it gets the page ([limit](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header)).
+A custom loader can request catalogs from the app's own server: a Nitro route, through `$fetch` in
+the browser and `event.$fetch` on the server. Nuxt renders a URL that no server route answers as a
+page, and that page would call the loader again. On the server the module runs each call of the
+loader in its own asynchronous context. A request made in that context (with `event.$fetch` or
+`$fetch`, directly or through another Nitro route) that no server route matches gets a 404 before
+Nitro's route cache and before any render. No page is rendered for it, no error page either, and
+the load fails with `load_failed`. A Nitro route that serves a catalog request and calls
+`useTranslation(event)` gets a failed load as well, without the loader running again. A visitor's
+request is never in that context and gets the page.
+
+This needs Node's `AsyncLocalStorage`, as the `node-server` preset and `nuxi dev` have. Where it is
+missing, the module sees no catalog request: send the header `x-comvi-catalog: 1` from the loader,
+and a server render that carries it and was reached from the loader's request answers 404 (as in
+0.8.0). The header changes nothing where `AsyncLocalStorage` is present, and a route-cache rule
+removes it from the request. A loader that reads an outside URL, such as a CDN, needs neither. What
+the module cannot see is listed in the
+[limitations](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header).
 
 ```ts title="comvi.i18n.ts" check=group=nuxt-private
 import { defineI18nOptions } from "@comvi/nuxt/i18n";

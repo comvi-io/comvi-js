@@ -13,8 +13,8 @@ import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { detectLocale } from "./utils/detect";
 import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
-import { track } from "./utils/instances";
-import { inCatalogScope, scoped } from "./utils/catalog-scope";
+import { fromInstance, track } from "./utils/instances";
+import { hasCatalogScope, inCatalogScope, scoped } from "./utils/catalog-scope";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
@@ -61,7 +61,16 @@ export default defineNuxtPlugin({
     // middleware answers such a request with a 404 before Nitro's route cache and before any
     // render; this is the same answer for a request that still reached a render. No instance
     // and no load start. A visitor's request has no scope, whatever headers it carries.
-    if (import.meta.server && inCatalogScope())
+    // Without the store (a runtime with no real AsyncLocalStorage) the header contract of
+    // 0.8.0 applies: a render that carries `x-comvi-catalog` and is a server instance's
+    // sub-request (the caller's context holds it) or Nuxt's error render of one.
+    if (
+      import.meta.server &&
+      (hasCatalogScope()
+        ? inCatalogScope()
+        : event?.headers?.get("x-comvi-catalog") &&
+          (fromInstance(event) || nuxtApp.ssrContext?.error))
+    )
       throw createError({ statusCode: 404, statusMessage: "No catalog route" });
 
     let locale = payload?.locale;

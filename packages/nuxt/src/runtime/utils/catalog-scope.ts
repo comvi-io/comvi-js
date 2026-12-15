@@ -31,6 +31,11 @@ export function installCatalogScope(als: CatalogStore): void {
   if (!global[KEY] && !("__unenv__" in als)) global[KEY] = als;
 }
 
+/** Whether the store is installed: without it there is no scope, and the header contract applies. */
+export function hasCatalogScope(): boolean {
+  return !!store();
+}
+
 /** Whether the code runs inside a call of the app's loader (a catalog request, or its descendants). */
 export function inCatalogScope(): boolean {
   return store()?.getStore() === true;
