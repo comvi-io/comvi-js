@@ -54,8 +54,8 @@ export default defineConfig({
 
 ## The file it writes
 
-`vite build` writes `src/types/i18n.d.ts` once, and `vite dev` writes it again every time you save
-a catalog. Vitest writes it once when the run starts, not again when a catalog changes, and a
+`vite build` writes `src/types/i18n.d.ts` once, and `vite dev` updates the declaration when its generated
+contents change. Vitest writes it once when the run starts, not again when a catalog changes, and a
 catalog that does not parse stops the run, as it stops `vite build`. In an app that depends on `@comvi/react`, it reads:
 
 <!-- prettier-ignore -->
@@ -77,6 +77,8 @@ declare module '@comvi/react' {
 
 export {};
 ```
+
+A type check that runs before Vite (`tsc -b && vite build`, or a separate `svelte-check`) finds no file on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or install `@comvi/cli` (`npm install -D @comvi/cli`) and run `npx comvi typegen --from ./src/locales --source-locale en` (in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
 
 ## The error it catches
 
