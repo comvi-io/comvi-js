@@ -1020,6 +1020,9 @@ entries:
 - `dateStyle` and `timeStyle` presets can render differently in Node and in the browser when their ICU
   data differ, which shows as a hydration mismatch: for a date rendered on the server, prefer explicit
   fields (`{ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }`).
+- `<NuxtLinkLocale>` renders Nuxt's own `NuxtLink` (`#app/components/nuxt-link`), not a
+  `NuxtLink` the app registers over it (a `components/NuxtLink.vue` or a component of higher
+  priority): wrap your own link component around `useLocalePath()` instead.
 - [An error page renders in the locale of its own URL](https://comvi.io/docs/i18n/limitations#nuxt-error-page-locale).
 - [A handed-over catalog replaces the browser's catalog of the same locale and namespace whole](https://comvi.io/docs/i18n/limitations#handover-replaces-slot), and [after a switch, a component inside a deactivated `<KeepAlive>` loads its namespace when it is activated again](https://comvi.io/docs/i18n/limitations#vue-keepalive).
 
