@@ -5,8 +5,7 @@ import { defineNuxtConfig } from "nuxt/config";
 // Built by tests/sitemap.build.test.ts into COMVI_FIXTURE_OUT, the routing mode from
 // COMVI_FIXTURE_MODE ("always", "as-needed" or "domains") and the sitemap's way from
 // COMVI_FIXTURE_SITEMAP: "prerender" (the pages are prerendered and Nuxt Sitemap has no
-// options), "source" (server-rendered pages and the source in server/api/__sitemap__) or "none"
-// (server-rendered pages and no options).
+// options) or "source" (server-rendered pages and the source in server/api/__sitemap__).
 const out = process.env.COMVI_FIXTURE_OUT ?? fileURLToPath(new URL(".", import.meta.url));
 const mode = process.env.COMVI_FIXTURE_MODE ?? "as-needed";
 const sitemap = process.env.COMVI_FIXTURE_SITEMAP ?? "prerender";
@@ -25,9 +24,7 @@ export default defineNuxtConfig({
     sitemap === "source"
       ? {
           excludeAppSources: true,
-          sources: [
-            mode === "domains" ? "/api/__sitemap__/pages-domains" : "/api/__sitemap__/pages",
-          ],
+          sources: ["/api/__sitemap__/pages"],
         }
       : {},
   nitro: {

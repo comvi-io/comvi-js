@@ -1,20 +1,22 @@
 // @vitest-environment node
 /**
- * The sitemap recipe of the documentation ("Sitemap with Nuxt Sitemap"), on production builds of
+ * The sitemap recipe of the documentation ("Nuxt: sitemap"), on production builds of
  * `fixtures/sitemap` against this package's `dist/` and `@nuxtjs/sitemap`: three locales, a
- * translated page (`/about`), a page switched off in one locale (`/pricing`, `fr: false`) and
- * posts whose slugs differ by locale (`useLocaleParams`). Each sitemap is read whole, as the
- * server answers it or as `nuxt generate` writes it: every URL lists an alternate for each locale
- * the page has, and for no other.
+ * translated page (`/about`), a page switched off in one locale (`/pricing`, `fr: false`), posts
+ * whose slugs differ by locale (`useLocaleParams`), a page the source leaves out (`/contact`), an
+ * old URL that redirects (`/old`) and a deleted post the CMS still lists (`gone`). Each sitemap is
+ * read whole, as the server answers it or as `nuxt generate` writes it: every URL lists an
+ * alternate for each locale the page has, and for no other.
  *
  * - prerendered pages, no sitemap options: Nuxt Sitemap reads the hreflang `useLocaleHead()`
- *   writes into each page (`always` and `as-needed`);
- * - server-rendered pages: the source in `server/api/__sitemap__` (`as-needed`, and `domains`,
- *   where each host lists its own URLs).
+ *   writes into each page (`always` with `nuxt build` and the crawler, `as-needed` with
+ *   `nuxt generate`);
+ * - server-rendered pages: the source in `server/api/__sitemap__` (`always`, `as-needed`, and
+ *   `domains`, where each host lists its own URLs).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { get } from "node:http";
+import { get, request } from "node:http";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -33,11 +35,15 @@ mkdirSync(cache, { recursive: true });
 const SETUPS = [
   "always-build",
   "as-needed-generate",
+  "always-source",
   "as-needed-source",
   "domains-source",
 ] as const;
 type Setup = (typeof SETUPS)[number];
-const builds = new Map<Setup, { out: string; port?: number; child?: ChildProcess }>();
+const builds = new Map<
+  Setup,
+  { out: string; port?: number; child?: ChildProcess; output?: string[] }
+>();
 
 /** A free TCP port on localhost. */
 function freePort(): Promise<number> {
@@ -63,6 +69,19 @@ function served(port: number, host: string): Promise<{ status?: number; xml: str
   );
 }
 
+/** Switch the fixture's CMS API off (`true`) or on. */
+function setCmsDown(setup: Setup, down: boolean): Promise<void> {
+  const { port } = builds.get(setup)!;
+  return new Promise((resolve, reject) =>
+    request(
+      { host: "127.0.0.1", port, method: "POST", path: `/api/cms/posts?down=${down ? 1 : 0}` },
+      (response) => response.resume().on("end", resolve),
+    )
+      .on("error", reject)
+      .end(),
+  );
+}
+
 /** The sitemap of a build, for `host`: each `<loc>` → its alternates, `hreflang href`. */
 async function sitemapOf(setup: Setup, host = "example.com"): Promise<Record<string, string[]>> {
   const { out, port } = builds.get(setup)!;
@@ -74,18 +93,20 @@ async function sitemapOf(setup: Setup, host = "example.com"): Promise<Record<str
     expect(response.status, response.xml).toBe(200);
     xml = response.xml;
   }
-  return Object.fromEntries(
-    [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, url]) => [
-      /<loc>([^<]*)<\/loc>/.exec(url!)![1]!,
-      [...url!.matchAll(/<xhtml:link rel="alternate" ([^>]*)\/>/g)]
-        .map(([, attrs]) => {
-          const hreflang = /hreflang="([^"]*)"/.exec(attrs!)![1];
-          const href = /href="([^"]*)"/.exec(attrs!)![1];
-          return `${hreflang} ${href}`;
-        })
-        .sort(),
-    ]),
-  );
+  const urls = [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, url]) => [
+    /<loc>([^<]*)<\/loc>/.exec(url!)![1]!,
+    [...url!.matchAll(/<xhtml:link rel="alternate" ([^>]*)\/>/g)]
+      .map(([, attrs]) => {
+        const hreflang = /hreflang="([^"]*)"/.exec(attrs!)![1];
+        const href = /href="([^"]*)"/.exec(attrs!)![1];
+        return `${hreflang} ${href}`;
+      })
+      .sort(),
+  ]);
+  const sitemap = Object.fromEntries(urls);
+  // Every URL once: a second <url> with the same <loc> would vanish from the object.
+  expect(Object.keys(sitemap), "unique <loc>s").toHaveLength(urls.length);
+  return sitemap;
 }
 
 beforeAll(async () => {
@@ -118,131 +139,186 @@ beforeAll(async () => {
       continue;
     }
     const port = await freePort();
+    // The source reads its mode at run time (the recipe's constants, by mode).
     const child = spawn(process.execPath, [join(out, ".output/server/index.mjs")], {
-      env: { ...env, PORT: String(port), HOST: "127.0.0.1" },
-      stdio: "ignore",
+      env: { ...env, PORT: String(port), HOST: "127.0.0.1", COMVI_FIXTURE_MODE: mode },
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    builds.set(setup, { out, port, child });
+    // What the server prints: the source's warnings.
+    const output: string[] = [];
+    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => output.push(chunk));
+    child.stderr!.setEncoding("utf8").on("data", (chunk: string) => output.push(chunk));
+    builds.set(setup, { out, port, child, output });
     await vi.waitFor(() => fetch(`http://127.0.0.1:${port}/robots.txt`), {
       timeout: 30_000,
       interval: 100,
     });
   }
-}, 600_000);
+}, 900_000);
 
 afterAll(() => {
   for (const { out, child } of builds.values()) {
     child?.kill();
     rmSync(out, { recursive: true, force: true });
   }
-  // Nuxt's, jiti's and Nuxt Sitemap's caches, which the build writes next to the fixture's config.
+  // Nuxt's, jiti's and Nuxt Sitemap's caches, which the build writes next to the fixture's
+  // config, and the `dist` link `nuxt generate` leaves there.
   rmSync(join(fixture, "node_modules"), { recursive: true, force: true });
+  rmSync(join(fixture, "dist"), { recursive: true, force: true });
 });
 
-// The alternates of each page in the fixture, by routing mode. `/pricing` is `false` in `fr`.
-const PREFIXED = {
-  home: ["de https://example.com/de", "en https://example.com/en", "fr https://example.com/fr"],
-  about: [
-    "de https://example.com/de/ueber-uns",
-    "en https://example.com/en/about",
-    "fr https://example.com/fr/a-propos",
-  ],
-  pricing: ["de https://example.com/de/pricing", "en https://example.com/en/pricing"],
-  hello: [
-    "de https://example.com/de/artikel/hallo",
-    "en https://example.com/en/blog/hello",
-    "fr https://example.com/fr/blog/bonjour",
-  ],
-  launch: [
-    "de https://example.com/de/artikel/start",
-    "en https://example.com/en/blog/launch",
-    "fr https://example.com/fr/blog/lancement",
-  ],
-};
-const xDefault = (alternates: string[], en: string) => [...alternates, `x-default ${en}`].sort();
+/** Each URL of a page → the page's alternates. */
+const page = (urls: string[], alternates: string[]) =>
+  Object.fromEntries(urls.map((url) => [url, alternates]));
 
-const ALWAYS = {
-  "https://example.com/en": xDefault(PREFIXED.home, "https://example.com/en"),
-  "https://example.com/de": xDefault(PREFIXED.home, "https://example.com/en"),
-  "https://example.com/fr": xDefault(PREFIXED.home, "https://example.com/en"),
-  "https://example.com/en/about": xDefault(PREFIXED.about, "https://example.com/en/about"),
-  "https://example.com/de/ueber-uns": xDefault(PREFIXED.about, "https://example.com/en/about"),
-  "https://example.com/fr/a-propos": xDefault(PREFIXED.about, "https://example.com/en/about"),
-  "https://example.com/en/pricing": xDefault(PREFIXED.pricing, "https://example.com/en/pricing"),
-  "https://example.com/de/pricing": xDefault(PREFIXED.pricing, "https://example.com/en/pricing"),
-  "https://example.com/en/blog/hello": xDefault(
-    PREFIXED.hello,
-    "https://example.com/en/blog/hello",
+// `localePrefix: "always"`. `/pricing` is `false` in `fr`.
+const ALWAYS_HOME = page(
+  ["https://example.com/en", "https://example.com/de", "https://example.com/fr"],
+  [
+    "de https://example.com/de",
+    "en https://example.com/en",
+    "fr https://example.com/fr",
+    "x-default https://example.com/en",
+  ],
+);
+const ALWAYS_PAGES = {
+  ...ALWAYS_HOME,
+  ...page(
+    [
+      "https://example.com/en/about",
+      "https://example.com/de/ueber-uns",
+      "https://example.com/fr/a-propos",
+    ],
+    [
+      "de https://example.com/de/ueber-uns",
+      "en https://example.com/en/about",
+      "fr https://example.com/fr/a-propos",
+      "x-default https://example.com/en/about",
+    ],
   ),
-  "https://example.com/de/artikel/hallo": xDefault(
-    PREFIXED.hello,
-    "https://example.com/en/blog/hello",
+  ...page(
+    ["https://example.com/en/pricing", "https://example.com/de/pricing"],
+    [
+      "de https://example.com/de/pricing",
+      "en https://example.com/en/pricing",
+      "x-default https://example.com/en/pricing",
+    ],
   ),
-  "https://example.com/fr/blog/bonjour": xDefault(
-    PREFIXED.hello,
-    "https://example.com/en/blog/hello",
+  ...page(
+    [
+      "https://example.com/en/blog/hello",
+      "https://example.com/de/artikel/hallo",
+      "https://example.com/fr/blog/bonjour",
+    ],
+    [
+      "de https://example.com/de/artikel/hallo",
+      "en https://example.com/en/blog/hello",
+      "fr https://example.com/fr/blog/bonjour",
+      "x-default https://example.com/en/blog/hello",
+    ],
   ),
-  "https://example.com/en/blog/launch": xDefault(
-    PREFIXED.launch,
-    "https://example.com/en/blog/launch",
-  ),
-  "https://example.com/de/artikel/start": xDefault(
-    PREFIXED.launch,
-    "https://example.com/en/blog/launch",
-  ),
-  "https://example.com/fr/blog/lancement": xDefault(
-    PREFIXED.launch,
-    "https://example.com/en/blog/launch",
+  ...page(
+    [
+      "https://example.com/en/blog/launch",
+      "https://example.com/de/artikel/start",
+      "https://example.com/fr/blog/lancement",
+    ],
+    [
+      "de https://example.com/de/artikel/start",
+      "en https://example.com/en/blog/launch",
+      "fr https://example.com/fr/blog/lancement",
+      "x-default https://example.com/en/blog/launch",
+    ],
   ),
 };
+const ALWAYS_CONTACT = page(
+  [
+    "https://example.com/en/contact",
+    "https://example.com/de/contact",
+    "https://example.com/fr/contact",
+  ],
+  [
+    "de https://example.com/de/contact",
+    "en https://example.com/en/contact",
+    "fr https://example.com/fr/contact",
+    "x-default https://example.com/en/contact",
+  ],
+);
 
-const AS_NEEDED_HOME = [
-  "de https://example.com/de",
-  "en https://example.com/",
-  "fr https://example.com/fr",
-  "x-default https://example.com/",
-];
-const AS_NEEDED_ABOUT = [
-  "de https://example.com/de/ueber-uns",
-  "en https://example.com/about",
-  "fr https://example.com/fr/a-propos",
-  "x-default https://example.com/about",
-];
-const AS_NEEDED_PRICING = [
-  "de https://example.com/de/pricing",
-  "en https://example.com/pricing",
-  "x-default https://example.com/pricing",
-];
-const AS_NEEDED_HELLO = [
-  "de https://example.com/de/artikel/hallo",
-  "en https://example.com/blog/hello",
-  "fr https://example.com/fr/blog/bonjour",
-  "x-default https://example.com/blog/hello",
-];
-const AS_NEEDED_LAUNCH = [
-  "de https://example.com/de/artikel/start",
-  "en https://example.com/blog/launch",
-  "fr https://example.com/fr/blog/lancement",
-  "x-default https://example.com/blog/launch",
-];
-const AS_NEEDED = {
-  "https://example.com/": AS_NEEDED_HOME,
-  "https://example.com/de": AS_NEEDED_HOME,
-  "https://example.com/fr": AS_NEEDED_HOME,
-  "https://example.com/about": AS_NEEDED_ABOUT,
-  "https://example.com/de/ueber-uns": AS_NEEDED_ABOUT,
-  "https://example.com/fr/a-propos": AS_NEEDED_ABOUT,
-  "https://example.com/pricing": AS_NEEDED_PRICING,
-  "https://example.com/de/pricing": AS_NEEDED_PRICING,
-  "https://example.com/blog/hello": AS_NEEDED_HELLO,
-  "https://example.com/de/artikel/hallo": AS_NEEDED_HELLO,
-  "https://example.com/fr/blog/bonjour": AS_NEEDED_HELLO,
-  "https://example.com/blog/launch": AS_NEEDED_LAUNCH,
-  "https://example.com/de/artikel/start": AS_NEEDED_LAUNCH,
-  "https://example.com/fr/blog/lancement": AS_NEEDED_LAUNCH,
+// `localePrefix: "as-needed"`.
+const AS_NEEDED_PAGES = {
+  ...page(
+    ["https://example.com/", "https://example.com/de", "https://example.com/fr"],
+    [
+      "de https://example.com/de",
+      "en https://example.com/",
+      "fr https://example.com/fr",
+      "x-default https://example.com/",
+    ],
+  ),
+  ...page(
+    [
+      "https://example.com/about",
+      "https://example.com/de/ueber-uns",
+      "https://example.com/fr/a-propos",
+    ],
+    [
+      "de https://example.com/de/ueber-uns",
+      "en https://example.com/about",
+      "fr https://example.com/fr/a-propos",
+      "x-default https://example.com/about",
+    ],
+  ),
+  ...page(
+    ["https://example.com/pricing", "https://example.com/de/pricing"],
+    [
+      "de https://example.com/de/pricing",
+      "en https://example.com/pricing",
+      "x-default https://example.com/pricing",
+    ],
+  ),
+  ...page(
+    [
+      "https://example.com/blog/hello",
+      "https://example.com/de/artikel/hallo",
+      "https://example.com/fr/blog/bonjour",
+    ],
+    [
+      "de https://example.com/de/artikel/hallo",
+      "en https://example.com/blog/hello",
+      "fr https://example.com/fr/blog/bonjour",
+      "x-default https://example.com/blog/hello",
+    ],
+  ),
+  ...page(
+    [
+      "https://example.com/blog/launch",
+      "https://example.com/de/artikel/start",
+      "https://example.com/fr/blog/lancement",
+    ],
+    [
+      "de https://example.com/de/artikel/start",
+      "en https://example.com/blog/launch",
+      "fr https://example.com/fr/blog/lancement",
+      "x-default https://example.com/blog/launch",
+    ],
+  ),
 };
+const AS_NEEDED_CONTACT = page(
+  [
+    "https://example.com/contact",
+    "https://example.com/de/contact",
+    "https://example.com/fr/contact",
+  ],
+  [
+    "de https://example.com/de/contact",
+    "en https://example.com/contact",
+    "fr https://example.com/fr/contact",
+    "x-default https://example.com/contact",
+  ],
+);
 
-// `example.com` serves `en` (its default) and `fr`, `example.de` serves `de`.
+// `domains`: `example.com` serves `en` (its default) and `fr`, `example.de` serves `de`.
 const DOMAINS_HOME = [
   "de https://example.de/",
   "en https://example.com/",
@@ -272,26 +348,60 @@ const DOMAINS_LAUNCH = [
   "fr https://example.com/fr/blog/lancement",
   "x-default https://example.com/blog/launch",
 ];
+const EXAMPLE_DE = {
+  "https://example.de/": DOMAINS_HOME,
+  "https://example.de/ueber-uns": DOMAINS_ABOUT,
+  "https://example.de/pricing": DOMAINS_PRICING,
+  "https://example.de/artikel/hallo": DOMAINS_HELLO,
+  "https://example.de/artikel/start": DOMAINS_LAUNCH,
+};
 
 describe("Nuxt Sitemap with prerendered pages and no options", () => {
   it("localePrefix always, nuxt build with the crawler → every URL of every locale, with the alternates the page has", async () => {
     const sitemap = await sitemapOf("always-build");
 
-    expect(sitemap).toEqual(ALWAYS);
+    expect(sitemap).toEqual({ ...ALWAYS_PAGES, ...ALWAYS_CONTACT });
   });
 
   it("localePrefix as-needed, nuxt generate → every URL of every locale, with the alternates the page has", async () => {
     const sitemap = await sitemapOf("as-needed-generate");
 
-    expect(sitemap).toEqual(AS_NEEDED);
+    expect(sitemap).toEqual({ ...AS_NEEDED_PAGES, ...AS_NEEDED_CONTACT });
   });
 });
 
 describe("Nuxt Sitemap with server-rendered pages and the recipe's source", () => {
-  it("localePrefix as-needed → every URL of every locale, with the alternates the page has", async () => {
+  // First, on a cold cache: a good build is cached, and would be served after the CMS fails.
+  it("the CMS fails → an empty sitemap, not cached: the next request has every URL", async () => {
+    await setCmsDown("as-needed-source", true);
+    const failed = await sitemapOf("as-needed-source");
+    await setCmsDown("as-needed-source", false);
+
+    const next = await sitemapOf("as-needed-source");
+
+    expect(failed).toEqual({});
+    expect(next).toEqual(AS_NEEDED_PAGES);
+  });
+
+  it("a deleted post and an old URL that redirects → left out, each with a warning on the server", async () => {
+    await sitemapOf("as-needed-source");
+
+    const output = builds.get("as-needed-source")!.output!.join("");
+
+    expect(output).toContain("[sitemap] https://example.com/blog/gone answered 404: left out");
+    expect(output).toContain("[sitemap] https://example.com/old answered 301: left out");
+  });
+
+  it("localePrefix always → every URL of the listed pages, without the redirect, the deleted post or /contact", async () => {
+    const sitemap = await sitemapOf("always-source");
+
+    expect(sitemap).toEqual(ALWAYS_PAGES);
+  });
+
+  it("localePrefix as-needed → every URL of the listed pages, without the redirect, the deleted post or /contact", async () => {
     const sitemap = await sitemapOf("as-needed-source");
 
-    expect(sitemap).toEqual(AS_NEEDED);
+    expect(sitemap).toEqual(AS_NEEDED_PAGES);
   });
 
   it("domains, on example.com → the URLs of en and fr, with alternates on each locale's domain", async () => {
@@ -310,15 +420,15 @@ describe("Nuxt Sitemap with server-rendered pages and the recipe's source", () =
     });
   });
 
+  it("domains, Host in mixed case, asked first → the URLs of example.de", async () => {
+    const sitemap = await sitemapOf("domains-source", "Example.DE");
+
+    expect(sitemap).toEqual(EXAMPLE_DE);
+  });
+
   it("domains, on example.de → the URLs of de, with alternates on each locale's domain", async () => {
     const sitemap = await sitemapOf("domains-source", "example.de");
 
-    expect(sitemap).toEqual({
-      "https://example.de/": DOMAINS_HOME,
-      "https://example.de/ueber-uns": DOMAINS_ABOUT,
-      "https://example.de/pricing": DOMAINS_PRICING,
-      "https://example.de/artikel/hallo": DOMAINS_HELLO,
-      "https://example.de/artikel/start": DOMAINS_LAUNCH,
-    });
+    expect(sitemap).toEqual(EXAMPLE_DE);
   });
 });

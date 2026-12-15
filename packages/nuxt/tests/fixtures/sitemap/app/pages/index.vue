@@ -9,6 +9,7 @@ const slugs = computed(() => posts.map((post) => post[locale.value as keyof type
   <h1>{{ t("home") }}</h1>
   <NuxtLinkLocale to="/about">about</NuxtLinkLocale>
   <NuxtLinkLocale to="/pricing">pricing</NuxtLinkLocale>
+  <NuxtLinkLocale to="/contact">contact</NuxtLinkLocale>
   <NuxtLinkLocale v-for="slug in slugs" :key="slug" :to="`/blog/${slug}`">{{
     slug
   }}</NuxtLinkLocale>
