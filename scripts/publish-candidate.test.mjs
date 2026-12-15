@@ -348,7 +348,13 @@ const registry = process.env.FAKE_NPM_REGISTRY;
 fs.appendFileSync(path.join(registry, "calls.log"), argv.join(" ") + "\\n");
 const stateFile = path.join(registry, "state.json");
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
+// Written whole and renamed into place: a reader (the test, or a \`npm view\` the CLI left running
+// at its deadline) never sees a half-written file.
+const save = () => {
+  const tmp = stateFile + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, stateFile);
+};
 const listed = (env) => (process.env[env] || "").split(",").filter(Boolean);
 const split = (spec) => [spec.slice(0, spec.lastIndexOf("@")), spec.slice(spec.lastIndexOf("@") + 1)];
 const e404 = () => {
@@ -621,7 +627,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         delete pkg.staged[version];
       }
     }
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   /**
    * The whole path as the owner drives it: stage, approve on npm whatever
@@ -662,6 +668,12 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         .map(([ref, sha]) => [ref.replace("refs/tags/", ""), sha]),
     );
   const state = () => JSON.parse(fs.readFileSync(path.join(registry, "state.json"), "utf8"));
+  /** Replace the registry's state whole (renamed into place, as the fake npm writes it). */
+  const writeState = (next) => {
+    const tmp = path.join(registry, "state.json.test.tmp");
+    fs.writeFileSync(tmp, JSON.stringify(next));
+    fs.renameSync(tmp, path.join(registry, "state.json"));
+  };
   const distTags = (p) => state()[`@comvi/${p}`].tags;
   /** The SRI integrity of the local candidate's tarball of `p`. */
   const integrity = (p) => sri(path.join(dir, `comvi-${p}-0.5.0.tgz`));
@@ -680,7 +692,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     next[`@comvi/${p}`].versions.push("0.5.0");
     next[`@comvi/${p}`].integrity = { "0.5.0": bytes };
     Object.assign(next[`@comvi/${p}`].tags, tags);
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   const npmCalls = () =>
     fs.existsSync(path.join(registry, "calls.log"))
@@ -690,7 +702,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
   const patch = (p, edit) => {
     const next = state();
     edit(next[`@comvi/${p}`]);
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   /**
    * Pack the candidate again with different bytes at the same versions (what
