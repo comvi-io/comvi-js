@@ -502,10 +502,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   for (const n of o.namespaces || [D]) cnt[n] = 1;
   const act = () => Object.keys(cnt).filter((n) => cnt[n]);
   /**
-   * Development: namespaces whose idle read was warned about (once each, per instance); and,
-   * as `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet.
+   * Development: namespaces whose idle read was warned about (once each, per instance).
    */
   const idle = new Set<string>();
+  /** Development: namespaces a render declared (`Core.p`) that no hold has followed yet. */
+  const dec = new Set<string>();
+  /** Development: per-call locale warnings printed, by canonical locale and namespace. */
+  const pcw = new Set<string>();
   const downs: (void | (() => void))[] = [];
   let chains: Record<string, Chain> = N();
   let nch = 0;
@@ -739,6 +742,54 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     // An empty namespace is the default one (`i18n.ns("")`, `useI18n("")` and its `<T>`).
     n ||= D;
     const ch = chain(l);
+    // Development: a per-call locale (not the one on screen) whose own chain has no catalog of the
+    // namespace in place or in flight, whose own load did not fail (a failed requested locale
+    // has been reported; a silently failed parent does not count), and which the instance does
+    // not load: with a loader, the instance loads the chain of its locale for a namespace that
+    // is active or declared. `t()` reads only what is in place, so nothing will fill it. Once
+    // per instance, canonical locale and namespace, kept apart from `idle`.
+    let pc: unknown;
+    if (__DEV__ && l != s.locale) {
+      // The failure keys name the locale as requested; the dedup key its canonical tag.
+      const id = ch[0][0] + K + n;
+      const dk = ch[0][1] + K + n;
+      if (pcw.has(dk)) pc = 1;
+      else {
+        const own = ch.slice(0, ch.o);
+        // A pair a server handover carries as failed is settled: nothing to warn about, and the
+        // generic idle warning stays silent too (`pc`).
+        if (s.x?.includes(id)) pc = 1;
+        else if (
+          (pc =
+            !own.some((x) => s.c[n]?.[x[0]] || s.ld.includes(x[0] + K + n)) &&
+            !bad.has(id) &&
+            // An active or declared namespace is loaded for the chain of the locale on screen:
+            // a locale of the call's own chain in it that has not failed will bring a catalog.
+            !(
+              load &&
+              (cnt[n] || dec.has(n)) &&
+              own.some(
+                (x) =>
+                  !bad.has(x[0] + K + n) &&
+                  !s.x?.includes(x[0] + K + n) &&
+                  chain(s.locale).some((y) => y[0] == x[0]),
+              )
+            ))
+        ) {
+          pcw.add(dk);
+          const q = JSON.stringify;
+          console.warn(
+            `[${reporter()}] "${key}" is read with the locale "${l}" (namespace "${n}"), which has no catalog and which nothing loads: t() reads only catalogs already in place. ` +
+              (n == D
+                ? `Put the catalog in the \`messages\` option or call i18n.add(${q(l)}, catalog)`
+                : `Put the catalog in the \`catalogs\` option (catalogs[${q(n)}][${q(l)}]) or call i18n.add(${q(l)}, catalog, ${q(n)})`) +
+              (load
+                ? `, or name "${l}" in \`fallbackLocale\` while the namespace is loaded for the locale on screen`
+                : ""),
+          );
+        }
+      }
+    }
     const i = look(s, key, n, ch);
     if (i >= 0) {
       // A fallback locale answered: no report, a development warning once per
@@ -763,9 +814,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // `ns` declared until its hold (`Core.p`). Checked again after the render's task (a
       // timer): a component's hold lands at its commit or mount, after the render that read —
       // a `<T ns>` beside `useI18n(ns)` is not idle. Once per instance and namespace.
-      if (__DEV__ && !idle.has(n)) {
+      if (__DEV__ && !pc && !idle.has(n)) {
         const q = (s: State) =>
-          (!load || (!cnt[n] && !idle.has(K + n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
+          (!load || (!cnt[n] && !dec.has(n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
           !chain(l).some((x) => s.c[n]?.[x[0]] || bad.has(x[0] + K + n));
         if (q(s)) {
           idle.add(n);
@@ -1059,7 +1110,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     k: cnt,
     b: bad,
     h: (n, a = 1) => {
-      if (__DEV__) idle.delete(K + n);
+      if (__DEV__) dec.delete(n);
       void use(n, 0, 1);
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
@@ -1094,7 +1145,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     L: sw,
     n: (l, n, m) => fm(l, m, n),
   };
-  if (__DEV__) c.p = (n) => void (cnt[n] || idle.add(K + n));
+  if (__DEV__) c.p = (n) => void (cnt[n] || dec.add(n));
   CORE.set(i18n, c);
 
   // The marking hook's setter, for `devtools()` only.
