@@ -119,7 +119,7 @@ describe("comvi.i18n in layers: the first one found wins", () => {
 
   it("none anywhere: the app runs without a factory", async () => {
     expect(await setup([layer("app", false), layer("base", false)])).toContain(
-      "const factory = () => ({});",
+      "export const options = () => ({});",
     );
   });
 

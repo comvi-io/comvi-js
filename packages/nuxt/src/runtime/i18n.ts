@@ -6,7 +6,7 @@
  * Named re-exports only, one hop from a pure `@comvi/core` subpath; no `export *`, and no
  * `createI18n`: the module creates the instance.
  */
-import type { I18nOptionsFactory } from "../types";
+import type { I18nOptionsContext, I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
 
 export { cdn, api, createCatalogStore } from "@comvi/core/cdn";
 export { devtools } from "@comvi/core/devtools";
@@ -20,7 +20,7 @@ export {
   displayName,
 } from "@comvi/core/format";
 export type { Loader, Plugin, I18nError, OnError } from "@comvi/core";
-export type { I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
+export type { I18nOptionsContext, I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
 
 /**
  * Types the default export of `comvi.i18n.ts`: the factory comes back unchanged. The
@@ -37,4 +37,9 @@ export type { I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
  * }));
  * ```
  */
-export const defineI18nOptions = (factory: I18nOptionsFactory): I18nOptionsFactory => factory;
+export const defineI18nOptions = (
+  factory: (
+    event: Parameters<I18nOptionsFactory>[0],
+    context: I18nOptionsContext,
+  ) => NuxtI18nFileOptions,
+): I18nOptionsFactory => factory as I18nOptionsFactory;

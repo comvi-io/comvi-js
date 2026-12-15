@@ -261,15 +261,21 @@ export type NuxtI18nFileOptions = Pick<I18nOptions, "loader" | "onError" | "miss
  */
 export type I18nOptionsFactory = (
   event: H3Event | undefined,
-  context: {
-    /**
-     * The catalogs of `comvi.catalogs.dir`, keyed as `cdn()`'s `fallback`: `"<locale>"` for
-     * the `default` namespace, `"<locale>:<namespace>"` for the others. Each returns the
-     * catalog. Empty without `comvi.catalogs`.
-     */
-    catalogs: Readonly<Record<string, CdnFallback>>;
-  },
+  context?: I18nOptionsContext,
 ) => NuxtI18nFileOptions;
+
+/**
+ * The second argument of the `comvi.i18n.ts` factory. The module always passes it; it is
+ * optional in {@link I18nOptionsFactory} so a call with the event alone still type-checks.
+ */
+export interface I18nOptionsContext {
+  /**
+   * The catalogs of `comvi.catalogs.dir`, keyed as `cdn()`'s `fallback`:
+   * `"<locale>:<namespace>"` for every catalog, the `default` namespace included. Each returns
+   * the catalog. Empty without `comvi.catalogs`.
+   */
+  readonly catalogs: Readonly<Record<string, CdnFallback>>;
+}
 
 /**
  * `localeDetection` as the module bakes it into the build (`#build/comvi.routing`): the shared

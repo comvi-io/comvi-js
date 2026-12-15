@@ -82,6 +82,12 @@ describe("a production build with comvi.catalogs and no comvi.i18n.ts", () => {
     },
   );
 
+  it("the catalogs → as many chunks as catalogs, none shared", () => {
+    const files = new Set(["Home [en]", "Home [uk]", "Account [en]"].flatMap(chunksWith));
+
+    expect(files.size).toBe(3);
+  });
+
   it.each(["", "uk", "account"])("page /%s → no hint to any catalog chunk", (path) => {
     const catalogs = ["Home [en]", "Home [uk]", "Account [en]"].flatMap(chunksWith);
     const html = page(path);

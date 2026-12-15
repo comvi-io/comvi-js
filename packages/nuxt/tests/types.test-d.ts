@@ -4,6 +4,7 @@ import type { Loader, OnError, Plugin } from "@comvi/core";
 import type {
   NuxtI18nOptions,
   I18nOptionsFactory,
+  I18nOptionsContext,
   NuxtI18nFileOptions,
   LocaleObject,
 } from "../src/types";
@@ -86,6 +87,18 @@ describe("comvi.catalogs and the factory's catalogs", () => {
       expectTypeOf(catalogs).toEqualTypeOf<Readonly<Record<string, CdnFallback>>>();
       return { loader: cdn("https://cdn.example.com", { fallback: catalogs }) };
     });
+  });
+
+  it("the factory called with the event alone → still type-checks (0.8.0 callers)", () => {
+    const options = defineI18nOptions(() => ({}))(undefined);
+
+    expectTypeOf(options).toEqualTypeOf<NuxtI18nFileOptions>();
+  });
+
+  it("a factory typed as I18nOptionsFactory, one parameter → assignable", () => {
+    const factory: I18nOptionsFactory = (event) => ({ onError: () => void event });
+
+    expectTypeOf(factory).parameter(1).toEqualTypeOf<I18nOptionsContext | undefined>();
   });
 });
 

@@ -6,8 +6,10 @@
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import path, { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cdn } from "@comvi/core/cdn";
+import { isWithin } from "../src/catalogs";
 
 type Template = { filename: string; getContents: () => string };
 
@@ -49,13 +51,14 @@ function project(files: Record<string, unknown>): string {
   return root;
 }
 
-function nuxtAt(root: string, dev = false) {
+function nuxtAt(root: string, dev = false, prepare = false) {
   const hooks: Record<string, ((...args: any[]) => unknown)[]> = {};
   return {
     hooks,
     hook: (name: string, fn: (...args: any[]) => unknown) => (hooks[name] ??= []).push(fn),
     options: {
       dev,
+      _prepare: prepare,
       runtimeConfig: { public: {} },
       srcDir: join(root, "app"),
       rootDir: root,
@@ -200,7 +203,7 @@ describe("comvi.catalogs with comvi.i18n.ts", () => {
 
     const catalogs = options(undefined).onError();
 
-    expect(Object.keys(catalogs).sort()).toEqual(["en", "en:account", "uk"]);
+    expect(Object.keys(catalogs).sort()).toEqual(["en:account", "en:default", "uk:default"]);
     expect(await catalogs["en:account"]()).toEqual({ title: "Account" });
   });
 
@@ -340,13 +343,19 @@ describe("comvi.catalogs: build-time checks", () => {
 });
 
 describe("comvi.catalogs in nuxt dev", () => {
-  async function dev() {
-    const root = project(CATALOGS);
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function dev(files: Record<string, unknown> = CATALOGS) {
+    const root = project(files);
     const nuxt = await setup(root, { catalogs: { dir: "./i18n/locales" } }, nuxtAt(root, true));
     const reload = vi.fn(async (_name: string) => {});
     for (const fn of nuxt.hooks["nitro:init"]!) fn({ hooks: { callHook: reload } });
-    const watch = async (event: string, path: string) => {
-      for (const fn of nuxt.hooks["builder:watch"]!) await fn(event, path);
+    /** File events as Nuxt sends them, then the module's 100 ms wait. */
+    const watch = async (...events: [string, string][]) => {
+      for (const [event, file] of events)
+        for (const fn of nuxt.hooks["builder:watch"]!) fn(event, file);
+      await vi.advanceTimersByTimeAsync(100);
     };
     return { root, nuxt, watch, reload };
   }
@@ -355,7 +364,8 @@ describe("comvi.catalogs in nuxt dev", () => {
     const { root, watch } = await dev();
     writeFileSync(join(root, "i18n/locales/account/uk.json"), JSON.stringify({ title: "Кабінет" }));
 
-    await watch("add", join(root, "i18n/locales/account/uk.json"));
+    await watch(["add", join(root, "i18n/locales/account/uk.json")]);
+    vi.useRealTimers();
     const { options } = await evaluate(root);
 
     expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
@@ -367,50 +377,87 @@ describe("comvi.catalogs in nuxt dev", () => {
 
   it("a catalog added → Nitro rebuilds, so its #comvi/options has it too", async () => {
     const { root, watch, reload } = await dev();
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
 
-    await watch("add", join(root, "i18n/locales/de.json"));
+    await watch(["add", join(root, "i18n/locales/de.json")]);
 
     expect(reload.mock.calls).toEqual([["rollup:reload"]]);
   });
 
-  it("a catalog edited → no Nitro rebuild from the module", async () => {
+  it("a catalog removed → generated again and Nitro rebuilds", async () => {
+    const { root, watch, reload } = await dev();
+    rmSync(join(root, "i18n/locales/uk.json"));
+
+    await watch(["unlink", join(root, "i18n/locales/uk.json")]);
+
+    expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("files written over 50 ms (comvi pull) → one update, one Nitro rebuild", async () => {
+    const { root, nuxt, reload } = await dev();
+    const send = (file: string) => {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      writeFileSync(join(root, file), "{}");
+      for (const fn of nuxt.hooks["builder:watch"]!) fn("add", join(root, file));
+    };
+
+    for (let i = 0; i < 5; i++) {
+      send(`i18n/locales/ns${i}/en.json`);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("an add event whose scan finds the same map → nothing generated", async () => {
     const { root, watch, reload } = await dev();
 
-    await watch("change", join(root, "i18n/locales/uk.json"));
+    await watch(["add", join(root, "i18n/locales/uk.json")]);
 
+    expect(kit.updateTemplates).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("a catalog removed → the options module is generated again", async () => {
-    const { root, watch } = await dev();
-
-    await watch("unlink", join(root, "i18n/locales/uk.json"));
-
-    expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
-  });
-
   it("a catalog edited → nothing generated (Vite updates the import)", async () => {
-    const { root, watch } = await dev();
+    const { root, watch, reload } = await dev();
 
-    await watch("change", join(root, "i18n/locales/uk.json"));
+    await watch(["change", join(root, "i18n/locales/uk.json")]);
 
     expect(kit.updateTemplates).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("a file added elsewhere → nothing generated", async () => {
     const { root, watch } = await dev();
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
 
-    await watch("add", join(root, "app/pages/index.vue"));
+    await watch(["add", join(root, "app/pages/index.vue")]);
 
     expect(kit.updateTemplates).not.toHaveBeenCalled();
   });
 
   it("a path relative to srcDir → read against srcDir", async () => {
-    const { watch } = await dev();
+    const { root, watch } = await dev();
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
 
-    await watch("add", "../i18n/locales/de.json");
+    await watch(["add", "../i18n/locales/de.json"]);
 
     expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
+  });
+
+  it("a scan that fails (a duplicate added) → logged, no unhandled rejection", async () => {
+    const { root, watch } = await dev();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mkdirSync(join(root, "i18n/locales/default"));
+    writeFileSync(join(root, "i18n/locales/default/en.json"), "{}");
+
+    await watch(["add", join(root, "i18n/locales/default/en.json")]);
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("two catalogs of namespace"));
+    expect(kit.updateTemplates).not.toHaveBeenCalled();
   });
 
   it("a directory outside srcDir → added to Nuxt's watched paths", async () => {
@@ -427,5 +474,220 @@ describe("comvi.catalogs in nuxt dev", () => {
     const nuxt = await setup(root, { catalogs: { dir: "./app/locales" } }, nuxtAt(root, true));
 
     expect(nuxt.options.watch).toEqual([]);
+  });
+});
+
+describe("isWithin: Windows paths", () => {
+  it.each([
+    ["C:\\app", "C:\\app\\i18n\\en.json", true],
+    ["C:\\app", "C:\\app", true],
+    ["C:\\app", "C:\\other\\en.json", false],
+    ["C:\\app", "D:\\app\\en.json", false],
+    ["C:\\app", "C:\\app..x\\en.json", false],
+  ])("%s holds %s → %s", (dir, file, expected) => {
+    const inside = isWithin(dir, file, path.win32);
+
+    expect(inside).toBe(expected);
+  });
+});
+
+describe("comvi.catalogs: keys, locales and file names", () => {
+  /** A fetch that always fails, so cdn() answers from its fallback. */
+  const down = (async () => {
+    throw new Error("network down");
+  }) as unknown as typeof fetch;
+
+  it.each([["default" as const], [false as const], ["common" as const]])(
+    "cdn() with root %s and the factory's catalogs as fallback → the bundled default catalog",
+    async (root) => {
+      const dir = project(CATALOGS);
+      kit.findPath.mockImplementation(async (specifier, { cwd }) =>
+        specifier === "./comvi.i18n" && cwd === join(dir, "app")
+          ? join(dir, "app/comvi.i18n.mjs")
+          : null,
+      );
+      mkdirSync(join(dir, "app"), { recursive: true });
+      writeFileSync(
+        join(dir, "app/comvi.i18n.mjs"),
+        `export default (event, { catalogs }) => ({ onError: () => catalogs });\n`,
+      );
+      await setup(dir, { catalogs: { dir: "./i18n/locales" } });
+      const { options } = await evaluate(dir);
+      const loader = cdn("https://cdn.example.com/i18n", {
+        root,
+        fetch: down,
+        fallback: options(undefined).onError(),
+      });
+
+      const catalog = await loader("uk", "default", new AbortController().signal);
+
+      expect(catalog).toEqual({ title: "Головна" });
+    },
+  );
+
+  it('cdn() fallback with root "common" → the bundled catalog of namespace common', async () => {
+    const dir = project({ ...CATALOGS, "i18n/locales/common/en.json": { a: "Common" } });
+    kit.findPath.mockImplementation(async (specifier, { cwd }) =>
+      specifier === "./comvi.i18n" && cwd === join(dir, "app")
+        ? join(dir, "app/comvi.i18n.mjs")
+        : null,
+    );
+    mkdirSync(join(dir, "app"), { recursive: true });
+    writeFileSync(
+      join(dir, "app/comvi.i18n.mjs"),
+      `export default (event, { catalogs }) => ({ onError: () => catalogs });\n`,
+    );
+    await setup(dir, { catalogs: { dir: "./i18n/locales" } });
+    const { options } = await evaluate(dir);
+    const loader = cdn("https://cdn.example.com/i18n", {
+      root: "common",
+      fetch: down,
+      fallback: options(undefined).onError(),
+    });
+
+    const catalog = await loader("en", "common", new AbortController().signal);
+
+    expect(catalog).toEqual({ a: "Common" });
+  });
+
+  it("pt-br.json with the locale pt-BR → loaded under pt-BR", async () => {
+    const root = project({ "i18n/locales/pt-br.json": { title: "Início" } });
+    await setup(root, {
+      locales: ["en", "pt-BR"],
+      defaultLocale: "pt-BR",
+      catalogs: { dir: "./i18n/locales" },
+    });
+    const { options } = await evaluate(root);
+
+    const catalog = await options(undefined).loader("pt-BR", "default");
+
+    expect(catalog).toEqual({ title: "Início" });
+  });
+
+  it("pt-br.json beside pt-BR.json → a setup error naming both", async () => {
+    const root = project({
+      "i18n/locales/pt-br.json": {},
+      "i18n/locales/account/en.json": {},
+      "i18n/locales/pt_BR.json": {},
+    });
+
+    const run = setup(root, {
+      locales: ["pt-BR"],
+      defaultLocale: "pt-BR",
+      catalogs: { dir: "./i18n/locales" },
+    });
+
+    await expect(run).rejects.toThrow(
+      `two catalogs of namespace "default", locale "pt-BR": ${join(root, "i18n/locales/pt-br.json")} and ${join(root, "i18n/locales/pt_BR.json")}. Keep one.`,
+    );
+  });
+
+  it("a locale file named __proto__.json → valid code, the catalog under its own key", async () => {
+    const root = project({ ...CATALOGS, "i18n/locales/__proto__.json": { title: "Proto" } });
+    await setup(root, { catalogs: { dir: "./i18n/locales" } });
+    const { options } = await evaluate(root);
+
+    const catalog = await options(undefined).loader("__proto__", "default");
+
+    expect(catalog).toEqual({ title: "Proto" });
+  });
+
+  it("the generated map → frozen", async () => {
+    const root = project({
+      ...CATALOGS,
+      "app/comvi.i18n.mjs": `export default (event, { catalogs }) => ({ onError: () => catalogs });\n`,
+    });
+    kit.findPath.mockImplementation(async (specifier, { cwd }) =>
+      specifier === "./comvi.i18n" && cwd === join(root, "app")
+        ? join(root, "app/comvi.i18n.mjs")
+        : null,
+    );
+    await setup(root, { catalogs: { dir: "./i18n/locales" } });
+    const { options } = await evaluate(root);
+
+    const catalogs = options(undefined).onError();
+
+    expect(Object.isFrozen(catalogs)).toBe(true);
+  });
+
+  it("a factory that returns nothing → the directory's loader", async () => {
+    const root = project({
+      ...CATALOGS,
+      "app/comvi.i18n.mjs": `export default () => undefined;\n`,
+    });
+    kit.findPath.mockImplementation(async (specifier, { cwd }) =>
+      specifier === "./comvi.i18n" && cwd === join(root, "app")
+        ? join(root, "app/comvi.i18n.mjs")
+        : null,
+    );
+    await setup(root, { catalogs: { dir: "./i18n/locales" } });
+    const { options } = await evaluate(root);
+
+    const catalog = await options(undefined).loader("en", "default");
+
+    expect(catalog).toEqual({ title: "Home" });
+  });
+
+  it("a namespace directory named with ':' → a setup error", async () => {
+    const root = project({ ...CATALOGS, "i18n/locales/a:b/en.json": {} });
+
+    const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
+
+    await expect(run).rejects.toThrow(
+      'names the namespace "a:b", and a namespace name cannot contain ":".',
+    );
+  });
+
+  it("a locale file named with ':' → a setup error", async () => {
+    const root = project({ ...CATALOGS, "i18n/locales/en:x.json": {} });
+
+    const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
+
+    await expect(run).rejects.toThrow(
+      'names the locale "en:x", and a locale name cannot contain ":".',
+    );
+  });
+
+  it.each([["#"], ["?"]])("a directory named with %s → a setup error", async (char) => {
+    const root = project({ [`i18n/lo${char}cales/en.json`]: {} });
+
+    const run = setup(root, { catalogs: { dir: `./i18n/lo${char}cales` } });
+
+    await expect(run).rejects.toThrow('contains "#" or "?"');
+  });
+
+  it("a directory named with a space and quotes → loads", async () => {
+    const root = project({ [`i18n/my "loc's"/en.json`]: { title: "Spaced" } });
+    await setup(root, { catalogs: { dir: `./i18n/my "loc's"` } });
+    const { options } = await evaluate(root);
+
+    const catalog = await options(undefined).loader("en", "default");
+
+    expect(catalog).toEqual({ title: "Spaced" });
+  });
+
+  it("an unreadable subdirectory → a setup error, not a smaller map", async () => {
+    const root = project(CATALOGS);
+    const { chmodSync } = await import("node:fs");
+    chmodSync(join(root, "i18n/locales/account"), 0o000);
+
+    const run = setup(root, { catalogs: { dir: "./i18n/locales" } });
+
+    await expect(run).rejects.toThrow("cannot read");
+    chmodSync(join(root, "i18n/locales/account"), 0o755);
+  });
+
+  it("nuxt prepare without the directory → a warning and an empty map", async () => {
+    const root = project({});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await setup(root, { catalogs: { dir: "./i18n/locales" } }, nuxtAt(root, false, true));
+    const { options } = await evaluate(root);
+
+    const load = () => options(undefined).loader("en", "default");
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("The catalog map is empty until it exists."),
+    );
+    expect(load).toThrow("No catalog for en/default");
   });
 });
