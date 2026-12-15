@@ -12,7 +12,7 @@ import {
   extendPages,
   updateTemplates,
 } from "@nuxt/kit";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import { LocalSource, parseWireSchema } from "@comvi/typegen";
@@ -25,6 +25,7 @@ import type {
 } from "./types";
 import { detectionTemplate } from "./locale-options";
 import { setupTypes } from "./typegen";
+import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
   checkRoutingOptions,
   findUnknownRoutingOptionKeys,
@@ -69,8 +70,10 @@ import {
 export type {
   NuxtI18nOptions,
   NuxtI18nTypes,
+  NuxtI18nCatalogs,
   NuxtI18nFileOptions,
   I18nOptionsFactory,
+  I18nOptionsContext,
   LocaleObject,
   LocalePrefixMode,
   LocaleCookieConfig,
@@ -186,6 +189,7 @@ const MODULE_KEYS: readonly string[] = [
   "messages",
   "i18nModule",
   "types",
+  "catalogs",
 ];
 
 /**
@@ -314,6 +318,75 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
                 ? `the schema ${from} (\`comvi.types.from\`) does not have; it has: ${have.join(", ") || "none"}. Fix the name in \`comvi.namespaces\`, or update the schema (\`comvi pull\`) if the namespace is new.`
                 : `the catalogs in ${from} (\`comvi.types.from\`) do not have; they have: ${have.join(", ") || "none"}. Fix the name in \`comvi.namespaces\`, or add the namespace's catalogs to ${from}.`),
           );
+      }
+    }
+
+    // `comvi.catalogs`: the directory is checked here and read again each time the options
+    // module is generated, so a file added in `nuxt dev` is in the next one.
+    const catalogs =
+      options.catalogs === undefined
+        ? undefined
+        : catalogDir(
+            options.catalogs,
+            nuxt.options.rootDir,
+            (nuxt.options as unknown as { _prepare?: boolean })._prepare,
+          );
+    const scan = () => scanCatalogs(catalogs!, [...localeCodes, options.defaultLocale]);
+    if (catalogs) {
+      const found = scan();
+      // A namespace the directory does not have would load nothing: the same typo check as
+      // `comvi.types.from`'s. Inline `messages` provide `default`. An empty directory is a
+      // warning, not a check.
+      const have = new Set(found.map((entry) => entry.ns));
+      if (Object.keys(options.messages ?? {}).length) have.add("default");
+      const unknown = options.namespaces?.filter((ns) => !have.has(ns)) ?? [];
+      if (!found.length && !catalogs.missing)
+        console.warn(`[@comvi/nuxt] comvi.catalogs: no catalogs in ${catalogs.dir}`);
+      else if (found.length && unknown.length)
+        throw new Error(
+          `[@comvi/nuxt] comvi.namespaces: ${unknown.join(", ")} not in ${catalogs.dir}, which has ${[...have].join(", ")}`,
+        );
+      // `nuxt dev`: a catalog added or removed is a new map (an edit is Vite's own update).
+      if (nuxt.options.dev) {
+        // Nitro's `#comvi/options` is generated again when Nitro rebuilds, which a new file
+        // does not start: the module asks for it, as Nuxt does for its own templates.
+        type Reload = { hooks: { callHook(name: "rollup:reload"): Promise<unknown> } };
+        let nitro: Reload | undefined;
+        (nuxt as unknown as { hook(name: "nitro:init", fn: (n: Reload) => void): void }).hook(
+          "nitro:init",
+          (n) => (nitro = n),
+        );
+        // One update per burst of events (`comvi pull` writes many files), only when the map
+        // changed; a failed update is logged and tried again on the next event.
+        let last = JSON.stringify(found);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const update = async () => {
+          const next = JSON.stringify(scan());
+          if (next === last) return;
+          await updateTemplates({ filter: (t) => t.filename === "comvi.options.mjs" });
+          await nitro?.hooks.callHook("rollup:reload");
+          last = next;
+        };
+        const schedule = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => update().catch(console.error), 100);
+        };
+        // Nuxt's watcher covers the app's source directory; a directory elsewhere is the
+        // module's to watch (Nuxt 3 ignores `watch` paths outside its source directories).
+        nuxt.hook("builder:watch", (event, path) => {
+          if (
+            /^(add|unlink)/.test(event) &&
+            isWithin(catalogs.dir, resolvePath(nuxt.options.srcDir, path))
+          )
+            schedule();
+        });
+        const own = isWithin(nuxt.options.srcDir, catalogs.dir)
+          ? undefined
+          : watch(catalogs.dir, { recursive: true }, schedule).on("error", console.error);
+        nuxt.hook("close", () => {
+          clearTimeout(timer);
+          own?.close();
+        });
       }
     }
 
@@ -600,12 +673,21 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       formats: options.formats,
       messages: options.messages,
     });
+    // The factory gets `{ catalogs }`; with `comvi.catalogs`, the instance gets their loader
+    // unless the factory returns one. Without an options file or `comvi.catalogs`, the module
+    // is what it was before the option.
     const optionsContents = () =>
       (optionsFile
         ? `import factory from ${JSON.stringify(optionsFile)};\n` +
           `if (typeof factory !== "function") throw new TypeError("[@comvi/nuxt] comvi.i18n must default-export defineI18nOptions((event) => options).");\n` +
-          `export const options = factory;\n`
-        : `export const options = () => ({});\n`) +
+          (catalogs ? "" : `export const options = (event) => factory(event, { catalogs: {} });\n`)
+        : catalogs
+          ? `const factory = () => ({});\n`
+          : `export const options = () => ({});\n`) +
+      (catalogs
+        ? catalogsSource(scan()) +
+          `export const options = (e) => { const o = factory(e, { catalogs }) ?? {}; return o.loader ? o : { ...o, loader }; };\n`
+        : "") +
       `export const config = ${JSON.stringify(data)};\n`;
     addTemplate({ filename: "comvi.options.mjs", getContents: optionsContents });
 

@@ -5,9 +5,10 @@
  * (`locales`, `defaultLocale`, `timeZone`) are filled in under it.
  */
 import { PREFIX_AND_DEFAULT } from "./modes";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@nuxt/kit", () => ({
   defineNuxtModule: (definition: unknown) => definition,
@@ -43,6 +44,13 @@ const blocks = [...README.matchAll(/```(?:ts|js|typescript|javascript)\b([^\n]*)
   .filter((m) => /\bcomvi:\s*\{/.test(m[2]!))
   .map((m) => ({ title: m[1]!.trim(), comvi: comviOf(m[2]!) }));
 
+// The project the blocks describe: `catalogs: { dir: "./locales" }` reads a real directory.
+const root = mkdtempSync(join(tmpdir(), "comvi-nuxt-readme-"));
+mkdirSync(join(root, "locales"));
+for (const locale of ["en", "uk"])
+  writeFileSync(join(root, "locales", `${locale}.json`), '{ "greeting": "Hello, {name}!" }');
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
 describe("README comvi snippets build", () => {
   it("covers the D2 options", () => {
     const keys = blocks.flatMap((b) => Object.keys(b.comvi));
@@ -64,13 +72,13 @@ describe("README comvi snippets build", () => {
           hook: vi.fn(),
           options: {
             runtimeConfig: { public: {} },
-            srcDir: "/absent-src",
-            rootDir: "/absent-root",
+            srcDir: join(root, "app"),
+            rootDir: root,
             // A block with `types` sets up the type generator, which writes under the build dir.
-            buildDir: "/absent-root/.nuxt",
+            buildDir: join(root, ".nuxt"),
             build: { transpile: [] },
             vite: { optimizeDeps: { include: [] } },
-            _layers: [{ cwd: "/absent-root", config: {} }],
+            _layers: [{ cwd: root, config: {} }],
           },
         },
       ),

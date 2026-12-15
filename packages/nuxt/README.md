@@ -55,11 +55,17 @@ On Nuxt 4.0.0, override `nitropack` to `2.12.9`.
 
 In a Nuxt app (for example one made with `npm create nuxt@latest`), add the module and list the
 locales, the languages of the app, in `nuxt.config.ts`. `timeZone` is required: the zone for dates.
+`catalogs.dir` is the directory of your translation files:
 
 ```ts title="nuxt.config.ts" check=group=nuxt-app
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
-  comvi: { locales: ["en", "uk"], defaultLocale: "en", timeZone: "UTC" },
+  comvi: {
+    locales: ["en", "uk"],
+    defaultLocale: "en",
+    timeZone: "UTC",
+    catalogs: { dir: "./locales" },
+  },
 });
 ```
 
@@ -73,20 +79,9 @@ Give each locale one JSON file with its messages. Such a file is called a _catal
 { "greeting": "Привіт, {name}!" }
 ```
 
-`comvi.i18n.ts`, next to `nuxt.config.ts`, tells the module where the catalogs are:
-
-```ts title="comvi.i18n.ts" check=group=nuxt-app
-import { defineI18nOptions } from "@comvi/nuxt/i18n";
-
-const catalogs = new Map([
-  ["en", () => import("./locales/en.json")],
-  ["uk", () => import("./locales/uk.json")],
-]);
-
-export default defineI18nOptions(() => ({
-  loader: async (locale) => (await catalogs.get(locale)!()).default,
-}));
-```
+The module finds every catalog in the directory and loads each one the first time a page needs
+it. A namespace is a subdirectory: `locales/account/en.json` is the `account` namespace in
+English. This is the layout `comvi pull` writes.
 
 Render the pages in `app/app.vue`, and add a home page:
 
@@ -128,6 +123,7 @@ export default defineNuxtConfig({
     locales: ["en", "uk"],
     defaultLocale: "en",
     timeZone: "UTC",
+    catalogs: { dir: "./locales" },
     types: { from: "./locales" },
   },
 });

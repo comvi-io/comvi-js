@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import type { I18nOptions } from "@comvi/core";
+import type { CdnFallback } from "@comvi/core/cdn";
 
 /**
  * The shared schema's modes (the core's one list). `prefix-and-default`: the default locale
@@ -183,6 +184,15 @@ export interface NuxtI18nOptions {
   messages?: I18nOptions["messages"];
 
   /**
+   * Local JSON catalogs the module loads by itself: it imports each namespace and locale in the
+   * directory with a dynamic import of its own (a chunk per catalog, fetched when first needed)
+   * and gives the instance a loader over them. A `loader` that `comvi.i18n.ts` returns wins;
+   * the same map is its factory's `catalogs`, e.g. the CDN's `fallback`.
+   * @example { dir: "./i18n/locales" }
+   */
+  catalogs?: NuxtI18nCatalogs;
+
+  /**
    * The options file, default-exporting `defineI18nOptions((event) => options)`. Unset: the
    * module looks for `./comvi.i18n.*` under `srcDir`, then `rootDir`.
    * @example './comvi.i18n.ts'
@@ -225,6 +235,17 @@ export interface NuxtI18nTypes {
   augment?: string;
 }
 
+/** `comvi.catalogs`: a directory of JSON catalogs, in the layout `comvi pull` writes. */
+export interface NuxtI18nCatalogs {
+  /**
+   * The directory: `<locale>.json` is the `default` namespace, `<namespace>/<locale>.json` the
+   * others. Resolved against the project's `rootDir`.
+   */
+  dir: string;
+  /** Maps a file to its locale and namespace. @default '{namespace}/{languageTag}.json' */
+  fileTemplate?: string;
+}
+
 /**
  * What `comvi.i18n.ts` gives the instance: its functions. Data (locales, catalogs,
  * formats, the time zone) are `comvi` options in `nuxt.config`.
@@ -238,7 +259,23 @@ export type NuxtI18nFileOptions = Pick<I18nOptions, "loader" | "onError" | "miss
  * uses no Nuxt app composable: what it needs of the request it takes from `event`
  * (`event?.$fetch ?? $fetch` forwards the user's cookies).
  */
-export type I18nOptionsFactory = (event: H3Event | undefined) => NuxtI18nFileOptions;
+export type I18nOptionsFactory = (
+  event: H3Event | undefined,
+  context?: I18nOptionsContext,
+) => NuxtI18nFileOptions;
+
+/**
+ * The second argument of the `comvi.i18n.ts` factory. The module always passes it; it is
+ * optional in {@link I18nOptionsFactory} so a call with the event alone still type-checks.
+ */
+export interface I18nOptionsContext {
+  /**
+   * The catalogs of `comvi.catalogs.dir`, keyed as `cdn()`'s `fallback`:
+   * `"<locale>:<namespace>"` for every catalog, the `default` namespace included. Each returns
+   * the catalog. Empty without `comvi.catalogs`.
+   */
+  readonly catalogs: Readonly<Record<string, CdnFallback>>;
+}
 
 /**
  * `localeDetection` as the module bakes it into the build (`#build/comvi.routing`): the shared

@@ -3883,3 +3883,14 @@ ceiling or other cap changed; every other row stays within its limits.
 | Row             | Over core-icu-cdn before | Measured | Cap before |  Cap |
 | --------------- | -----------------------: | -------: | ---------: | ---: |
 | `react-icu-cdn` |                     +772 |     +796 |       +774 | +796 |
+
+## 2026-12-15 — COMVI-41 `comvi.catalogs`, the `fw-nuxt-module` ceiling raised (owner), Node v24.22.1
+
+`comvi.catalogs: { dir, fileTemplate? }` (0.8.1) adds the directory scan, the generated catalog map,
+the canonical locale keys and the dev watcher to the build-time module. The owner approved raising
+the row to ceil(37,106 × 1.02). `fw-nuxt-module` is Node tooling, never shipped to a browser. The
+row is measured again after all 0.8.1 Nuxt lots merge. No other budget, ceiling or cap changed.
+
+| Row              | Baseline | Measured | Budget before | Budget |
+| ---------------- | -------: | -------: | ------------: | -----: |
+| `fw-nuxt-module` |   35,103 |   37,106 |        36,859 | 37,849 |
