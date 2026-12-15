@@ -247,25 +247,32 @@ export default defineI18nOptions(() => ({
 }));
 ```
 
-### A loader that asks your own server
+### A loader that asks your own server: `x-comvi-catalog`
 
-A custom loader can request catalogs from the app's own server: a Nitro route, through `$fetch` in
-the browser and `event.$fetch` on the server. Nuxt renders a URL that no server route answers as a
-page, and that page would call the loader again. On the server the module runs each call of the
-loader in its own asynchronous context. A request made in that context (with `event.$fetch` or
-`$fetch`, directly or through another Nitro route) that no server route matches gets a 404 before
-Nitro's route cache and before any render. No page is rendered for it, no error page either, and
-the load fails with `load_failed`. A Nitro route that serves a catalog request and calls
-`useTranslation(event)` gets a failed load as well, without the loader running again. A visitor's
-request is never in that context and gets the page.
+Nuxt renders any URL that no server route answers as a page. If a loader's URL reaches that page,
+the page render calls the loader again, and the server render nests without end. Serve catalogs
+from a dedicated server route (a file under `server/`) or from files the loader imports, and never
+point a loader at a URL that a page can answer.
 
-This needs Node's `AsyncLocalStorage`, as the `node-server` preset and `nuxi dev` have. Where it is
-missing, the module sees no catalog request: send the header `x-comvi-catalog: 1` from the loader,
-and a server render that carries it and was reached from the loader's request answers 404 (as in
-0.8.0). The header changes nothing where `AsyncLocalStorage` is present, and a route-cache rule
-removes it from the request. A loader that reads an outside URL, such as a CDN, needs neither. What
-the module cannot see is listed in the
-[limitations](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header).
+A loader that requests catalogs from the app's own server sends the header `x-comvi-catalog: 1`
+and, on the server, uses the request's `event.$fetch`, as below. The module answers a page render
+with a 404 when the request carries the header and is either an in-process request whose caller
+already has a server instance (`event.$fetch` passes the caller's context) or Nuxt's error render.
+The load fails with `load_failed`. The module does not see:
+
+- A loader without the header, or a bare `$fetch` on the server with or without it. Each nested
+  render requests the URL again.
+- An absolute URL of the app itself or the runtime's native `fetch`. The request leaves the
+  process.
+- A catalog URL under a route-cache rule (`swr` or `cache`). The cached handler drops the
+  header unless `cache.varies` lists it: the loader can get the cached page, and a first,
+  uncached request can wait on itself.
+
+The header is not checked for its origin. When a visitor's request carries it, Nuxt's error page
+for that request keeps its status but comes back empty instead of translated, and a
+page's own `event.$fetch` of another page, which forwards the header, gets a 404. A loader that
+reads an outside URL, such as a CDN, does not send it
+([limit](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header)).
 
 ```ts title="comvi.i18n.ts" check=group=nuxt-private
 import { defineI18nOptions } from "@comvi/nuxt/i18n";

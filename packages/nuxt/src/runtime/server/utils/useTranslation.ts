@@ -16,7 +16,6 @@ import { routing } from "#comvi/routing";
 import { detectLocale } from "../../utils/detect";
 import { extractLocaleFromPath } from "../../utils/locale-path";
 import { track } from "../../utils/instances";
-import { withCatalogScope } from "../../utils/catalog-scope";
 
 // A Nitro route loads no Nuxt plugin: its reports name the package the app installed too.
 reporter("@comvi/nuxt");
@@ -154,12 +153,7 @@ export async function useTranslation<NS extends string = "default">(
   const byLocale = (context[KEY] ||= new Map());
   let i18n = byLocale.get(target);
   if (!i18n) {
-    // Each call of the loader runs in the catalog scope; one made inside it (this route serves
-    // a catalog request) is refused before the app's loader runs.
-    i18n = track(
-      event,
-      createI18n({ ...config, locale: target, ...withCatalogScope(options(event)) }),
-    );
+    i18n = track(event, createI18n({ ...config, locale: target, ...options(event) }));
     byLocale.set(target, i18n);
   }
   const n = (ns || "default") as NS;

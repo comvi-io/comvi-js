@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createApp, nextTick } from "vue";
 import type { Loader } from "@comvi/core";
 import type { VueI18n } from "@comvi/vue";
@@ -97,76 +96,7 @@ describe("the plugin on the server", () => {
     expect((await run({ event: { context: {} }, url: "/appuk" })).i18n.locale).toBe("en");
   });
 
-  describe("the catalog scope (a real AsyncLocalStorage, as the Nitro plugin installs it)", () => {
-    const KEY = Symbol.for("@comvi/nuxt/catalog-scope");
-    let als: AsyncLocalStorage<true>;
-    beforeEach(() => {
-      als = new AsyncLocalStorage<true>();
-      (globalThis as Record<symbol, unknown>)[KEY] = als;
-    });
-    afterEach(() => void delete (globalThis as Record<symbol, unknown>)[KEY]);
-
-    it("a render inside a loader call (its catalog request reached a page) answers 404 before any instance or load", async () => {
-      const event = { context: {}, headers: new Headers() };
-      const loader = vi.fn<Loader>(async () => ({}));
-
-      const rendered = als.run(true, () => run({ event, url: "/api/i18n/en/default", loader }));
-
-      await expect(rendered).rejects.toMatchObject({ statusCode: 404 });
-      expect(loader).not.toHaveBeenCalled();
-      expect(event.context).toEqual({});
-    });
-
-    it("the server's loader runs inside the scope, its startup load included; the render itself does not", async () => {
-      const seen: (boolean | undefined)[] = [];
-      const { inCatalogScope } = await import("../src/runtime/utils/catalog-scope");
-      const loader: Loader = async (locale, ns) => {
-        await Promise.resolve();
-        seen.push(inCatalogScope());
-        return CATALOGS[`${locale}:${ns}`]!;
-      };
-      const { calls, i18n } = await run({ event: { context: {} }, url: "/", loader });
-
-      expect(calls).toEqual(["en:default"]);
-      expect(seen).toEqual([true]);
-      expect(inCatalogScope()).toBe(false);
-      await i18n.load("admin");
-      expect(seen).toEqual([true, true]);
-    });
-
-    it("a loader call made inside the scope is refused before the app's loader runs (load_failed)", async () => {
-      const onError = vi.fn();
-      const loader = vi.fn<Loader>(async () => ({}));
-      const { i18n } = await run({ event: { context: {} }, url: "/", loader, data: { onError } });
-      loader.mockClear();
-
-      const failed = await als.run(true, () => i18n.load("admin"));
-
-      expect(loader).not.toHaveBeenCalled();
-      expect(failed).toBeInstanceOf(Error);
-      expect(onError).toHaveBeenCalledWith(
-        expect.objectContaining({ code: "load_failed", ns: "admin" }),
-      );
-    });
-
-    it("the header is inert: a request outside the scope carrying it renders, an error render and a server sub-request included", async () => {
-      const errorRender = {
-        context: {},
-        headers: new Headers({ "x-comvi-catalog": "1", "x-nuxt-error": "true" }),
-      };
-      expect((await run({ event: errorRender, url: "/__nuxt_error", error: true })).calls).toEqual([
-        "en:default",
-      ]);
-      const subRequest = {
-        context: {},
-        headers: new Headers({ "x-comvi-catalog": "1" }),
-        node: { req: { __unenv__: { __comvi: new Set() } } },
-      };
-      expect((await run({ event: subRequest, url: "/about" })).calls).toEqual(["en:default"]);
-    });
-  });
-
-  it("no store (a runtime without AsyncLocalStorage), the 0.8.0 header contract: a server instance's sub-request carrying the header answers 404 and starts no load", async () => {
+  it("a page render that carries the catalog request's header (the request reached no route) answers 404 and starts no load", async () => {
     // An in-process sub-request of a server instance's loader: Nitro hands it the
     // caller's `event.context`, which holds that instance.
     const caller = { __comvi: new Set() };
@@ -181,18 +111,6 @@ describe("the plugin on the server", () => {
     expect(event.context).toEqual({});
   });
 
-  it("no store, the 0.8.0 header contract: Nuxt's error render of a catalog request (headers forwarded, no caller context) → 404, no load", async () => {
-    const event = {
-      context: {},
-      headers: new Headers({ "x-comvi-catalog": "1", "x-nuxt-error": "true" }),
-      node: { req: { __unenv__: undefined } },
-    };
-
-    await expect(run({ event, url: "/__nuxt_error", error: true })).rejects.toMatchObject({
-      statusCode: 404,
-    });
-  });
-
   it("an outside request carrying the catalog header → renders the page normally", async () => {
     const event = { context: {}, headers: new Headers({ "x-comvi-catalog": "1" }) };
 
@@ -200,6 +118,18 @@ describe("the plugin on the server", () => {
 
     expect(calls).toEqual(["en:default"]);
     expect(i18n.locale).toBe("en");
+  });
+
+  it("Nuxt's error render of a catalog request (headers forwarded, no caller context) → 404, no load", async () => {
+    const event = {
+      context: {},
+      headers: new Headers({ "x-comvi-catalog": "1", "x-nuxt-error": "true" }),
+      node: { req: { __unenv__: undefined } },
+    };
+
+    const rendered = run({ event, url: "/__nuxt_error", error: true });
+
+    await expect(rendered).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("an in-process request from a context with no server instance, carrying the header → renders the page normally", async () => {

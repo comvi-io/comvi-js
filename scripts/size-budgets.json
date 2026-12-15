@@ -799,7 +799,6 @@
         "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js",
         "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js",
         "@comvi/nuxt/dist/runtime/server/plugins/comvi.js",
-        "@comvi/nuxt/dist/runtime/server/middleware/catalog.js",
         "@comvi/nuxt/dist/runtime/routing/no-map.js",
         "@comvi/nuxt/dist/runtime/routing/no-hosts.js"
       ],
@@ -812,8 +811,7 @@
         "#components",
         "vue",
         "vue-router",
-        "h3",
-        "node:*"
+        "h3"
       ],
       "define": {
         "import.meta.server": "true",
@@ -849,7 +847,6 @@
         "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js",
         "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js",
         "@comvi/nuxt/dist/runtime/server/plugins/comvi.js",
-        "@comvi/nuxt/dist/runtime/server/middleware/catalog.js",
         "@comvi/nuxt/dist/runtime/routing/with-map.js",
         "@comvi/nuxt/dist/runtime/routing/no-hosts.js"
       ],
@@ -862,8 +859,7 @@
         "#components",
         "vue",
         "vue-router",
-        "h3",
-        "node:*"
+        "h3"
       ],
       "define": {
         "import.meta.server": "true",
@@ -899,7 +895,6 @@
         "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js",
         "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js",
         "@comvi/nuxt/dist/runtime/server/plugins/comvi.js",
-        "@comvi/nuxt/dist/runtime/server/middleware/catalog.js",
         "@comvi/nuxt/dist/runtime/routing/with-map.js",
         "@comvi/nuxt/dist/runtime/routing/use-hosts.js",
         "@comvi/nuxt/dist/runtime/routing/hosts.js",
@@ -914,8 +909,7 @@
         "#components",
         "vue",
         "vue-router",
-        "h3",
-        "node:*"
+        "h3"
       ],
       "define": {
         "import.meta.server": "true",
@@ -951,7 +945,6 @@
         "@comvi/nuxt/dist/runtime/components/NuxtLinkLocale.js",
         "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js",
         "@comvi/nuxt/dist/runtime/server/plugins/comvi.js",
-        "@comvi/nuxt/dist/runtime/server/middleware/catalog.js",
         "@comvi/nuxt/dist/runtime/routing/no-map.js",
         "@comvi/nuxt/dist/runtime/routing/use-hosts.js",
         "@comvi/nuxt/dist/runtime/routing/hosts.js",
@@ -966,8 +959,7 @@
         "#components",
         "vue",
         "vue-router",
-        "h3",
-        "node:*"
+        "h3"
       ],
       "define": {
         "import.meta.server": "true",

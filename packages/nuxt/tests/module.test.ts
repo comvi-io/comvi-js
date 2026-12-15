@@ -1107,8 +1107,6 @@ describe("nuxt module setup", () => {
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
         "build:manifest",
         "nitro:config",
-        // the catalog middleware (`rollup:before` of every Nitro)
-        "nitro:init",
         "modules:done",
         // the transit record of the default locale's prefix (`as-needed`)
         "pages:routerOptions",
@@ -1123,8 +1121,6 @@ describe("nuxt module setup", () => {
       expect(nuxt.hook.mock.calls.map(([name]: [string]) => name)).toEqual([
         "build:manifest",
         "nitro:config",
-        // the catalog middleware (`rollup:before` of every Nitro)
-        "nitro:init",
         "modules:done",
         // the transit record of the default locale's prefix (`as-needed`)
         "pages:routerOptions",
@@ -1289,7 +1285,6 @@ describe("nuxt module setup", () => {
           "close",
           "modules:done",
           "nitro:config",
-          "nitro:init",
           "nitro:prepare:types",
           "pages:routerOptions",
           "prepare:types",

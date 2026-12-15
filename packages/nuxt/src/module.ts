@@ -653,7 +653,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         "#comvi/options": optionsContents,
         "#comvi/routing": routingContents,
         "#comvi/hosts": nitroHostsContents,
-        "#comvi/catalog-routes": () => catalogRoutes(catalogNitro),
       };
     });
 
@@ -670,27 +669,10 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // final records of `pages:resolved` where Nuxt has that hook): a page under `/api` or `/_…`
     // keeps a shared render off its segment, a page with a dynamic first segment off every
     // segment. With pages switched off no render is shared.
-    //
-    // The catalog middleware (runtime/server/middleware/catalog), with every Nitro: a request of
-    // the app's loader on the server that no server route answers gets a 404 before Nitro's route
-    // cache and before any render. Added last, when Nitro starts bundling (`rollup:before`), so
-    // every other middleware (a later module's too) answers first. Its table (`#comvi/catalog-routes`)
-    // is the app's server routes as Nitro registers them, read when Nitro bundles the server
-    // (after it scans `server/`, and again on each reload in development). Nuxt's renderer is in
-    // neither of Nitro's handler lists (Nitro adds it to its own table only); its `/__nuxt_error`
-    // and island routes are left out.
-    let catalogNitro: CatalogNitro | undefined;
-    const catalogMiddleware = resolve("./runtime/server/middleware/catalog");
-    (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: NitroLike) => void): void }).hook(
-      "nitro:init",
-      (nitro) => {
-        const own = nitro as unknown as CatalogNitro;
-        catalogNitro = own;
-        own.hooks.hook("rollup:before", () => {
-          if (!own.options.handlers.some((h) => h.handler === catalogMiddleware))
-            own.options.handlers.push({ middleware: true, handler: catalogMiddleware });
-        });
-        if (domains) {
+    if (domains)
+      (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: NitroLike) => void): void }).hook(
+        "nitro:init",
+        (nitro) => {
           nitro.hooks.hook("build:before", () =>
             checkStatic(nitro.options, domains, !pagesOff() && (pagePaths ?? [])),
           );
@@ -702,9 +684,8 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
               failedRoutes: { route: string; error?: { statusMessage?: string } }[];
             }) => checkPrerendered(failedRoutes, "comvi domain_static", !!nitro.options.static),
           );
-        }
-      },
-    );
+        },
+      );
 
     addPlugin({ src: resolve("./runtime/plugin"), mode: "all" });
 
@@ -998,43 +979,3 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
 });
 
 export default comviNuxtModule;
-
-/** The slice of Nitro the catalog middleware's route table reads. */
-type CatalogHandler = {
-  route?: string;
-  handler: string;
-  middleware?: boolean;
-  method?: string;
-  env?: string | string[];
-};
-type CatalogNitro = {
-  options: { dev: boolean; preset: string; renderer?: string; handlers: CatalogHandler[] };
-  scannedHandlers: CatalogHandler[];
-  hooks: { hook(name: "rollup:before", fn: () => void): void };
-};
-
-/**
- * `#comvi/catalog-routes`: the server routes Nitro's router will have, from the same lists and
- * with the same environment filter as Nitro's own handler table, less every middleware, Nuxt's
- * renderer (its `/__nuxt_error` route) and its island route.
- */
-function catalogRoutes(nitro: CatalogNitro | undefined): string {
-  const routes: { path: string; method?: string }[] = [];
-  if (nitro) {
-    const { dev, preset, renderer, handlers } = nitro.options;
-    const envs = [dev ? "dev" : "prod", preset, preset === "nitro-prerender" ? "prerender" : ""];
-    for (const h of [...nitro.scannedHandlers, ...handlers]) {
-      const env = ([] as (string | undefined)[]).concat(h.env).filter((e) => !!e) as string[];
-      if (
-        h.route &&
-        !h.middleware &&
-        h.handler !== renderer &&
-        h.route !== "/__nuxt_error" &&
-        !h.route.startsWith("/__nuxt_island") &&
-        (!env.length || env.some((e) => envs.includes(e)))
-      )
-        routes.push({ path: h.route, method: h.method?.toLowerCase() });
-    }
-  }
-  return `export const routes = ${JSON.stringify(routes)};\n`;
-}

@@ -24,8 +24,6 @@ import { domains, alternateLinks } from "@comvi/nuxt/dist/runtime/_vendor/locale
 const hosts = appHosts([domains, ...(import.meta.server ? [alternateLinks({})] : [])], {});
 import { useTranslation } from "@comvi/nuxt/dist/runtime/server/utils/useTranslation.js";
 import requestEnd from "@comvi/nuxt/dist/runtime/server/plugins/comvi.js";
-// The catalog middleware the module adds to Nitro (COMVI-125).
-import catalog from "@comvi/nuxt/dist/runtime/server/middleware/catalog.js";
 
 console.log(
   plugin,
@@ -43,5 +41,4 @@ console.log(
   hosts,
   useTranslation,
   requestEnd,
-  catalog,
 );

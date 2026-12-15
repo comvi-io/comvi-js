@@ -974,33 +974,6 @@ test("17: the whole catalog route missing (under /api and outside it): the marke
   expect(asked).toEqual([]);
 });
 
-test("17b: the catalog URL reaches no route or a page, the header sent or not: one 404 per load, no page rendered for it, the process stays up", async ({
-  request,
-}) => {
-  const probe = async (reset = false) =>
-    (await (await request.get(`/api/probe${reset ? "?reset" : ""}`)).json()) as {
-      created: number;
-      destroyed: number;
-    };
-  for (const where of ["api", "out", "page"])
-    for (const nohdr of ["1", "0"]) {
-      const cookie = `e2e-missing=${where}; e2e-nohdr=${nohdr}`;
-      await probe(true);
-      for (const accept of ["application/json", "text/html"]) {
-        const r = await get(request, "/", { cookie, accept });
-        expect(r.status(), cookie).toBe(200);
-        expect(testText(await r.text(), "title"), cookie).toBe("home.title");
-      }
-      // The page's own instance each time, none for a page rendered as a catalog.
-      await expect.poll(async () => (await probe()).destroyed, cookie).toBe(2);
-      expect((await probe()).created, cookie).toBe(2);
-    }
-  // A cached page that a catalog request asked for: its visitors get the page.
-  const cached = await get(request, "/cached");
-  expect(cached.status()).toBe(200);
-  expect(testText(await cached.text(), "title")).toBe(EN["home.title"]);
-});
-
 /**
  * The app has the pathnames fixture's root catch-all (`[...slug].vue`) or not: the Nuxt 3 app
  * removes it in its nuxt.config (fix round E3), so a path no page matches is still a 404
@@ -1052,8 +1025,8 @@ test("18: a translated error page is unchanged", async ({ page, request, errors 
 test("18b: an outside request carrying the catalog header gets the page, and so does everyone after", async ({
   request,
 }) => {
-  // Only the loader's own request counts as a catalog request: a visitor's header renders the
-  // page (an error page too, translated), so no cache in front of the app can store a 404.
+  // Only a server instance's own sub-request counts as a catalog request: a visitor's header
+  // renders the page, so no cache in front of the app can store a 404 for the URL.
   for (const [url, locale] of [
     ["/", "en"],
     ["/cached", "en"],
@@ -1065,14 +1038,6 @@ test("18b: an outside request carrying the catalog header gets the page, and so 
     const next = await get(request, url);
     expect(next.status(), url).toBe(200);
     expect(testText(await next.text(), "title"), url).toBe(catalog(locale)["home.title"]);
-  }
-  for (const [url, status] of [
-    ["/boom", 500],
-    ["/xx/nope", 404],
-  ] as const) {
-    const r = await get(request, url, { "x-comvi-catalog": "1", accept: "text/html" });
-    expect(r.status(), url).toBe(status);
-    expect(testText(await r.text(), "error-title"), url).toBe(EN["home.title"]);
   }
 });
 

@@ -526,13 +526,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     expect(() =>
       plain.hooks.get("nitro:config")!({ prerender: { crawlLinks: true } }),
     ).not.toThrow();
-    // Without domains `nitro:init` only adds the catalog middleware (`rollup:before`).
-    const registered: string[] = [];
-    plain.hooks.get("nitro:init")!({
-      options: { handlers: [] },
-      hooks: { hook: (name: string) => registered.push(name) },
-    });
-    expect(registered).toEqual(["rollup:before"]);
+    expect(plain.hooks.has("nitro:init")).toBe(false);
   });
 });
 
@@ -891,80 +885,5 @@ describe("domain_shared_render: one rule, no guessing", () => {
       page("/_late"),
     ]);
     expect(error?.code).toBe("domain_shared_render");
-  });
-});
-
-describe("COMVI-125: the catalog middleware and its route table", () => {
-  const MIDDLEWARE = /runtime\/server\/middleware\/catalog$/;
-  const nitroWith = (handlers: Record<string, unknown>[], scanned: Record<string, unknown>[]) => {
-    const rollup: (() => void)[] = [];
-    return {
-      rollup,
-      nitro: {
-        options: { dev: false, preset: "node-server", renderer: "/nuxt/renderer", handlers },
-        scannedHandlers: scanned,
-        hooks: {
-          hook: (name: string, fn: () => void) => name === "rollup:before" && rollup.push(fn),
-        },
-      },
-    };
-  };
-
-  it("is added once, last, when Nitro bundles; its table is the server routes Nitro's router will have", async () => {
-    const stub = await setup({});
-    const config: { virtual?: Record<string, () => string> } = {};
-    stub.hooks.get("nitro:config")!(config);
-    const own = { middleware: true, handler: "/app/server/middleware/auth.ts" };
-    const { nitro, rollup } = nitroWith(
-      [
-        { route: "/__nuxt_error", handler: "/nuxt/renderer", lazy: true },
-        { route: "/__nuxt_island/**", handler: "/nuxt/island-renderer.mjs" },
-        { route: "/api/dev-only", handler: "/a.ts", env: "dev" },
-        { route: "/api/prod-only", handler: "/b.ts", env: ["prod"] },
-        { route: "/api/node", handler: "/c.ts", env: "node-server" },
-        { route: "/x", handler: "/nuxt/renderer" },
-        { handler: "/no-route.ts" },
-        own,
-      ],
-      [
-        { route: "/api/i18n/:locale/:ns", handler: "/d.ts", method: "GET" },
-        { route: "/api/hook", handler: "/e.ts", middleware: true },
-        { route: "/files/**", handler: "/f.ts" },
-      ],
-    );
-    stub.hooks.get("nitro:init")!(nitro);
-    rollup.forEach((fn) => fn());
-    rollup.forEach((fn) => fn()); // a dev reload bundles again
-
-    const added = nitro.options.handlers.filter((h) => MIDDLEWARE.test(String(h.handler)));
-    expect(added).toEqual([{ middleware: true, handler: expect.stringMatching(MIDDLEWARE) }]);
-    expect(nitro.options.handlers.at(-1)).toBe(added[0]);
-    expect(config.virtual!["#comvi/catalog-routes"]!()).toBe(
-      `export const routes = ${JSON.stringify([
-        { path: "/api/i18n/:locale/:ns", method: "get" },
-        { path: "/files/**" },
-        { path: "/api/prod-only" },
-        { path: "/api/node" },
-      ])};\n`,
-    );
-  });
-
-  it("in development the dev-only routes are in the table and the prod-only ones are not", async () => {
-    const stub = await setup({});
-    const config: { virtual?: Record<string, () => string> } = {};
-    stub.hooks.get("nitro:config")!(config);
-    const { nitro } = nitroWith(
-      [
-        { route: "/api/dev-only", handler: "/a.ts", env: "dev" },
-        { route: "/api/prod-only", handler: "/b.ts", env: "prod" },
-      ],
-      [],
-    );
-    nitro.options.dev = true;
-    stub.hooks.get("nitro:init")!(nitro);
-
-    expect(config.virtual!["#comvi/catalog-routes"]!()).toBe(
-      `export const routes = ${JSON.stringify([{ path: "/api/dev-only" }])};\n`,
-    );
   });
 });

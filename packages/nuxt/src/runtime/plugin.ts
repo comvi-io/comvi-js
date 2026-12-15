@@ -14,7 +14,6 @@ import { detectLocale } from "./utils/detect";
 import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
 import { fromInstance, track } from "./utils/instances";
-import { inCatalogScope, withCatalogScope } from "./utils/catalog-scope";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
@@ -56,19 +55,19 @@ export default defineNuxtPlugin({
     const cookie = useLocaleCookie();
     const payload = nuxtApp.payload.comvi as Handover | undefined;
     const event = import.meta.server ? nuxtApp.ssrContext?.event : undefined;
-    // A catalog request of the app's loader (the server runs each loader call in the catalog
-    // scope, `withCatalogScope` below) that came this far: a page is never a catalog. The module's Nitro
-    // middleware answers such a request with a 404 before Nitro's route cache and before any
-    // render; this is the same answer for a request that still reached a render. No instance
-    // and no load start. A visitor's request has no scope, whatever headers it carries.
-    // Without the store (a runtime with no real AsyncLocalStorage) the header contract of
-    // 0.8.0 applies: a render that carries `x-comvi-catalog` and is a server instance's
-    // sub-request (the caller's context holds it) or Nuxt's error render of one.
+    // A catalog request of the recipe's loader (it sends `x-comvi-catalog`) that reached no
+    // server route: Nuxt renders it as a page, whose loader would ask for the same URL again,
+    // without end. It answers 404 instead, before any instance or load, so the loader that
+    // asked fails (`load_failed`). Observed: an HTML request gets the 404 with an empty shell
+    // (Nuxt's error render carries the header and stops here too); a JSON request gets Nitro's
+    // JSON error, no error render. It ends there either way. Only a sub-request of a server
+    // instance (the caller's context holds it) and Nuxt's error render (an in-process request
+    // that forwards the headers, not the context) count: an outside request with the header
+    // renders the page, so no shared cache can store a 404 for everyone.
     if (
       import.meta.server &&
-      (inCatalogScope() ??
-        (event?.headers?.get("x-comvi-catalog") &&
-          (fromInstance(event) || nuxtApp.ssrContext?.error)))
+      event?.headers?.get("x-comvi-catalog") &&
+      (fromInstance(event) || nuxtApp.ssrContext?.error)
     )
       throw createError({ statusCode: 404, statusMessage: "No catalog route" });
 
@@ -107,14 +106,7 @@ export default defineNuxtPlugin({
       locale = detected.locale;
     }
 
-    const i18n = createI18n({
-      ...config,
-      locale,
-      // On the server each call of the loader runs in the catalog scope, set before the
-      // instance exists: its startup load runs inside `createI18n`.
-      ...(import.meta.server ? withCatalogScope(options(event)) : options(event)),
-      ...payload,
-    });
+    const i18n = createI18n({ ...config, locale, ...options(event), ...payload });
 
     if (import.meta.server && event) {
       track(event, i18n);
