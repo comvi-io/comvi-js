@@ -118,7 +118,7 @@ describe("the plugin on the server", () => {
     });
 
     it("the server's loader runs inside the scope, its startup load included; the render itself does not", async () => {
-      const seen: boolean[] = [];
+      const seen: (boolean | undefined)[] = [];
       const { inCatalogScope } = await import("../src/runtime/utils/catalog-scope");
       const loader: Loader = async (locale, ns) => {
         await Promise.resolve();

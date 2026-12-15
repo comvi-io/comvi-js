@@ -8,7 +8,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, createRouter, eventHandler, toWebHandler } from "h3";
 import type { Loader } from "@comvi/core";
-import { inCatalogScope, installCatalogScope, scoped } from "../src/runtime/utils/catalog-scope";
+import {
+  inCatalogScope,
+  installCatalogScope,
+  withCatalogScope,
+} from "../src/runtime/utils/catalog-scope";
+
+/** The server's loader for `loader` (the options' other fields are tested in plugin.test.ts). */
+const scoped = (loader: Loader) => withCatalogScope({ loader }).loader;
 import catalogMiddleware from "../src/runtime/server/middleware/catalog";
 import comviRequestEnd from "../src/runtime/server/plugins/comvi";
 import { useTranslation } from "../src/runtime/server/utils/useTranslation";
@@ -50,21 +57,21 @@ describe("installing the store", () => {
 
 describe("the loader in the scope", () => {
   it("no store: the loader is called as it is, and nothing is in the scope", async () => {
-    const seen: boolean[] = [];
+    const seen: (boolean | undefined)[] = [];
     const loader = vi.fn<Loader>(async () => (seen.push(inCatalogScope()), { a: "A" }));
     const signal = new AbortController().signal;
 
     await expect(scoped(loader)("en", "default", signal)).resolves.toEqual({ a: "A" });
 
     expect(loader).toHaveBeenCalledWith("en", "default", signal);
-    expect(seen).toEqual([false]);
+    expect(seen).toEqual([undefined]);
   });
 
   describe("with Node's AsyncLocalStorage", () => {
     beforeEach(() => installCatalogScope(new AsyncLocalStorage<true>()));
 
     it("the scope holds across awaits and timers inside the loader, and ends with it", async () => {
-      const seen: boolean[] = [];
+      const seen: (boolean | undefined)[] = [];
       const loader: Loader = async () => {
         seen.push(inCatalogScope());
         await tick();
@@ -83,7 +90,7 @@ describe("the loader in the scope", () => {
       const outer: Loader = async () => {
         await tick();
         await expect(scoped(inner)("uk", "admin", new AbortController().signal)).rejects.toThrow(
-          '[@comvi/nuxt] the loader was called for "uk/admin" while it loads a catalog',
+          "[@comvi/nuxt] a catalog request called the loader",
         );
         return {};
       };

@@ -14,7 +14,7 @@ import { detectLocale } from "./utils/detect";
 import { useLocaleCookie } from "./utils/cookie";
 import { useHtmlAttrs } from "./utils/html-attrs";
 import { fromInstance, track } from "./utils/instances";
-import { hasCatalogScope, inCatalogScope, scoped } from "./utils/catalog-scope";
+import { inCatalogScope, withCatalogScope } from "./utils/catalog-scope";
 import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
@@ -57,7 +57,7 @@ export default defineNuxtPlugin({
     const payload = nuxtApp.payload.comvi as Handover | undefined;
     const event = import.meta.server ? nuxtApp.ssrContext?.event : undefined;
     // A catalog request of the app's loader (the server runs each loader call in the catalog
-    // scope, `scoped` below) that came this far: a page is never a catalog. The module's Nitro
+    // scope, `withCatalogScope` below) that came this far: a page is never a catalog. The module's Nitro
     // middleware answers such a request with a 404 before Nitro's route cache and before any
     // render; this is the same answer for a request that still reached a render. No instance
     // and no load start. A visitor's request has no scope, whatever headers it carries.
@@ -66,10 +66,9 @@ export default defineNuxtPlugin({
     // sub-request (the caller's context holds it) or Nuxt's error render of one.
     if (
       import.meta.server &&
-      (hasCatalogScope()
-        ? inCatalogScope()
-        : event?.headers?.get("x-comvi-catalog") &&
-          (fromInstance(event) || nuxtApp.ssrContext?.error))
+      (inCatalogScope() ??
+        (event?.headers?.get("x-comvi-catalog") &&
+          (fromInstance(event) || nuxtApp.ssrContext?.error)))
     )
       throw createError({ statusCode: 404, statusMessage: "No catalog route" });
 
@@ -108,14 +107,12 @@ export default defineNuxtPlugin({
       locale = detected.locale;
     }
 
-    const factory = options(event);
     const i18n = createI18n({
       ...config,
       locale,
-      ...factory,
-      // On the server each call of the loader runs in the catalog scope (`scoped`), set before
-      // the instance exists: its startup load runs inside `createI18n`.
-      ...(import.meta.server && factory.loader && { loader: scoped(factory.loader) }),
+      // On the server each call of the loader runs in the catalog scope, set before the
+      // instance exists: its startup load runs inside `createI18n`.
+      ...(import.meta.server ? withCatalogScope(options(event)) : options(event)),
       ...payload,
     });
 

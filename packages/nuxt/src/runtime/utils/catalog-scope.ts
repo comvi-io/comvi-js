@@ -20,7 +20,8 @@ export interface CatalogStore {
   getStore(): unknown;
 }
 
-const store = () => (globalThis as { [KEY]?: CatalogStore })[KEY];
+/** The installed store, or `undefined`: without it there is no scope (the header contract applies). */
+export const catalogStore = () => (globalThis as { [KEY]?: CatalogStore })[KEY];
 
 /**
  * Installs the store once per process. unenv's stand-in (a runtime without `node:async_hooks`)
@@ -31,33 +32,35 @@ export function installCatalogScope(als: CatalogStore): void {
   if (!global[KEY] && !("__unenv__" in als)) global[KEY] = als;
 }
 
-/** Whether the store is installed: without it there is no scope, and the header contract applies. */
-export function hasCatalogScope(): boolean {
-  return !!store();
-}
-
-/** Whether the code runs inside a call of the app's loader (a catalog request, or its descendants). */
-export function inCatalogScope(): boolean {
-  return store()?.getStore() === true;
-}
+/**
+ * Whether the code runs inside a call of the app's loader (a catalog request, or its
+ * descendants); `undefined` when no store is installed.
+ */
+export const inCatalogScope = (): boolean | undefined => {
+  const als = catalogStore();
+  return als && !!als.getStore();
+};
 
 /**
- * The server's loader: each call runs the app's loader inside the catalog scope. A call made
- * inside the scope (a Nitro route that a catalog request reached translates with
+ * The server's options: each call of the loader runs the app's loader inside the catalog scope. A
+ * call made inside the scope (a Nitro route that a catalog request reached translates with
  * `useTranslation(event)`) is refused before the app's loader runs, so the load fails
- * (`load_failed`) instead of requesting the catalog again. Arguments, the returned promise and
- * a synchronous throw pass through unchanged.
+ * (`load_failed`) instead of requesting the catalog again. Arguments, the returned promise and a
+ * synchronous throw pass through unchanged; the factory's object is not changed.
  */
-export function scoped(loader: Loader): Loader {
-  return (locale, ns, signal) => {
-    const als = store();
-    if (!als) return loader(locale, ns, signal);
-    if (als.getStore() === true)
-      return Promise.reject(
-        new Error(
-          `[@comvi/nuxt] the loader was called for "${locale}/${ns}" while it loads a catalog: a route that serves a catalog cannot load catalogs itself`,
-        ),
-      );
-    return als.run(true, () => loader(locale, ns, signal));
-  };
+export function withCatalogScope<T extends { loader?: Loader }>(options: T): T {
+  const loader = options.loader;
+  return loader
+    ? {
+        ...options,
+        loader: (locale, ns, signal) => {
+          const als = catalogStore();
+          return !als
+            ? loader(locale, ns, signal)
+            : als.getStore()
+              ? Promise.reject(new Error("[@comvi/nuxt] a catalog request called the loader"))
+              : als.run(true, () => loader(locale, ns, signal));
+        },
+      }
+    : options;
 }

@@ -3,8 +3,9 @@ import type { H3Event } from "h3";
 import { routes } from "#comvi/catalog-routes";
 import { inCatalogScope } from "../../utils/catalog-scope";
 
-let router: ReturnType<typeof createRouter> | undefined;
-const route = () => true;
+// The app's server routes, in h3's own router (as Nitro's router matches them, method included).
+const router = createRouter();
+for (const { path, method } of routes) router.use(path, () => true, method);
 
 /**
  * The app's catalog requests that no Nitro route answers. A request made by the app's loader on
@@ -19,11 +20,7 @@ const route = () => true;
  */
 export default defineEventHandler((event) => {
   if (!inCatalogScope()) return;
-  if (!router) {
-    router = createRouter();
-    for (const { path, method } of routes) router.use(path, route, method);
-  }
-  // A matched route makes the router call `route` (a promise); no match returns nothing.
+  // A matched route makes the router return a promise; no match returns nothing.
   if (router.handler({ path: event.path, method: event.method, context: {} } as H3Event)) return;
   setResponseStatus(event, 404, "No catalog route");
   setResponseHeader(event, "cache-control", "no-store");
