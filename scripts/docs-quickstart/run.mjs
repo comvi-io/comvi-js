@@ -61,7 +61,7 @@ import {
   tarballFor,
   workspacePackages,
 } from "../docs-snippets/link-sdk.mjs";
-import { assertLocalResolutions } from "../examples-verify.mjs";
+import { UPSTREAM_PINS, assertLocalResolutions } from "../examples-verify.mjs";
 import {
   CDN_CATALOG,
   FRAMEWORKS,
@@ -286,7 +286,9 @@ export function prepareProject(dir, fw, plan, packages, cdnUrl) {
   // arrives as the binding's dependency, never injected beside it. The overrides below still
   // pin it (and every other `@comvi/*`) to a local tarball, and the provenance check proves it.
   manifest.devDependencies = { ...manifest.devDependencies, ...plan.extraDevDeps };
-  const overrides = {};
+  // UPSTREAM_PINS (examples-verify.mjs): unimport 7.2.0 fails `nuxt build` (2026-12-15);
+  // drop once a fixed unimport ships.
+  const overrides = { ...UPSTREAM_PINS };
   for (const pkg of packages) overrides[pkg.name] = `file:${tarballFor(pkg)}`;
   manifest.pnpm = { ...manifest.pnpm, overrides };
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

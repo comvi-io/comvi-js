@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 
 import {
   PINNED_PNPM,
+  UPSTREAM_PINS,
   assertLocalResolutions,
   assertPinnedPnpm,
   declaredComviDeps,
@@ -100,10 +101,18 @@ test("withOverrides keys each override by the declared spec and leaves the decla
   // Keyed by spec, never by bare name: a bare-name override rewrites the
   // packages' PEER ranges too, which blinds strict-peer-dependencies.
   assert.deepEqual(result.pnpm.overrides, {
+    ...UPSTREAM_PINS,
     "@comvi/react@^0.5.0": "0.4.0",
     "@comvi/vite-plugin@next": "0.4.0",
   });
   assert.deepEqual(result.pnpm.onlyBuiltDependencies, ["esbuild"]);
+});
+
+test("withOverrides pins unimport 7 below the broken 7.2.0, for Nuxt 4 only", () => {
+  const result = withOverrides({ dependencies: { nuxt: "^4.7.1" } }, []);
+
+  // Keyed by range: the Nuxt 3 and Nuxt 4.0 floors declare unimport 3, 5 and 6 and keep them.
+  assert.deepEqual(result.pnpm.overrides, { "unimport@^7.0.0": "7.1.0" });
 });
 
 test("withOverrides leaves undeclared packages to the candidate registry", () => {
@@ -115,7 +124,10 @@ test("withOverrides leaves undeclared packages to the candidate registry", () =>
 
   const result = withOverrides(manifest, packages);
 
-  assert.deepEqual(result.pnpm.overrides, { "@comvi/react@^0.5.0": "0.5.0-rc.1" });
+  assert.deepEqual(result.pnpm.overrides, {
+    ...UPSTREAM_PINS,
+    "@comvi/react@^0.5.0": "0.5.0-rc.1",
+  });
 });
 
 test("withOverrides pins the temp install to the repo's packageManager", () => {
