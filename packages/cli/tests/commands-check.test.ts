@@ -811,6 +811,21 @@ describe("comvi check", () => {
       }
     });
 
+    it.each(["number", "date", "time"])(
+      "{x, %s} prints the unsupported ICU line with the formatting hint and still exits 1",
+      async (type) => {
+        await write("src/locales/en.json", { k: `{x, ${type}}` });
+        await write("src/locales/de.json", { k: `{x, ${type}}` });
+
+        expect(await run()).toBe(1);
+
+        const hint =
+          "format it in code with useFormat() (or formatNumber() and formatDate() from @comvi/core/format) and pass the value as a plain parameter";
+        expect(output.stdout).toContain(`unsupported ICU  en:k  ${type}  ${hint}\n`);
+        expect(output.stdout).toContain(`unsupported ICU  de:k  ${type}  ${hint}\n`);
+      },
+    );
+
     it("prints exactly the summary, the details and the verdict", async () => {
       await write("src/locales/de.json", {
         hello: "Hallo",
