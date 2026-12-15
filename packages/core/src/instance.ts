@@ -502,10 +502,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   for (const n of o.namespaces || [D]) cnt[n] = 1;
   const act = () => Object.keys(cnt).filter((n) => cnt[n]);
   /**
-   * Development: namespaces whose idle read was warned about (once each, per instance); and,
-   * as `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet.
+   * Development: namespaces whose idle read was warned about (once each, per instance).
    */
   const idle = new Set<string>();
+  /** Development: namespaces a render declared (`Core.p`) that no hold has followed yet. */
+  const dec = new Set<string>();
   /** Development: per-call locale warnings printed, by canonical locale and namespace. */
   const pcw = new Set<string>();
   const downs: (void | (() => void))[] = [];
@@ -755,12 +756,20 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       if (pcw.has(dk)) pc = 1;
       else {
         const own = ch.slice(0, ch.o);
-        if (
+        // A pair a server handover carries as failed is settled: nothing to warn about, and the
+        // generic idle warning stays silent too (`pc`).
+        if (s.x?.includes(id)) pc = 1;
+        else if (
           (pc =
             !own.some((x) => s.c[n]?.[x[0]] || s.ld.includes(x[0] + K + n)) &&
             !bad.has(id) &&
-            !s.x?.includes(id) &&
-            !(load && (cnt[n] || idle.has(K + n)) && chain(s.locale).some((y) => y[0] == ch[0][0])))
+            // An active or declared namespace is loaded for the chain of the locale on screen:
+            // a locale of the call's own chain in it that has not failed will bring a catalog.
+            !(
+              load &&
+              (cnt[n] || dec.has(n)) &&
+              own.some((x) => !bad.has(x[0] + K + n) && chain(s.locale).some((y) => y[0] == x[0]))
+            ))
         ) {
           pcw.add(dk);
           const q = JSON.stringify;
@@ -802,7 +811,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // a `<T ns>` beside `useI18n(ns)` is not idle. Once per instance and namespace.
       if (__DEV__ && !pc && !idle.has(n)) {
         const q = (s: State) =>
-          (!load || (!cnt[n] && !idle.has(K + n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
+          (!load || (!cnt[n] && !dec.has(n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
           !chain(l).some((x) => s.c[n]?.[x[0]] || bad.has(x[0] + K + n));
         if (q(s)) {
           idle.add(n);
@@ -1096,7 +1105,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     k: cnt,
     b: bad,
     h: (n, a = 1) => {
-      if (__DEV__) idle.delete(K + n);
+      if (__DEV__) dec.delete(n);
       void use(n, 0, 1);
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
@@ -1131,7 +1140,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     L: sw,
     n: (l, n, m) => fm(l, m, n),
   };
-  if (__DEV__) c.p = (n) => void (cnt[n] || idle.add(K + n));
+  if (__DEV__) c.p = (n) => void (cnt[n] || dec.add(n));
   CORE.set(i18n, c);
 
   // The marking hook's setter, for `devtools()` only.

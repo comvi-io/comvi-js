@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { core } from "../../src/instance";
-import { view, state, translate } from "../../src/internal";
+import { acquire, view, state, translate } from "../../src/internal";
 import { flush, make, manualLoader } from "./helpers";
 
 let warn: MockInstance;
@@ -190,13 +190,19 @@ describe("each condition of the per-call locale warning stands alone (COMVI-127 
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("a server handover marks the pair failed in a render-local view → no warning", () => {
-    const { i18n } = make({ locale: "en", messages: { en: { title: "T" } } });
-    const v = view(i18n, state(i18n), { default: { de: null } });
+  it("a server handover marks the pair failed in a render-local view → no warning, and none from the idle check after the timers run", () => {
+    vi.useFakeTimers();
+    try {
+      const { i18n } = make({ locale: "en", messages: { en: { title: "T" } } });
+      const v = view(i18n, state(i18n), { default: { de: null } });
 
-    translate(i18n, v, "title", { locale: "de" });
+      translate(i18n, v, "title", { locale: "de" });
+      vi.advanceTimersByTime(1000);
 
-    expect(warn).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("de_AT and de-AT are one locale → one warning", () => {
@@ -259,6 +265,136 @@ describe("each condition of the per-call locale warning stands alone (COMVI-127 
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a declared namespace loads a parent of the call's locale (fallback pt, call pt-BR) → no warning", () => {
+    const { load } = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "pt",
+      messages: { en: { title: "T" } },
+      loader: load,
+    });
+    core(i18n).p!("shop");
+
+    perCall(i18n, "pt-BR", "shop");
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("a declared namespace whose parent load failed does not count as loading it → warns", async () => {
+    const { load, answer, fail } = manualLoader();
+    const { i18n } = make({ locale: "en", fallbackLocale: "pt", loader: load });
+    await answer("en:default", { title: "T" });
+    await fail("pt:default");
+    core(i18n).p!("default");
+
+    perCall(i18n, "pt-BR");
+
+    expect(lines()).toEqual([expect.stringContaining('with the locale "pt-BR"')]);
+  });
+
+  it("an idle namespace named like a declaration marker does not make the namespace look declared", () => {
+    vi.useFakeTimers();
+    try {
+      const { load } = manualLoader();
+      const { i18n } = make({
+        locale: "en",
+        fallbackLocale: ["de", "en"],
+        messages: { en: { title: "T" } },
+        loader: load,
+      });
+      i18n.t("title", { ns: "\0shop" });
+      vi.advanceTimersByTime(1000);
+      warn.mockClear();
+
+      perCall(i18n, "de", "shop");
+
+      expect(lines()).toEqual([expect.stringContaining('(namespace "shop")')]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an active namespace whose flight the render's older state does not show yet → no warning", () => {
+    const { load } = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: ["de", "en"],
+      messages: { en: { title: "T" } },
+      loader: load,
+    });
+    const before = state(i18n);
+    acquire(i18n, "shop");
+
+    translate(i18n, before, "title", { locale: "de" }, "shop");
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("no loader: a fallback locale of the locale on screen is not loaded by anything → warns", () => {
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: ["de", "en"],
+      messages: { en: { title: "T" } },
+    });
+
+    perCall(i18n, "de");
+
+    expect(lines()).toEqual([expect.stringContaining('with the locale "de"')]);
+  });
+
+  it("only a parent of the call's locale is in flight (an explicit load of an inactive namespace) → no warning", () => {
+    const { load, pending } = manualLoader();
+    const { i18n } = make({
+      locale: "en",
+      fallbackLocale: "pt",
+      messages: { en: { title: "T" } },
+      loader: load,
+    });
+    void i18n.load("shop");
+
+    perCall(i18n, "pt-BR", "shop");
+
+    expect([...pending.keys()]).toContain("pt:shop");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("no loader: repeated reads print one warning in all, after the timers run too", () => {
+    vi.useFakeTimers();
+    try {
+      const { i18n } = make({ locale: "en", messages: { en: { title: "T" } } });
+
+      perCall(i18n, "de");
+      perCall(i18n, "de");
+      perCall(i18n, "de");
+      vi.advanceTimersByTime(1000);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a namespace named like the real dedup key (de + NUL + default) does not hide the warning", () => {
+    const { i18n } = make({ locale: "en", messages: { en: { title: "T" } } });
+    i18n.t("title", { ns: "de\0default" });
+    warn.mockClear();
+
+    perCall(i18n, "de");
+
+    expect(lines()).toEqual([expect.stringContaining('(namespace "default")')]);
+  });
+
+  it("a named namespace with a loader gets the fallbackLocale remedy and the catalogs remedy", () => {
+    const { load } = manualLoader();
+    const { i18n } = make({ locale: "en", messages: { en: { title: "T" } }, loader: load });
+
+    perCall(i18n, "de", "shop");
+
+    const [line] = lines();
+    expect(line).toContain('catalogs["shop"]["de"]');
+    expect(line).toContain("fallbackLocale");
   });
 
   it("the remedy matches the case: default namespace names messages, a named one names catalogs and add() with its namespace, fallbackLocale only with a loader", () => {
