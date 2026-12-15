@@ -50,10 +50,14 @@
  *        error code E409 or EPUBLISHCONFLICT) means an earlier attempt staged
  *        it; on attempt 1 it is a failure, since another run's stage holds the
  *        version. Sigstore's transparency-log error (npm code
- *        TLOG_CREATE_ENTRY_ERROR) is retried per package, 4 attempts in all
- *        with a doubling pause (COMVI_STAGE_RETRY_MS, 5 s); a conflict after
- *        such a retry counts as this job's own earlier call. Any other error
- *        fails the package at once. The step summary lists every candidate with its stage id,
+ *        TLOG_CREATE_ENTRY_ERROR) is retried per package: 4 attempts in all,
+ *        pausing 5 s, 10 s, 20 s (COMVI_STAGE_RETRY_MS sets the 5 s), and no
+ *        retry starts after STAGE_RETRY_WINDOW_MS (20 min) from the job's
+ *        start, so the job's timeout never cuts the step summary off. Such an
+ *        attempt never reaches npm's registry, so it changes nothing about who
+ *        owns a conflict: the re-run rule above applies unchanged. Any other
+ *        error fails the package at once. The step summary lists every
+ *        candidate with its stage id,
  *        sha1 shasum (what `npm stage view` shows) and expected integrity,
  *        marks a stage an earlier attempt made as UNVERIFIED (CI cannot read
  *        stages back), and says how to approve (core first) only when every
@@ -129,7 +133,7 @@ import { packedManifest } from "./examples-e2e/candidate-registry.mjs";
 
 const COMMANDS = ["pack", "verify", "coverage", "stage", "promote"];
 /** How long one `npm stage publish` (upload and provenance signing) may take. */
-const STAGE_TIMEOUT_MS = 300_000;
+export const STAGE_TIMEOUT_MS = 300_000;
 /** The files a candidate directory may hold besides its tarballs. */
 const BOOKKEEPING = new Set(["SHA256SUMS", "pending.json"]);
 
@@ -175,6 +179,32 @@ export function parseArgs(argv) {
   return options;
 }
 
+/** The first `{` line of `text` parsed as JSON, or null. */
+function parseNpmJson(text) {
+  const start = text.search(/^\{/m);
+  if (start === -1) return null;
+  try {
+    return JSON.parse(text.slice(start));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The error code of a failed `npm … --json` call, and its JSON error object
+ * when there is one. The JSON error object (stdout, else stderr) is the
+ * answer: its `code`, or none when it has no code, and then the stderr line
+ * is not asked. Only without a JSON error is the `npm error code <code>` line
+ * of stderr read. Words elsewhere in the text are never a code. Both
+ * `stageOutcome` (conflicts) and `isTlogError` (retries) go through here.
+ */
+export function npmErrorCode({ stdout, stderr }) {
+  const error = (parseNpmJson(stdout) ?? parseNpmJson(stderr))?.error;
+  if (error) return { code: error.code, error };
+  const line = /^npm error code (\S+)\s*$/m.exec(stderr);
+  return { code: line?.[1], error: undefined };
+}
+
 /**
  * What `npm stage publish <tgz> --json` said about the package `name`. npm
  * prints `{ "<name>": { …, "stageId" } }` on success (accepted flat too), no
@@ -191,17 +221,8 @@ export function stageOutcome(
   name,
   { dryRun = false, rerun = false } = {},
 ) {
-  const json = (text) => {
-    const start = text.search(/^\{/m);
-    if (start === -1) return null;
-    try {
-      return JSON.parse(text.slice(start));
-    } catch {
-      return null;
-    }
-  };
-  const parsed = json(stdout) ?? json(stderr);
-  const error = parsed?.error;
+  const { code, error } = npmErrorCode({ status, stdout, stderr });
+  const parsed = parseNpmJson(stdout) ?? parseNpmJson(stderr);
   if (status === 0 && !error) {
     if (dryRun) return { stageId: null };
     const stageId = parsed?.stageId ?? parsed?.[name]?.stageId;
@@ -213,12 +234,13 @@ export function stageOutcome(
     }
     return { stageId };
   }
-  const code = error?.code;
   const conflict = code === "E409" || code === "EPUBLISHCONFLICT";
   if (conflict && rerun) return { alreadyStaged: true };
-  const why = error
-    ? [code, error.summary].filter(Boolean).join(" ")
-    : lastLine(stderr || stdout || `exit ${status}`);
+  const why = (
+    error ? [code, error.summary] : [code, lastLine(stderr || stdout || `exit ${status}`)]
+  )
+    .filter(Boolean)
+    .join(" ");
   throw new Error(
     conflict
       ? `${why}: npm already holds this version, and this is the run's first attempt, so ` +
@@ -230,39 +252,34 @@ export function stageOutcome(
 /** npm's error code when Sigstore's transparency log refuses the provenance entry (0.8.0: HTTP 500). */
 const TLOG_ERROR_CODE = "TLOG_CREATE_ENTRY_ERROR";
 /** How often one `npm stage publish` is tried when the transparency log fails; the pause doubles. */
-const STAGE_ATTEMPTS = 4;
-const STAGE_RETRY_BASE_MS = 5_000;
+export const STAGE_ATTEMPTS = 4;
+export const STAGE_RETRY_BASE_MS = 5_000;
+/**
+ * No retry starts later than this after the stage job's start. With one more
+ * attempt (STAGE_TIMEOUT_MS) that may hang, and the time the job needs
+ * before and after staging, it must fit the job's `timeout-minutes` in
+ * release.yml (scripts/release-workflow.test.mjs checks that).
+ */
+export const STAGE_RETRY_WINDOW_MS = 20 * 60_000;
 
 /**
  * Whether a failed `npm stage publish` is Sigstore's transparency-log error:
- * the one failure retried. Matched by npm's error code only (the JSON error
- * object, or the `npm error code <code>` line when no JSON came), never by
- * words in free text. The log is asked for the provenance entry before the
- * stage exists, so nothing is staged by such an attempt.
+ * the one failure retried. Matched by npm's error code only (`npmErrorCode`),
+ * never by words in free text. The log is asked for the provenance entry
+ * before the upload, so such an attempt never reaches the registry.
  */
-export function isTlogError({ status, stdout, stderr }) {
-  if (status === 0) return false;
-  for (const text of [stdout, stderr]) {
-    const start = text.search(/^\{/m);
-    if (start === -1) continue;
-    try {
-      const code = JSON.parse(text.slice(start))?.error?.code;
-      if (code !== undefined) return code === TLOG_ERROR_CODE;
-    } catch {
-      // not JSON: the line form below
-    }
-  }
-  return new RegExp(`^npm error code ${TLOG_ERROR_CODE}\\s*$`, "m").test(stderr);
+export function isTlogError(result) {
+  return result.status !== 0 && npmErrorCode(result).code === TLOG_ERROR_CODE;
 }
 
 /**
  * `stageOutcome` of `run()`, with the transparency-log error tried again: up
  * to `maxAttempts` runs in all, pausing `baseMs`, `2 * baseMs`, … between
- * them. Every other failure throws at once. A same-version conflict after a
- * retry is read as a re-run's: this job's own earlier call may have staged
- * the version before its answer was lost, and no other run is involved
- * (reported UNVERIFIED like a re-run's, since CI cannot read stages back).
- * At the limit the error says so.
+ * them, and no retry once `now() + pause` would pass `deadline` (one for the
+ * whole job). Every other failure throws at once. `rerun` is the caller's
+ * and never changes: a failed attempt never reached the registry, so a
+ * conflict after it is owned exactly as a conflict without it (another
+ * run's on a first attempt). At the limit the error says so.
  */
 export function stageWithRetry(
   run,
@@ -272,28 +289,34 @@ export function stageWithRetry(
     rerun = false,
     maxAttempts = STAGE_ATTEMPTS,
     baseMs = STAGE_RETRY_BASE_MS,
+    deadline = Infinity,
+    now = Date.now,
     sleep: pause = sleep,
     log = console.warn,
   } = {},
 ) {
   for (let attempt = 1; ; attempt++) {
     const result = run();
-    if (attempt < maxAttempts && isTlogError(result)) {
+    let stopped = "";
+    if (isTlogError(result)) {
       const wait = baseMs * 2 ** (attempt - 1);
-      log(
-        `${name}: ${TLOG_ERROR_CODE} (attempt ${attempt} of ${maxAttempts}), ` +
-          `trying again in ${wait} ms`,
-      );
-      pause(wait);
-      rerun = true;
-      continue;
+      const tried = `${attempt} attempt${attempt === 1 ? "" : "s"}`;
+      if (attempt >= maxAttempts) stopped = ` (after ${tried})`;
+      else if (now() + wait > deadline) {
+        stopped = ` (after ${tried}; no time left in the staging window to try again)`;
+      } else {
+        log(
+          `${name}: ${TLOG_ERROR_CODE} (attempt ${attempt} of ${maxAttempts}), ` +
+            `trying again in ${wait / 1000} s`,
+        );
+        pause(wait);
+        continue;
+      }
     }
     try {
       return stageOutcome(result, name, { dryRun, rerun });
     } catch (error) {
-      if (attempt > 1 && isTlogError(result)) {
-        error.message += ` (after ${attempt} attempts)`;
-      }
+      error.message += stopped;
       throw error;
     }
   }
@@ -1078,6 +1101,8 @@ function stage(options) {
   // `promote`'s waits too: a typo fails the stage job, not the promotion.
   publishWaits();
   const retryMs = msFromEnv("COMVI_STAGE_RETRY_MS", STAGE_RETRY_BASE_MS);
+  // One window for the whole job: retries never push it past its timeout.
+  const retryDeadline = Date.now() + STAGE_RETRY_WINDOW_MS;
   const { candidates, git, tagging, staging, releaseTag, head } = releaseContext(options);
 
   // A re-run after a partial failure: what npm already shows is skipped here.
@@ -1213,6 +1238,7 @@ function stage(options) {
         dryRun: options.dryRun,
         rerun,
         baseMs: retryMs,
+        deadline: retryDeadline,
       }),
     );
   });

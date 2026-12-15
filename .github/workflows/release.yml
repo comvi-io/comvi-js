@@ -249,7 +249,9 @@ jobs:
     needs: [rc-pack, rc-verify, ci-green]
     if: needs.rc-pack.outputs.pending == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Staging retries the transparency-log error for up to 20 min (STAGE_RETRY_WINDOW_MS in
+    # scripts/publish-candidate.mjs); release-workflow.test.mjs ties this to that window.
+    timeout-minutes: 45
     # The environment npm's trusted publisher names: its rules (the refs it runs from and the
     # owner's approval) stand between a dispatch and a stage, and a run without it gets a
     # token npm refuses.
@@ -560,7 +562,9 @@ jobs:
     needs: [pack, verify, ci-green]
     if: needs.pack.outputs.pending == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Staging retries the transparency-log error for up to 20 min (STAGE_RETRY_WINDOW_MS in
+    # scripts/publish-candidate.mjs); release-workflow.test.mjs ties this to that window.
+    timeout-minutes: 45
     # The same environment as rc-stage: see there.
     environment: npm-publish
     permissions:
