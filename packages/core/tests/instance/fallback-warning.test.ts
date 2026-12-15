@@ -116,9 +116,9 @@ describe("development fallback warning (F2)", () => {
     expect(warn).not.toHaveBeenCalled();
     expect(i18n.t("b", { locale: "de" })).toBe("en");
     expect(lines()).toEqual([expect.stringContaining('"b" has no translation in "de"')]);
-    // A locale with no catalog of its own: nothing.
+    // A locale with no catalog of its own: no fallback line, only the per-call locale warning.
     expect(i18n.t("b", { locale: "fr" })).toBe("en");
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(lines().slice(1)).toEqual([expect.stringContaining('with the locale "fr"')]);
   });
 
   it("is kept per instance: a second instance warns again", () => {

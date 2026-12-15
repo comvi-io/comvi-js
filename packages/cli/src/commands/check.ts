@@ -263,6 +263,15 @@ const RULE_LABELS: Record<Rule, string> = {
   identical: "identical",
 };
 
+/** `{x, number|date|time}` is formatted in code, not in the message: the line says where. */
+const FORMAT_HINT =
+  "format it in code with useFormat() (or formatNumber() and formatDate() from @comvi/core/format) and pass the value as a plain parameter";
+
+function unsupportedLine(locale: string, f: { key: string; argumentType: string }): string {
+  const hint = /^(number|date|time)$/.test(f.argumentType) ? `  ${FORMAT_HINT}` : "";
+  return `unsupported ICU  ${locale}:${f.key}  ${f.argumentType}${hint}`;
+}
+
 function counts(countOf: (rule: Rule) => number): string {
   return (Object.keys(RULE_LABELS) as Rule[])
     .filter((rule) => countOf(rule) > 0)
@@ -330,7 +339,7 @@ function formatText(
   }
   for (const f of source.unclosedTag) details.push(unclosedLine(source.locale, f));
   for (const f of source.unsupportedIcu) {
-    details.push(`unsupported ICU  ${source.locale}:${f.key}  ${f.argumentType}`);
+    details.push(unsupportedLine(source.locale, f));
   }
   details.push(...nameLines(source.locale, source));
 
@@ -365,7 +374,7 @@ function formatText(
     }
     for (const f of entry.unclosedTag) details.push(unclosedLine(locale, f));
     for (const f of entry.unsupportedIcu) {
-      details.push(`unsupported ICU  ${locale}:${f.key}  ${f.argumentType}`);
+      details.push(unsupportedLine(locale, f));
     }
     details.push(...nameLines(locale, entry));
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
