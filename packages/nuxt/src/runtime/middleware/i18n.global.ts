@@ -56,7 +56,7 @@ type Navigating = {
 export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
   /** This navigation began with Back or Forward (read once, at its first run). */
-  const pop = !import.meta.server && popped(nuxtApp, useRouter() as never);
+  const pop = !import.meta.server && popped(nuxtApp, useRouter());
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
   const state = nuxtApp as unknown as Navigating;
   // A newer navigation has begun: the router has cancelled this one already, and reports it

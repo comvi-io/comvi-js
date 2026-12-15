@@ -276,6 +276,70 @@ describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
       }
     });
 
+    it("a forced push to the URL on screen while a switch loads: the switch's page middleware never runs, the page stays", async () => {
+      const uk = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/admin", {
+        lib,
+        mock,
+        gates: { uk },
+        page: (to) =>
+          to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await uk.reached;
+      const b = s.router.push({ path: "/en/admin", force: true }).catch((e) => e);
+      // the newer navigation has reached the middleware when the older load ends
+      await idle();
+      uk.open();
+      const [fa, fb] = await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length, fb]).toEqual([
+        "/en/admin",
+        "/en/admin",
+        "en",
+        "en",
+        [],
+        [],
+        0,
+        undefined,
+      ]);
+      expect(lib.isNavigationFailure(fa, lib.NavigationFailureType.cancelled)).toBe(true);
+    });
+
+    it("a forced push to the URL on screen, held in the app's middleware and superseded: its page middleware never runs", async () => {
+      const held = gate();
+      const reached: string[] = [];
+      let forced = true;
+      const s = await stand("/en/admin", {
+        lib,
+        mock,
+        before: [async (to) => void (to.path === "/en/admin" && forced && (await held.wait()))],
+        page: (to) =>
+          to.path === "/en/admin" && forced
+            ? [() => (reached.push(to.path), navigateTo("/en/login"))]
+            : [],
+      });
+      const a = s.router.push({ path: "/en/admin", force: true }).catch((e) => e);
+      await held.reached;
+      const b = s.router.push("/de/home").catch((e) => e);
+      await idle();
+      held.open();
+      const [fa] = await Promise.all([a, b]);
+      forced = false;
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length]).toEqual([
+        "/de/home",
+        "/de/home",
+        "de",
+        "de",
+        [],
+        [],
+        0,
+      ]);
+      expect(lib.isNavigationFailure(fa, lib.NavigationFailureType.cancelled)).toBe(true);
+    });
+
     it.each(
       KINDS.flatMap(
         (k) =>
