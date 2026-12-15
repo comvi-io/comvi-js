@@ -660,11 +660,23 @@ or a layout it applies to whatever page is on screen while that component is act
 that page does not have is ignored (give a layout a getter). On the server they live with the
 request.
 A switch rendered before the page's `<script setup>` runs (one in `app.vue` or a layout) has the
-translated slug in the server HTML too: once the app has rendered, the server rewrites the `href`
-of each link from `useSwitchLocalePath()` or `<NuxtLinkLocale locale>` that the final values
-change, and hands the values to the browser, so hydration renders the same link. Only an `href`
-is rewritten: such a URL printed as text, or compared in a template, before the page's setup has
-the slug on screen in the server HTML.
+translated slug in the server HTML too. Once the app has rendered, the server makes each switch
+link again from the page's final values and rewrites the anchor that carries it:
+
+- a `<NuxtLinkLocale locale>`: its own anchor (a marker the server adds and removes);
+- a `useSwitchLocalePath()` URL: every `<a href>` in the HTML and its teleports whose value is
+  that URL as made (as NuxtLink writes it, with `app.baseURL`, with or without a trailing slash).
+  A hand-written `<a href>` with exactly that URL is rewritten as well;
+- a link that has no URL in the final values loses its `href` (a `<NuxtLinkLocale>` becomes its
+  inert link).
+
+The browser's hydration renders the links the server rewrote as the server wrote them, then the
+links are live again. Anything else keeps the slug on screen in the server HTML: the URL printed
+as text, used in another attribute, or extended (`switchLocalePath('de') + '?ref=nav'`). Where
+that URL was rewritten in an anchor as well, the hydration of the other use differs from the
+server's HTML (a hydration mismatch warning in development, and the server's value stays on
+screen until that component renders again); where it was not, it hydrates as the server wrote it
+and the page's values update it.
 
 ### `localePrefix: "never"`
 

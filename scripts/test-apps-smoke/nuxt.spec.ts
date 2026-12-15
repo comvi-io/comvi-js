@@ -1432,6 +1432,9 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
   expect(testAttr(post, "switch-de", "href")).toBe("/de/beitrag/hallo");
   expect(testAttr(post, "switch-uk", "href")).toBe("/uk/post/pryvit");
   expect(testAttr(post, "switch-en", "href")).toBe("/post/hello");
+  // The layout's <NuxtLinkLocale locale> to the page: its own anchor, the marker removed.
+  expect(testAttr(post, "switch-link-de", "href")).toBe("/de/beitrag/hallo");
+  expect(post).not.toContain("data-comvi-sw");
   const promo = (await enter(request, "/promo")).html;
   expect(promo).not.toContain('hreflang="de"');
   expect(promo).toContain(link("uk", "/uk/akciya"));
@@ -1453,9 +1456,12 @@ test("21b2: useLocaleParams is per request: concurrent renders with an await bef
   const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
   pages.forEach((html, i) => {
     const de = /<link rel="alternate" hreflang="de" href="([^"]*)">/.exec(html)?.[1];
-    expect([urls[i], de]).toEqual([
+    const slug = urls[i] === "/post/hello" ? "hallo" : "welt";
+    // COMVI-12: the layout's switch, rewritten per request.
+    expect([urls[i], de, testAttr(html, "switch-de", "href")]).toEqual([
       urls[i],
-      `https://example.com/de/beitrag/${urls[i] === "/post/hello" ? "hallo" : "welt"}`,
+      `https://example.com/de/beitrag/${slug}`,
+      `/de/beitrag/${slug}`,
     ]);
   });
 });
@@ -1471,6 +1477,7 @@ test("21c: in a browser: the layout's switch names the translated slug before an
   await hydrated(page);
   expect(mismatches).toEqual([]);
   await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/beitrag/hallo");
+  await expect(id(page, "switch-link-de")).toHaveAttribute("href", "/de/beitrag/hallo");
   await id(page, "switch-de").click();
   await expect(page).toHaveURL(/\/de\/beitrag\/hallo$/);
   await expect(id(page, "page-mark")).toHaveText('{"slug":"hallo"}');

@@ -56,7 +56,7 @@ export function useSwitchPath() {
    *   `localePath` gives), with a warning in development.
    */
   function switchLocalePath(locale: string, at: typeof route = route): string {
-    return made(make(locale, at), () => make(locale, at));
+    return made(make(locale, at), () => make(locale, at))[0];
   }
 
   function make(locale: string, at: typeof route): string {

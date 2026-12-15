@@ -1,6 +1,7 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
+import { useMadeLinks } from "../composables/useLocaleParams";
 import { isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 import { routing as baked } from "#build/comvi.routing";
@@ -44,6 +45,7 @@ export default defineComponent({
     const localeUrl = useLocaleUrl();
     const { locales, defaultLocale } = baked;
     const current = useLocale();
+    const made = useMadeLinks();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
     // in every mode, so it works in a new tab and from a copied URL;
@@ -54,8 +56,12 @@ export default defineComponent({
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home.
-      if (props.to === "" || (typeof props.to === "object" && props.to.path === "")) return "";
-      return localeUrl(props.to, props.locale, !!locale && locale !== current.value);
+      if (props.to === "" || (typeof props.to === "object" && props.to.path === "")) return [""];
+      const sw = !!locale && locale !== current.value;
+      const make = () => localeUrl(props.to, props.locale, sw);
+      // A switch may be to the page on screen: made again from its final values on the server,
+      // its anchor marked for that (`useMadeLinks`).
+      return sw ? made(make(), make, true) : [make()];
     });
 
     // No URL in that locale (the page's path there is another page's): an inert link, never a
@@ -63,13 +69,18 @@ export default defineComponent({
     // `href`, its handlers and NuxtLink's own attributes dropped, marked disabled; a `custom`
     // slot gets NuxtLink's slot props, inert.
     return () => {
-      const to = localizedTo.value;
+      const [to, marker] = localizedTo.value;
       // a locale served on another domain is an absolute URL on its home: an external link
       // (a document load there, no client-side routing, no prefetch).
       if (to !== "")
         return h(
           NuxtLink,
-          isExternalTarget(to) ? { ...attrs, to, external: true } : { ...attrs, to },
+          {
+            ...attrs,
+            to,
+            ...(isExternalTarget(to) && { external: true }),
+            ...(marker && { "data-comvi-sw": marker }),
+          },
           slots,
         );
       if (attrs.custom !== undefined && attrs.custom !== false)

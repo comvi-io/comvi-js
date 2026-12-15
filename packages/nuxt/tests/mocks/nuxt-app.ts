@@ -384,6 +384,7 @@ export function resetMocks() {
     "_comviLocaleParams",
     "_comviLocaleBound",
     "_comviMade",
+    "_comviSent",
     "_comviLocale",
     "_comviTargetEnds",
     "_comviPops",

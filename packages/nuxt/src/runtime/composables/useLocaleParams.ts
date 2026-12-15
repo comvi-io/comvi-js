@@ -30,17 +30,25 @@ interface Bound {
   /** Set in a component: one made outside (never released) does not outrank a layout. */
   own: boolean;
 }
-/** A link the server made from the values: the URL it rendered and the call that made it. */
-type Made = { url: string; again: () => string };
-/** The values of the page on screen the server rendered last, handed to the browser. */
-type Sent = { path: string; values: LocaleParams };
+/**
+ * A link the server made from the values: the URL it rendered, the call that made it, and the
+ * marker of the anchor it rendered (a `<NuxtLinkLocale>`; a URL string has none).
+ */
+type Made = { url: string; again: () => string; id?: string };
+/** The links the server rewrote in its HTML: the URL it made first → the one it wrote. */
+type Sent = Record<string, string>;
 type State = {
   _comviLocaleParams?: ShallowRef<Bound | undefined>;
   _comviLocaleBound?: Bound[];
   _comviMade?: Made[];
+  _comviSent?: ShallowRef<Sent | undefined>;
   isHydrating?: boolean;
-  payload?: { comviParams?: Sent };
-  hook?: (name: "app:rendered", fn: (ctx: { renderResult?: { html?: string } }) => void) => void;
+  payload?: { comviLinks?: Sent };
+  hook?: (name: string, fn: (ctx: Rendered) => void) => void;
+};
+type Rendered = {
+  ssrContext?: { teleports?: Record<string, string> };
+  renderResult?: { html?: string };
 };
 
 /** The slot of the component that set values, kept on the Nuxt app (one per request on the server). */
@@ -104,7 +112,7 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
  * does not have is ignored; from the page itself it is an error (development: thrown here; a
  * production build gives that locale no URL, as for any value the page cannot use). A switch
  * rendered before the page's setup (in `app.vue` or a layout) names the translated value in
- * the server HTML too: its `href` is rewritten once the app has rendered.
+ * the server HTML too: its `href` is rewritten once the app has rendered (`useMadeLinks`).
  *
  * @example
  * ```vue
@@ -167,66 +175,129 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
  */
 export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefined {
   const slot = state();
-  const nuxtApp = useNuxtApp() as unknown as State;
   return (route) => {
     const own = slot.value;
     // A plain value from the page applies to the URL it was set on; from a parent or a layout
     // it applies while that component is active, whatever page is on screen (one answer per
     // URL, whatever the way there).
-    const values =
-      own && (own.live || !own.page || own.path === route.path) ? toValue(own.value) : undefined;
-    // Hydration: the values the server rendered last, so a switch rendered before the page's
-    // setup is the server's link. The live ones are read all the same: a render tracks them.
-    const sent = nuxtApp.payload?.comviParams;
-    if (!import.meta.server && nuxtApp.isHydrating && sent && sent.path === route.path)
-      return sent.values;
-    return values && pick(values, route, own!.page);
+    if (!own || (!own.live && own.page && own.path !== route.path)) return;
+    const values = toValue(own.value);
+    return values && pick(values, route, own.page);
   };
 }
 
 /**
- * Server: keeps each switch link to the page on screen (`useSwitchLocalePath()`, a
- * `<NuxtLinkLocale locale>` link to it) as made. One rendered before the page set its values
- * (a switch in `app.vue` or a layout) names the value on screen; once the app has rendered,
- * an `href` whose link the final values make differently is rewritten in the HTML, and the
- * values go to the browser, whose hydration renders the same link. Browser: nothing kept.
- * Called in a composable's setup.
+ * A switch link to the page on screen (`useSwitchLocalePath()`, a `<NuxtLinkLocale locale>`
+ * link to it), passed through as made: `[url, marker]`. Called in a composable's setup.
+ *
+ * Server: one rendered before the page set its values (a switch in `app.vue` or a layout) names
+ * the value on screen. Once the app has rendered, each link is made again from the final values.
+ * A `<NuxtLinkLocale>` renders a marker (`mark`), so its own anchor is rewritten and the marker
+ * removed; a URL string is matched by value: an `href` attribute that names it as made (in the
+ * HTML and its teleports). A link that has no URL any more (`""`) loses its `href`. The links
+ * rewritten go to the browser in the payload.
+ *
+ * Browser: during hydration such a link is the one the server wrote, so hydration matches the
+ * server's HTML. Once the app has hydrated the links are live again: every render and computed
+ * that read one runs again and tracks the values. A link the server did not rewrite hydrates
+ * as made, and the page's values update it as usual.
  */
-export function useMadeLinks(): (url: string, again: () => string) => string {
-  if (!import.meta.server) return (url) => url;
+export function useMadeLinks(): MadeLinks {
+  // One of the two, so a build keeps only its side's.
+  return import.meta.server ? serverLinks() : browserLinks();
+}
+
+type MadeLinks = (
+  url: string,
+  again: () => string,
+  mark?: boolean,
+) => [url: string, marker?: string];
+
+function browserLinks(): MadeLinks {
+  const nuxtApp = useNuxtApp() as unknown as State;
+  let sent = nuxtApp._comviSent;
+  if (!sent) {
+    const links = nuxtApp.isHydrating ? nuxtApp.payload?.comviLinks : undefined;
+    sent = nuxtApp._comviSent = shallowRef(links);
+    if (links) nuxtApp.hook?.("app:suspense:resolve", () => (sent!.value = undefined));
+  }
+  const at = sent;
+  return (url) => [at.value?.[url] ?? url];
+}
+
+function serverLinks(): MadeLinks {
   const nuxtApp = useNuxtApp() as unknown as State;
   let list = nuxtApp._comviMade;
   if (!list) {
     const made: Made[] = (list = nuxtApp._comviMade = []);
-    const route = useRoute();
     const router = useRouter();
-    const read = useCurrentParams();
-    // NuxtLink's `href` of a path, with the app's base path (the path itself under "/").
-    const href = (url: string) => (/^\/(?!\/)/.test(url) ? router.resolve(url).href : url);
-    nuxtApp.hook?.("app:rendered", ({ renderResult }) => {
-      // The payload's serializer keeps a ref's reactive object as one.
-      const values = read(route);
-      if (values) nuxtApp.payload!.comviParams = { path: route.path, values };
-      // Each `href` the server wrote for a link to the one the final values make; one pass, so
-      // a new URL is never rewritten again. "" is no URL (an inert link without `href`): not
-      // rewritten. Made again, a link is not kept again.
-      const now = new Map<string, string>();
-      for (const { url, again } of made.splice(0)) {
-        const fresh = again();
-        if (url && fresh && fresh !== url) now.set(escapeAttr(href(url)), escapeAttr(href(fresh)));
+    // The `href`s a URL string can have: the URL, NuxtLink's (with the app's base path), each
+    // with and without a trailing slash (NuxtLink's own `trailingSlash`).
+    const forms = (url: string) => {
+      const out = [url];
+      if (/^\/(?!\/)/.test(url)) out.push(router.resolve(url).href);
+      for (const u of [...out]) {
+        const i = u.search(/[?#]|$/);
+        const path = u.slice(0, i).replace(/\/+$/, "");
+        out.push((path || "/") + u.slice(i), path + "/" + u.slice(i));
       }
-      if (now.size && renderResult?.html)
-        renderResult.html = renderResult.html.replace(
-          /(\shref=")([^"]*)"/g,
-          (all, start: string, value: string) =>
-            now.has(value) ? `${start}${now.get(value)}"` : all,
-        );
+      return out;
+    };
+    nuxtApp.hook?.("app:rendered", ({ ssrContext, renderResult }) => {
+      // Each link made again (a link made then is not kept again): the marked ones by marker,
+      // the URL strings by each form of their `href` as written.
+      const marked = new Map<string, [string, string]>();
+      const byValue = new Map<string, [string, string, number]>();
+      for (const { url, again, id } of made.splice(0)) {
+        const fresh = again();
+        if (id) marked.set(id, [url, fresh]);
+        else if (url && fresh !== url)
+          forms(url).forEach((form, i) => byValue.set(escapeAttr(form), [url, fresh, i]));
+      }
+      if (!marked.size && !byValue.size) return;
+      // The links rewritten, for the browser's hydration.
+      const sent: Sent = {};
+      // The `href` attribute of `[url, fresh]` written as `written`: `fresh` in the same form,
+      // or, when it has no URL (""), no `href` (`inert`: the attributes of an inert link).
+      const to = (url: string, fresh: string, written: string, form: number, inert = "") => {
+        if (fresh === url) return ` href="${written}"`;
+        sent[url] = fresh;
+        return fresh ? ` href="${escapeAttr(forms(fresh)[form]!)}"` : inert;
+      };
+      // One pass over each anchor, so a link rewritten is never rewritten again.
+      const rewrite = (html: string) =>
+        html.replace(/<a\b[^>]*>/g, (tag) => {
+          const id = /\sdata-comvi-sw="([^"]*)"/.exec(tag)?.[1];
+          const link = id !== undefined && marked.get(id);
+          if (id !== undefined) tag = tag.replace(/\sdata-comvi-sw="[^"]*"/, "");
+          return tag.replace(/\shref="([^"]*)"/, (attr, value: string) => {
+            if (link) {
+              const form = forms(link[0]).findIndex((f) => escapeAttr(f) === value);
+              return form < 0
+                ? attr
+                : to(
+                    link[0],
+                    link[1],
+                    value,
+                    form,
+                    ' role="link" aria-disabled="true" data-comvi-disabled=""',
+                  );
+            }
+            const hit = id === undefined && byValue.get(value);
+            return hit ? to(hit[0], hit[1], value, hit[2]) : attr;
+          });
+        });
+      if (renderResult?.html) renderResult.html = rewrite(renderResult.html);
+      const teleports = ssrContext?.teleports ?? {};
+      for (const key in teleports) teleports[key] = rewrite(teleports[key]!);
+      if (Object.keys(sent).length) nuxtApp.payload!.comviLinks = sent;
     });
   }
   const made = list;
-  return (url, again) => {
-    made.push({ url, again });
-    return url;
+  return (url, again, mark) => {
+    const id = mark ? String(made.length) : undefined;
+    made.push({ url, again, id });
+    return [url, id];
   };
 }
 
