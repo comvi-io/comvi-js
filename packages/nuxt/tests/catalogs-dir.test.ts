@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createI18n } from "@comvi/core";
 import { cdn } from "@comvi/core/cdn";
 import { isWithin } from "../src/catalogs";
 
@@ -18,6 +19,20 @@ const kit = {
   addTemplate: vi.fn<(template: Template) => { filename: string; dst: string }>(),
   updateTemplates: vi.fn<(options: { filter: (t: { filename: string }) => boolean }) => void>(),
 };
+
+/** The module's own watcher of a directory Nuxt does not watch (`node:fs` `watch`). */
+const fsWatch = vi.hoisted(() => ({
+  calls: [] as { dir: string; options: unknown; listener: () => void; close: () => void }[],
+}));
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  const watch = (dir: string, options: unknown, listener: () => void) => {
+    const watcher = { on: () => watcher, close: vi.fn() };
+    fsWatch.calls.push({ dir, options, listener, close: watcher.close });
+    return watcher;
+  };
+  return { ...fs, default: { ...fs, watch }, watch };
+});
 
 vi.mock("@nuxt/kit", () => ({
   defineNuxtModule: (definition: unknown) => definition,
@@ -105,6 +120,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation((t) => ({ filename: t.filename, dst: `/build/${t.filename}` }));
   kit.updateTemplates.mockReset();
+  fsWatch.calls.length = 0;
 });
 
 describe("comvi.catalogs: the loader of a directory", () => {
@@ -464,20 +480,89 @@ describe("comvi.catalogs in nuxt dev", () => {
     expect(kit.updateTemplates).not.toHaveBeenCalled();
   });
 
-  it("a directory outside srcDir → added to Nuxt's watched paths", async () => {
-    const { root, nuxt } = await dev();
+  it("a directory outside srcDir → the module watches it, recursively", async () => {
+    const { root } = await dev();
 
-    const watched = nuxt.options.watch;
+    const watched = fsWatch.calls.map(({ dir, options }) => [dir, options]);
 
-    expect(watched).toEqual([join(root, "i18n/locales")]);
+    expect(watched).toEqual([[join(root, "i18n/locales"), { recursive: true }]]);
   });
 
-  it("a directory inside srcDir → Nuxt watches it already, nothing added", async () => {
+  it("a directory outside srcDir, a catalog added (no event from Nuxt) → generated again and Nitro rebuilds", async () => {
+    const { root, reload } = await dev();
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
+
+    fsWatch.calls[0]!.listener();
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("an event from the module's watcher and from Nuxt for one file → one update", async () => {
+    const { root, nuxt, reload } = await dev();
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
+
+    fsWatch.calls[0]!.listener();
+    for (const fn of nuxt.hooks["builder:watch"]!) fn("add", join(root, "i18n/locales/de.json"));
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(kit.updateTemplates).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("Nuxt closes → the module's watcher closed", async () => {
+    const { nuxt } = await dev();
+
+    for (const fn of nuxt.hooks["close"]!) fn();
+
+    expect(fsWatch.calls[0]!.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("a directory inside srcDir → Nuxt watches it already, no watcher of the module's", async () => {
     const root = project({ "app/locales/en.json": { title: "Home" } });
 
-    const nuxt = await setup(root, { catalogs: { dir: "./app/locales" } }, nuxtAt(root, true));
+    await setup(root, { catalogs: { dir: "./app/locales" } }, nuxtAt(root, true));
 
-    expect(nuxt.options.watch).toEqual([]);
+    expect(fsWatch.calls).toEqual([]);
+  });
+
+  it("not nuxt dev → no watcher", async () => {
+    const root = project(CATALOGS);
+
+    await setup(root, { catalogs: { dir: "./i18n/locales" } });
+
+    expect(fsWatch.calls).toEqual([]);
+  });
+
+  it("an update that fails (updateTemplates rejects) → logged, and the next event tries again", async () => {
+    const { root, watch, reload } = await dev();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    kit.updateTemplates.mockImplementationOnce(() => {
+      throw new Error("template write failed");
+    });
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
+    await watch(["add", join(root, "i18n/locales/de.json")]);
+
+    await watch(["add", join(root, "i18n/locales/de.json")]);
+
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "template write failed" }),
+    );
+    expect(kit.updateTemplates).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Nitro rebuild that fails → the next event tries again", async () => {
+    const { root, watch, reload } = await dev();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    reload.mockRejectedValueOnce(new Error("rollup failed"));
+    writeFileSync(join(root, "i18n/locales/de.json"), "{}");
+    await watch(["add", join(root, "i18n/locales/de.json")]);
+
+    await watch(["add", join(root, "i18n/locales/de.json")]);
+
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -566,6 +651,76 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     const catalog = await options(undefined).loader("pt-BR", "default");
 
     expect(catalog).toEqual({ title: "Início" });
+  });
+
+  it("zh-Hant.json with the locales zh-Hant-TW and zh-hant → zh-Hant-TW renders it as its parent", async () => {
+    const root = project({ "i18n/locales/zh-Hant.json": { title: "首頁" } });
+    await setup(root, {
+      locales: ["zh-Hant-TW", "zh-hant"],
+      defaultLocale: "zh-Hant-TW",
+      catalogs: { dir: "./i18n/locales" },
+    });
+    const { options } = await evaluate(root);
+    const i18n = createI18n({
+      locale: "zh-Hant-TW",
+      timeZone: "UTC",
+      loader: options(undefined).loader,
+      onError: () => {},
+    });
+
+    await i18n.load("default");
+
+    expect(i18n.t("title" as never)).toBe("首頁");
+  });
+
+  it("zh-Hant.json with the locales zh-Hant-TW and zh-hant → offline cdn() finds it under the parent core asks for", async () => {
+    const root = project({ "i18n/locales/zh-Hant.json": { title: "首頁" } });
+    kit.findPath.mockImplementation(async (specifier, { cwd }) =>
+      specifier === "./comvi.i18n" && cwd === join(root, "app")
+        ? join(root, "app/comvi.i18n.mjs")
+        : null,
+    );
+    mkdirSync(join(root, "app"), { recursive: true });
+    writeFileSync(
+      join(root, "app/comvi.i18n.mjs"),
+      `export default (event, { catalogs }) => ({ onError: () => catalogs });\n`,
+    );
+    await setup(root, {
+      locales: ["zh-Hant-TW", "zh-hant"],
+      defaultLocale: "zh-Hant-TW",
+      catalogs: { dir: "./i18n/locales" },
+    });
+    const { options } = await evaluate(root);
+    const catalogs = options(undefined).onError();
+    const i18n = createI18n({
+      locale: "zh-Hant-TW",
+      timeZone: "UTC",
+      loader: cdn("https://cdn.example.com/i18n", { fetch: down, fallback: catalogs }),
+      onError: () => {},
+    });
+
+    await i18n.load("default");
+
+    expect(Object.keys(catalogs).sort()).toEqual(["zh-Hant:default", "zh-hant:default"]);
+    expect(i18n.t("title" as never)).toBe("首頁");
+  });
+
+  it("iw.json beside he.json, both configured → each locale its own file, no setup error", async () => {
+    const root = project({
+      "i18n/locales/iw.json": { title: "iw" },
+      "i18n/locales/he.json": { title: "he" },
+    });
+    await setup(root, {
+      locales: ["iw", "he"],
+      defaultLocale: "he",
+      catalogs: { dir: "./i18n/locales" },
+    });
+    const { options } = await evaluate(root);
+
+    const loader = options(undefined).loader;
+
+    expect(await loader("iw", "default")).toEqual({ title: "iw" });
+    expect(await loader("he", "default")).toEqual({ title: "he" });
   });
 
   it("pt-br.json beside pt-BR.json → a setup error naming both", async () => {

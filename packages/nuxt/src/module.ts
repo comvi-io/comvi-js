@@ -12,7 +12,7 @@ import {
   extendPages,
   updateTemplates,
 } from "@nuxt/kit";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import { LocalSource, parseWireSchema } from "@comvi/typegen";
@@ -347,10 +347,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           `[@comvi/nuxt] comvi.namespaces: ${unknown.join(", ")} not in ${catalogs.dir}, which has ${[...have].join(", ")}`,
         );
       // `nuxt dev`: a catalog added or removed is a new map (an edit is Vite's own update).
-      // Nuxt watches the app's source directories; a path in `watch` outside them is watched
-      // too, and restarts Nuxt only when that path itself changes, not a file under it.
       if (nuxt.options.dev) {
-        if (!isWithin(nuxt.options.srcDir, catalogs.dir)) nuxt.options.watch.push(catalogs.dir);
         // Nitro's `#comvi/options` is generated again when Nitro rebuilds, which a new file
         // does not start: the module asks for it, as Nuxt does for its own templates.
         type Reload = { hooks: { callHook(name: "rollup:reload"): Promise<unknown> } };
@@ -360,23 +357,36 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           (n) => (nitro = n),
         );
         // One update per burst of events (`comvi pull` writes many files), only when the map
-        // changed; a failed scan is logged, the server stays up.
+        // changed; a failed update is logged and tried again on the next event.
         let last = JSON.stringify(found);
         let timer: ReturnType<typeof setTimeout> | undefined;
         const update = async () => {
           const next = JSON.stringify(scan());
           if (next === last) return;
-          last = next;
           await updateTemplates({ filter: (t) => t.filename === "comvi.options.mjs" });
           await nitro?.hooks.callHook("rollup:reload");
+          last = next;
         };
-        nuxt.hook("builder:watch", (event, path) => {
-          if (!/^(add|unlink)/.test(event)) return;
-          if (!isWithin(catalogs.dir, resolvePath(nuxt.options.srcDir, path))) return;
+        const schedule = () => {
           clearTimeout(timer);
           timer = setTimeout(() => update().catch(console.error), 100);
+        };
+        // Nuxt's watcher covers the app's source directory; a directory elsewhere is the
+        // module's to watch (Nuxt 3 ignores `watch` paths outside its source directories).
+        nuxt.hook("builder:watch", (event, path) => {
+          if (
+            /^(add|unlink)/.test(event) &&
+            isWithin(catalogs.dir, resolvePath(nuxt.options.srcDir, path))
+          )
+            schedule();
         });
-        nuxt.hook("close", () => clearTimeout(timer));
+        const own = isWithin(nuxt.options.srcDir, catalogs.dir)
+          ? undefined
+          : watch(catalogs.dir, { recursive: true }, schedule).on("error", console.error);
+        nuxt.hook("close", () => {
+          clearTimeout(timer);
+          own?.close();
+        });
       }
     }
 

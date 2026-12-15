@@ -23,7 +23,8 @@ export type { Loader, Plugin, I18nError, OnError } from "@comvi/core";
 export type { I18nOptionsContext, I18nOptionsFactory, NuxtI18nFileOptions } from "../types";
 
 /**
- * Types the default export of `comvi.i18n.ts`: the factory comes back unchanged. The
+ * Types the default export of `comvi.i18n.ts`, and gives the factory an empty `{ catalogs }`
+ * when it is called without one (a direct call with the event alone). The
  * module calls it once per instance — with the request's H3 event on a server (the page
  * render, `useTranslation(event)`), with `undefined` in the browser — and creates the
  * instance from `nuxt.config`'s `comvi` data and what it returns. Its second argument holds
@@ -37,9 +38,12 @@ export type { I18nOptionsContext, I18nOptionsFactory, NuxtI18nFileOptions } from
  * }));
  * ```
  */
-export const defineI18nOptions = (
-  factory: (
-    event: Parameters<I18nOptionsFactory>[0],
-    context: I18nOptionsContext,
-  ) => NuxtI18nFileOptions,
-): I18nOptionsFactory => factory as I18nOptionsFactory;
+export const defineI18nOptions =
+  (
+    factory: (
+      event: Parameters<I18nOptionsFactory>[0],
+      context: I18nOptionsContext,
+    ) => NuxtI18nFileOptions,
+  ): I18nOptionsFactory =>
+  (event, context = { catalogs: {} }) =>
+    factory(event, context);

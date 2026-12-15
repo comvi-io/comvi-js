@@ -22,9 +22,12 @@ export interface CatalogDir {
   missing: boolean;
 }
 
-/** One catalog: its locale as `comvi.locales` spells it, its namespace and its file. */
+/**
+ * One catalog: the spellings of its locale the instance asks the loader for (as `comvi.locales`
+ * spells it, and the canonical tag, which a parent request uses), its namespace and its file.
+ */
 export interface CatalogEntry {
-  locale: string;
+  locales: string[];
   ns: string;
   /** Absolute, with `/` separators: the specifier of its `import()`. */
   file: string;
@@ -83,12 +86,23 @@ function listJson(dir: string, base = ""): string[] {
   });
 }
 
+/** The canonical tag of `code`, the form the instance asks for a parent in (`zh-hant` → `zh-Hant`). */
+const canonical = (code: string): string => {
+  try {
+    return Intl.getCanonicalLocales(code.replace(/_/g, "-"))[0]!;
+  } catch {
+    return code;
+  }
+};
+
 /**
  * The catalogs in the directory now, sorted. A file's locale is matched to `locales` by the
- * platform's comparison (`localeKey`: `pt-br.json` is `pt-BR`) and keeps the configured
- * spelling. Build errors: a path with `#` or `?` (not a plain file path for the bundler), a
- * locale or namespace with `:` (the separator of the map's keys), two files for one catalog
- * (`en.json` and `default/en.json`, `pt-br.json` and `pt_BR.json`).
+ * platform's comparison (`localeKey`: `pt-br.json` is `pt-BR`), and its catalog is keyed by
+ * every spelling the instance asks for: the configured one (a locale itself) and the canonical
+ * tag (a parent of another locale: `zh-Hant` for `zh-Hant-TW`). Build errors: a path with `#` or
+ * `?` (not a plain file path for the bundler), a locale or namespace with `:` (the separator of
+ * the map's keys), two files for one catalog (`en.json` and `default/en.json`, `pt-br.json` and
+ * `pt_BR.json`).
  */
 export function scanCatalogs(
   { dir, source, missing }: CatalogDir,
@@ -101,13 +115,21 @@ export function scanCatalogs(
       const ref = source.namespaceOf(rel);
       if (!ref) continue;
       const file = toImportPath(path.join(dir, rel));
+      if (/[#?]/.test(file) || /:/.test(ref.locale + ref.ns)) fail(`${file}: "#", "?" or ":"`);
       const locale = spelled.get(localeKey(ref.locale)) ?? ref.locale;
       const id = `${locale}:${ref.ns}`;
-      if (/[#?]/.test(file) || /:/.test(ref.locale + ref.ns)) fail(`${file}: "#", "?" or ":"`);
       if (found.has(id)) fail(`${file}: the same catalog as ${found.get(id)!.file}`);
-      found.set(id, { locale, ns: ref.ns, file });
+      found.set(id, { locales: [locale], ns: ref.ns, file });
     }
-  return [...found.values()];
+  // The canonical tags second: a locale configured under that spelling keeps its own file.
+  for (const entry of [...found.values()]) {
+    const locale = canonical(entry.locales[0]!);
+    if (!found.has(`${locale}:${entry.ns}`)) {
+      entry.locales.push(locale);
+      found.set(`${locale}:${entry.ns}`, entry);
+    }
+  }
+  return [...new Set(found.values())];
 }
 
 /**
@@ -120,8 +142,8 @@ export const catalogsSource = (entries: readonly CatalogEntry[]): string =>
   "const catalogs = Object.create(null);\n" +
   entries
     .map(
-      ({ locale, ns, file }) =>
-        `catalogs[${JSON.stringify(`${locale}:${ns}`)}] = () => import(${JSON.stringify(file)}).then((m) => m.default);\n`,
+      ({ locales, ns, file }) =>
+        `${locales.map((locale) => `catalogs[${JSON.stringify(`${locale}:${ns}`)}] = `).join("")}() => import(${JSON.stringify(file)}).then((m) => m.default);\n`,
     )
     .join("") +
   'Object.freeze(catalogs);\nconst loader = (l, n) => (catalogs[l + ":" + n] || (() => { throw Error("[@comvi/nuxt] comvi.catalogs: no " + l + ":" + n); }))();\n';

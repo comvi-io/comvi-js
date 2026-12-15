@@ -76,13 +76,17 @@ export function setupTypes(nuxt: Nuxt, types: NuxtI18nTypes, defaultLocale: stri
     return (run ??= generate(settings).then(
       () => {},
       (error: unknown) => {
-        // A build must not ship against types that no longer match the catalogs.
-        throw Object.assign(
+        const failure = Object.assign(
           new Error(
             `${PREFIX} Cannot generate ${path.relative(root, out)}: ${(error as Error).message}`,
           ),
           { cause: error },
         );
+        // `nuxt prepare` (and the `postinstall` that runs it) may come before the catalogs do
+        // (`comvi pull`): a warning. A build must not ship against types that no longer match
+        // the catalogs.
+        if ((nuxt.options as { _prepare?: boolean })._prepare) console.warn(failure.message);
+        else throw failure;
       },
     ));
   });
