@@ -23,27 +23,7 @@ export function track<T extends I18n>(event: H3Event, i18n: T): T {
  * `node.req.__unenv__`. An outside request cannot set it, so it can never pass.
  */
 export function fromInstance(event: H3Event): boolean {
-  return !!caller(event)?.[KEY];
-}
-
-const NESTED = "__comviNested";
-
-/**
- * Whether `event` is a sub-request of a server instance whose page was itself rendered for
- * such a sub-request (`markNested`): a loader that requests a URL of the app no server route
- * answers, without `x-comvi-catalog`, nests so without end.
- */
-export function fromNested(event: H3Event): boolean {
-  return !!caller(event)?.[NESTED];
-}
-
-/** Marks the page render of a server instance's sub-request, for `fromNested`. */
-export function markNested(event: H3Event): void {
-  if (fromInstance(event)) (event.context as Record<string, unknown>)[NESTED] = true;
-}
-
-function caller(event: H3Event): Record<string, unknown> | undefined {
-  return (event.node?.req as { __unenv__?: Record<string, unknown> } | undefined)?.__unenv__;
+  return !!(event.node?.req as { __unenv__?: Context } | undefined)?.__unenv__?.[KEY];
 }
 
 /** Destroys every instance of `event`'s request (idempotent: `destroy()` is, and the set empties). */

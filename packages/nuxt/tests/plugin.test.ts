@@ -144,31 +144,6 @@ describe("the plugin on the server", () => {
     expect(calls).toEqual(["en:default"]);
   });
 
-  it("a loader without the catalog header that asks a URL no route answers: the page rendered for that sub-request may load, the next nested one answers 404 before any load", async () => {
-    // The top page render's context holds its instance; its loader's sub-request reached no
-    // route, so Nuxt renders a page for it, whose own loader asks again.
-    const page = { __comvi: new Set() };
-    const first = {
-      context: {} as Record<string, unknown>,
-      headers: new Headers({ accept: "application/json" }),
-      node: { req: { __unenv__: page } },
-    };
-    const { calls } = await run({ event: first, url: "/api/nowhere/en/default" });
-    expect(calls).toEqual(["en:default"]);
-
-    const loader = vi.fn<Loader>(async () => ({}));
-    const second = {
-      context: {} as Record<string, unknown>,
-      headers: new Headers({ accept: "application/json" }),
-      node: { req: { __unenv__: first.context } },
-    };
-    await expect(
-      run({ event: second, url: "/api/nowhere/en/default", loader }),
-    ).rejects.toMatchObject({ statusCode: 404 });
-    expect(loader).not.toHaveBeenCalled();
-    expect(second.context.__comvi).toBeUndefined();
-  });
-
   it("an ordinary page render (no catalog header) is unchanged", async () => {
     const event = { context: {}, headers: new Headers({ accept: "text/html" }) };
     const { calls } = await run({ event, url: "/" });

@@ -250,14 +250,12 @@ export default defineI18nOptions(() => ({
 ### A loader that asks your own server: `x-comvi-catalog`
 
 A custom loader that requests catalogs from the app's own server (a Nitro route, through `$fetch` in
-the browser and `event.$fetch` on the server) must send the header `x-comvi-catalog: 1`. Nuxt renders
-a URL with no server route as a page, and that page render calls the loader again. With the header,
-the module answers such a request with a 404 at once, and the load fails with `load_failed`. Without
-it, the module cannot tell a catalog request from a page view: the server renders one nested page for
-the request, the request of that page's loader gets the 404, and the load fails the same way, after
-the extra render. A bare `$fetch` on the server carries no request context, with the header or
-without it: the module does not see the request as the loader's, and each nested render requests the
-URL again. A loader that reads an outside URL, such as a CDN, does not send the header. The header is
+the browser and `event.$fetch` on the server) must send the header `x-comvi-catalog: 1`. Nuxt renders a URL with no server route
+as a page, and without the header the module cannot tell a catalog request from a page view: that
+page render calls the loader, which requests the URL again, and the server render nests without
+end. With
+it, the module answers a request that no server route answers with a 404, and the load fails with
+`load_failed`. A loader that reads an outside URL, such as a CDN, does not send it. The header is
 checked only on the server's own requests (`event.$fetch` from a loader): a visitor's request that
 carries it gets the page ([limit](https://comvi.io/docs/i18n/limitations#nuxt-catalog-header)).
 
