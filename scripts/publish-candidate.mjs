@@ -384,7 +384,9 @@ export function awaitVisible(
         if (!isVisible(pkg, Math.min(read, remaining))) left.set(pkg, "not visible");
       } catch (error) {
         // A read cut short by the end of the wait says nothing new: keep the last reason.
-        const cut = remaining < read && now() >= deadline;
+        // spawnSync's timer is not this clock: its kill can land a millisecond before
+        // the deadline, so a read given only what was left that timed out is cut too.
+        const cut = remaining < read && (now() >= deadline || /ETIMEDOUT/.test(error.message));
         left.set(pkg, cut ? why : `npm view failed: ${lastLine(error.message)}`);
       }
     }
