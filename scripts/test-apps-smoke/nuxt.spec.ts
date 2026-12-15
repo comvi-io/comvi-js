@@ -1434,7 +1434,7 @@ test("21b: false and values in the server HTML: alternates leave the disabled lo
   expect(testAttr(post, "switch-en", "href")).toBe("/post/hello");
   // The layout's <NuxtLinkLocale locale> to the page: its own anchor, the marker removed.
   expect(testAttr(post, "switch-link-de", "href")).toBe("/de/beitrag/hallo");
-  expect(post).not.toContain("data-comvi-sw");
+  expect(post).not.toContain("data-cs");
   const promo = (await enter(request, "/promo")).html;
   expect(promo).not.toContain('hreflang="de"');
   expect(promo).toContain(link("uk", "/uk/akciya"));

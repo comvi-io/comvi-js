@@ -231,60 +231,45 @@ function serverLinks(): MadeLinks {
   if (!list) {
     const made: Made[] = (list = nuxtApp._comviMade = []);
     const router = useRouter();
-    // The `href`s a URL string can have: the URL, NuxtLink's (with the app's base path), each
-    // with and without a trailing slash (NuxtLink's own `trailingSlash`).
-    const forms = (url: string) => {
-      const out = [url];
-      if (/^\/(?!\/)/.test(url)) out.push(router.resolve(url).href);
-      for (const u of [...out]) {
-        const i = u.search(/[?#]|$/);
-        const path = u.slice(0, i).replace(/\/+$/, "");
-        out.push((path || "/") + u.slice(i), path + "/" + u.slice(i));
-      }
-      return out;
-    };
+    // The `href`s a link can have: the URL and NuxtLink's (with the app's base path), each as
+    // made and without and with a trailing slash (NuxtLink's own `trailingSlash`).
+    const forms = (url: string) =>
+      [url, /^\/(?!\/)/.test(url) ? router.resolve(url).href : url].flatMap((u) => {
+        const [, path, rest] = /^([^?#]*?)\/*([?#].*|)$/.exec(u)!;
+        return [u, (path || "/") + rest, `${path}/${rest}`];
+      });
     nuxtApp.hook?.("app:rendered", ({ ssrContext, renderResult }) => {
-      // Each link made again (a link made then is not kept again): the marked ones by marker,
-      // the URL strings by each form of their `href` as written.
-      const marked = new Map<string, [string, string]>();
-      const byValue = new Map<string, [string, string, number]>();
-      for (const { url, again, id } of made.splice(0)) {
+      if (!made.length) return;
+      // Each link made again (a link made then is not kept again), keyed by its marker (none
+      // for a URL string) and each form of its `href` as written: the link made first, the
+      // link now, and its `href` attribute now (none for no URL, "", and an inert
+      // `<NuxtLinkLocale>`'s attributes in its place).
+      const links = new Map<string, [string, string, string]>();
+      for (const { url, again, id = "" } of made.splice(0)) {
         const fresh = again();
-        if (id) marked.set(id, [url, fresh]);
-        else if (url && fresh !== url)
-          forms(url).forEach((form, i) => byValue.set(escapeAttr(form), [url, fresh, i]));
+        if (!url || fresh === url) continue;
+        const to = forms(fresh);
+        forms(url).forEach((form, i) =>
+          links.set(`${id} ${escapeAttr(form)}`, [
+            url,
+            fresh,
+            fresh
+              ? ` href="${escapeAttr(to[i]!)}"`
+              : id && ' role="link" aria-disabled="true" data-comvi-disabled=""',
+          ]),
+        );
       }
-      if (!marked.size && !byValue.size) return;
       // The links rewritten, for the browser's hydration.
       const sent: Sent = {};
-      // The `href` attribute of `[url, fresh]` written as `written`: `fresh` in the same form,
-      // or, when it has no URL (""), no `href` (`inert`: the attributes of an inert link).
-      const to = (url: string, fresh: string, written: string, form: number, inert = "") => {
-        if (fresh === url) return ` href="${written}"`;
-        sent[url] = fresh;
-        return fresh ? ` href="${escapeAttr(forms(fresh)[form]!)}"` : inert;
-      };
-      // One pass over each anchor, so a link rewritten is never rewritten again.
+      // One pass over each anchor's attributes: its marker goes, its `href` is its link's now.
       const rewrite = (html: string) =>
         html.replace(/<a\b[^>]*>/g, (tag) => {
-          const id = /\sdata-comvi-sw="([^"]*)"/.exec(tag)?.[1];
-          const link = id !== undefined && marked.get(id);
-          if (id !== undefined) tag = tag.replace(/\sdata-comvi-sw="[^"]*"/, "");
-          return tag.replace(/\shref="([^"]*)"/, (attr, value: string) => {
-            if (link) {
-              const form = forms(link[0]).findIndex((f) => escapeAttr(f) === value);
-              return form < 0
-                ? attr
-                : to(
-                    link[0],
-                    link[1],
-                    value,
-                    form,
-                    ' role="link" aria-disabled="true" data-comvi-disabled=""',
-                  );
-            }
-            const hit = id === undefined && byValue.get(value);
-            return hit ? to(hit[0], hit[1], value, hit[2]) : attr;
+          const id = /\sdata-cs="([^"]*)"/.exec(tag)?.[1] ?? "";
+          return tag.replace(/\s(data-cs|href)="([^"]*)"/g, (attr, name: string, value: string) => {
+            const hit = name === "href" && links.get(`${id} ${value}`);
+            if (!hit) return name === "href" ? attr : "";
+            sent[hit[0]] = hit[1];
+            return hit[2];
           });
         });
       if (renderResult?.html) renderResult.html = rewrite(renderResult.html);

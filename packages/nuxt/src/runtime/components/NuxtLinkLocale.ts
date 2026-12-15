@@ -79,7 +79,7 @@ export default defineComponent({
             ...attrs,
             to,
             ...(isExternalTarget(to) && { external: true }),
-            ...(marker && { "data-comvi-sw": marker }),
+            ...(marker && { "data-cs": marker }),
           },
           slots,
         );
