@@ -22,7 +22,7 @@ import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STAGE_RETRY_WINDOW_MS, STAGE_TIMEOUT_MS } from "./publish-candidate.mjs";
+import { STAGE_BUDGET_MS } from "./publish-candidate.mjs";
 
 const workflow = fs.readFileSync(
   fileURLToPath(new URL("../.github/workflows/release.yml", import.meta.url)),
@@ -414,15 +414,16 @@ for (const { stage, promote, pack, verify, tag } of PATHS) {
       ),
     );
     assert.equal(jobField(promote, "timeout-minutes"), "20");
-    // The stage job retries the transparency-log error for STAGE_RETRY_WINDOW_MS after its start;
-    // the last retry may hang for STAGE_TIMEOUT_MS, and the job needs 10 min of its own (the
-    // checkout, npm, the other packages, the summary). The job's timeout must hold all of it, or
-    // GitHub kills the step before the summary says what was staged.
+    // The stage step has one absolute budget (STAGE_BUDGET_MS): every read, upload (each capped
+    // at the time left minus the summary's reserve), retry and pause ends inside it, and the
+    // summary follows at once. The job's timeout must hold that budget plus 10 min of the job's
+    // own (the checkout and the npm install before the step), or GitHub kills the step before the
+    // summary says what was staged.
     const stageMinutes = Number(jobField(stage, "timeout-minutes"));
     assert.ok(Number.isInteger(stageMinutes), `${stage} has no timeout-minutes`);
     assert.ok(
-      stageMinutes * 60_000 >= STAGE_RETRY_WINDOW_MS + STAGE_TIMEOUT_MS + 10 * 60_000,
-      `${stage}: timeout-minutes ${stageMinutes} is shorter than the retry window plus one upload plus 10 min`,
+      stageMinutes * 60_000 >= STAGE_BUDGET_MS + 10 * 60_000,
+      `${stage}: timeout-minutes ${stageMinutes} is shorter than the stage budget plus 10 min`,
     );
     for (const name of [stage, promote]) {
       assert.match(

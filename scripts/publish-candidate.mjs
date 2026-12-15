@@ -47,13 +47,18 @@
  *        half-approved train through `--tag`. A failure is reported and the
  *        loop CONTINUES (one 503 must not leave the rest unattempted). On a
  *        re-run (GITHUB_RUN_ATTEMPT > 1) npm's same-version conflict (JSON
- *        error code E409 or EPUBLISHCONFLICT) means an earlier attempt staged
+ *        error object, code E409 or EPUBLISHCONFLICT) means an earlier attempt staged
  *        it; on attempt 1 it is a failure, since another run's stage holds the
  *        version. Sigstore's transparency-log error (npm code
  *        TLOG_CREATE_ENTRY_ERROR) is retried per package: 4 attempts in all,
  *        pausing 5 s, 10 s, 20 s (COMVI_STAGE_RETRY_MS sets the 5 s), and no
- *        retry starts after STAGE_RETRY_WINDOW_MS (20 min) from the job's
- *        start, so the job's timeout never cuts the step summary off. Such an
+ *        retry starts too late. The whole step has one absolute budget,
+ *        STAGE_BUDGET_MS (25 min) from its start: every registry read has a
+ *        timeout, no upload (a first call included) starts with under 10 s of
+ *        it left, each upload's timeout is capped at what is left minus a
+ *        minute kept for the summary, and a package never attempted is FAILED
+ *        in the summary ("not attempted"), so the summary is always written
+ *        inside the job's timeout. Such an
  *        attempt never reaches npm's registry, so it changes nothing about who
  *        owns a conflict: the re-run rule above applies unchanged. Any other
  *        error fails the package at once. The step summary lists every
@@ -192,14 +197,16 @@ function parseNpmJson(text) {
 
 /**
  * The error code of a failed `npm … --json` call, and its JSON error object
- * when there is one. The JSON error object (stdout, else stderr) is the
- * answer: its `code`, or none when it has no code, and then the stderr line
+ * when there is one (`error` is undefined when the code came from the stderr
+ * line). The first JSON error object (stdout, else stderr) is the answer: its `code`, or none when it has no code, and then the stderr line
  * is not asked. Only without a JSON error is the `npm error code <code>` line
  * of stderr read. Words elsewhere in the text are never a code. Both
  * `stageOutcome` (conflicts) and `isTlogError` (retries) go through here.
  */
 export function npmErrorCode({ stdout, stderr }) {
-  const error = (parseNpmJson(stdout) ?? parseNpmJson(stderr))?.error;
+  // The first JSON object that carries an `error`, in either stream: an empty `{}`
+  // on stdout does not hide the error on stderr.
+  const error = [stdout, stderr].map((text) => parseNpmJson(text)?.error).find(Boolean);
   if (error) return { code: error.code, error };
   const line = /^npm error code (\S+)\s*$/m.exec(stderr);
   return { code: line?.[1], error: undefined };
@@ -234,7 +241,9 @@ export function stageOutcome(
     }
     return { stageId };
   }
-  const conflict = code === "E409" || code === "EPUBLISHCONFLICT";
+  // Only npm's structured error says a version is staged: a bare `npm error code`
+  // line on stderr is read for the transparency-log retry and nothing else.
+  const conflict = error !== undefined && (code === "E409" || code === "EPUBLISHCONFLICT");
   if (conflict && rerun) return { alreadyStaged: true };
   const why = (
     error ? [code, error.summary] : [code, lastLine(stderr || stdout || `exit ${status}`)]
@@ -255,12 +264,17 @@ const TLOG_ERROR_CODE = "TLOG_CREATE_ENTRY_ERROR";
 export const STAGE_ATTEMPTS = 4;
 export const STAGE_RETRY_BASE_MS = 5_000;
 /**
- * No retry starts later than this after the stage job's start. With one more
- * attempt (STAGE_TIMEOUT_MS) that may hang, and the time the job needs
- * before and after staging, it must fit the job's `timeout-minutes` in
- * release.yml (scripts/release-workflow.test.mjs checks that).
+ * The stage step's whole budget, from its start: preflight reads, every upload
+ * and every retry pause end by then, minus STAGE_SUMMARY_RESERVE_MS that is
+ * kept for the summary. A package whose upload cannot start in time is failed
+ * as "not attempted", never started. With the job's setup (checkout, npm) it
+ * must fit the job's `timeout-minutes` in release.yml
+ * (scripts/release-workflow.test.mjs checks that).
  */
-export const STAGE_RETRY_WINDOW_MS = 20 * 60_000;
+export const STAGE_BUDGET_MS = 25 * 60_000;
+export const STAGE_SUMMARY_RESERVE_MS = 60_000;
+/** An upload is not started with less than this left. */
+export const STAGE_MIN_ATTEMPT_MS = 10_000;
 
 /**
  * Whether a failed `npm stage publish` is Sigstore's transparency-log error:
@@ -273,13 +287,16 @@ export function isTlogError(result) {
 }
 
 /**
- * `stageOutcome` of `run()`, with the transparency-log error tried again: up
- * to `maxAttempts` runs in all, pausing `baseMs`, `2 * baseMs`, … between
- * them, and no retry once `now() + pause` would pass `deadline` (one for the
- * whole job). Every other failure throws at once. `rerun` is the caller's
- * and never changes: a failed attempt never reached the registry, so a
- * conflict after it is owned exactly as a conflict without it (another
- * run's on a first attempt). At the limit the error says so.
+ * `stageOutcome` of `run(timeoutMs)`, with the transparency-log error tried
+ * again: up to `maxAttempts` runs in all, pausing `baseMs`, `2 * baseMs`, …
+ * between them. `deadline` (one for the whole job, absolute, `now()` clock) is
+ * checked before EVERY call, the first included, and again after each pause:
+ * with less than `minAttemptMs` left no call starts (a first call throws
+ * "not attempted"; a retry fails with the TLOG error), and each call gets
+ * `min(callMs, time left)` as its `timeoutMs`. Every other failure throws at
+ * once. `rerun` is the caller's and never changes: a failed attempt never
+ * reached the registry, so a conflict after it is owned exactly as a conflict
+ * without it (another run's on a first attempt). At a limit the error says so.
  */
 export function stageWithRetry(
   run,
@@ -290,35 +307,51 @@ export function stageWithRetry(
     maxAttempts = STAGE_ATTEMPTS,
     baseMs = STAGE_RETRY_BASE_MS,
     deadline = Infinity,
+    minAttemptMs = STAGE_MIN_ATTEMPT_MS,
+    callMs = STAGE_TIMEOUT_MS,
     now = Date.now,
     sleep: pause = sleep,
     log = console.warn,
   } = {},
 ) {
-  for (let attempt = 1; ; attempt++) {
-    const result = run();
-    let stopped = "";
-    if (isTlogError(result)) {
-      const wait = baseMs * 2 ** (attempt - 1);
-      const tried = `${attempt} attempt${attempt === 1 ? "" : "s"}`;
-      if (attempt >= maxAttempts) stopped = ` (after ${tried})`;
-      else if (now() + wait > deadline) {
-        stopped = ` (after ${tried}; no time left in the staging window to try again)`;
-      } else {
-        log(
-          `${name}: ${TLOG_ERROR_CODE} (attempt ${attempt} of ${maxAttempts}), ` +
-            `trying again in ${wait / 1000} s`,
-        );
-        pause(wait);
-        continue;
-      }
-    }
+  const fail = (result, note) => {
     try {
       return stageOutcome(result, name, { dryRun, rerun });
     } catch (error) {
-      error.message += stopped;
+      error.message += note;
       throw error;
     }
+  };
+  let last;
+  for (let attempt = 1; ; attempt++) {
+    const left = deadline - now();
+    const tried = `${attempt - 1} attempt${attempt === 2 ? "" : "s"}`;
+    if (left < minAttemptMs) {
+      if (attempt === 1) {
+        throw new Error(
+          `${name} not attempted: the staging time budget is used up (${Math.max(0, Math.round(left / 1000))} s left)`,
+        );
+      }
+      return fail(last, ` (after ${tried}; no time left in the staging window to try again)`);
+    }
+    const result = run(Math.min(callMs, left));
+    if (!isTlogError(result)) return fail(result, "");
+    last = result;
+    const wait = baseMs * 2 ** (attempt - 1);
+    if (attempt >= maxAttempts) {
+      return fail(result, ` (after ${attempt} attempt${attempt === 1 ? "" : "s"})`);
+    }
+    if (now() + wait > deadline - minAttemptMs) {
+      return fail(
+        result,
+        ` (after ${attempt} attempt${attempt === 1 ? "" : "s"}; no time left in the staging window to try again)`,
+      );
+    }
+    log(
+      `${name}: ${TLOG_ERROR_CODE} (attempt ${attempt} of ${maxAttempts}), ` +
+        `trying again in ${wait / 1000} s`,
+    );
+    pause(wait);
   }
 }
 
@@ -853,8 +886,13 @@ function output(values) {
   );
 }
 
-function distTagsOf(pkg) {
-  return parseDistTags(sh("npm", ["view", pkg.name, "dist-tags", "--json"], { capture: true }));
+/** A registry read with no time of its own is killed after this (the same as COMVI_PUBLISH_READ_TIMEOUT_MS's default). */
+const DEFAULT_READ_MS = 30_000;
+
+function distTagsOf(pkg, timeoutMs = DEFAULT_READ_MS) {
+  return parseDistTags(
+    sh("npm", ["view", pkg.name, "dist-tags", "--json"], { capture: true, timeoutMs }),
+  );
 }
 
 /**
@@ -866,14 +904,16 @@ function distTagsOf(pkg) {
  * version is visible at all is not asked here: npm can take minutes to show
  * an approved version, so `promote` waits for it much longer (awaitVisible).
  */
-function askAgain(read, settled = () => true) {
+function askAgain(read, settled = () => true, deadline = Infinity) {
   const base = msFromEnv("COMVI_PUBLISH_RECHECK_MS", 2000);
   for (let attempt = 0; ; attempt++) {
+    // The last attempt: the fifth, or one that would only start after `deadline`.
+    const last = attempt === 4 || Date.now() + base * 2 ** attempt > deadline;
     try {
       const value = read();
-      if (settled(value) || attempt === 4) return value;
+      if (settled(value) || last) return value;
     } catch (error) {
-      if (attempt === 4) throw error;
+      if (last) throw error;
     }
     sleep(base * 2 ** attempt);
   }
@@ -928,19 +968,21 @@ function publishWaits() {
  * is asked again (a stale replica); a present one is final, because npm never
  * lets a published version's bytes change.
  */
-function registryIntegrity(pkg) {
+function registryIntegrity(pkg, timeoutMs = DEFAULT_READ_MS, deadline = Infinity) {
   return askAgain(
     () =>
       parseIntegrity(
         sh("npm", ["view", `${pkg.name}@${pkg.version}`, "dist.integrity", "--json"], {
           capture: true,
+          timeoutMs,
         }),
       ),
     (found) => found !== null,
+    deadline,
   );
 }
 
-function notOnNpm(pkg, timeoutMs) {
+function notOnNpm(pkg, timeoutMs = DEFAULT_READ_MS) {
   const view = sh("npm", ["view", `${pkg.name}@${pkg.version}`, "version", "--json"], {
     capture: true,
     timeoutMs,
@@ -1099,16 +1141,24 @@ function stepSummary(text) {
 
 function stage(options) {
   // `promote`'s waits too: a typo fails the stage job, not the promotion.
-  publishWaits();
+  const waits = publishWaits();
   const retryMs = msFromEnv("COMVI_STAGE_RETRY_MS", STAGE_RETRY_BASE_MS);
-  // One window for the whole job: retries never push it past its timeout.
-  const retryDeadline = Date.now() + STAGE_RETRY_WINDOW_MS;
+  // One absolute deadline for the whole step (reads, uploads, retries); the summary's
+  // reserve is kept out of what uploads may use. Short budgets (tests) scale the reserve.
+  const budgetMs = msFromEnv("COMVI_STAGE_BUDGET_MS", STAGE_BUDGET_MS);
+  const deadline = Date.now() + budgetMs;
+  const reserveMs = Math.min(STAGE_SUMMARY_RESERVE_MS, budgetMs / 10);
+  const uploadDeadline = deadline - reserveMs;
+  const minAttemptMs = Math.min(STAGE_MIN_ATTEMPT_MS, budgetMs / 10);
+  // A read is killed after the read timeout, or when the budget ends, never sooner than 1 s.
+  const readMs = () =>
+    Math.floor(Math.max(1000, Math.min(waits.read, uploadDeadline - Date.now())));
   const { candidates, git, tagging, staging, releaseTag, head } = releaseContext(options);
 
   // A re-run after a partial failure: what npm already shows is skipped here.
   // A staged version is not shown: it is staged again, and npm's conflict
   // tells a re-run that an earlier attempt staged it.
-  const pending = candidates.filter((pkg) => notOnNpm(pkg));
+  const pending = candidates.filter((pkg) => notOnNpm(pkg, readMs()));
   const skipped = candidates.filter((pkg) => !pending.includes(pkg));
   if (skipped.length > 0) {
     console.log(
@@ -1160,9 +1210,9 @@ function stage(options) {
     let foreign;
     try {
       foreign = skipped.flatMap((pkg) => {
-        const distTags = askAgain(() => distTagsOf(pkg));
+        const distTags = askAgain(() => distTagsOf(pkg, readMs()), undefined, uploadDeadline);
         if (distTags[staging] === pkg.version) return [];
-        const bytes = registryIntegrity(pkg);
+        const bytes = registryIntegrity(pkg, readMs(), uploadDeadline);
         if (bytes === pkg.integrity) return [];
         const found = Object.entries(distTags)
           .filter(([tag, version]) => tag.startsWith("release-") && version === pkg.version)
@@ -1197,7 +1247,7 @@ function stage(options) {
   // the 10 published names is new today; warn rather than fail if one is.
   if (!options.dryRun) {
     for (const pkg of pending) {
-      if (Object.keys(distTagsOf(pkg)).length === 0) {
+      if (Object.keys(distTagsOf(pkg, readMs())).length === 0) {
         console.warn(
           `warning: ${pkg.name} has no dist-tags on npm, so npm will put its first-ever ` +
             `version on \`latest\` at approval, ahead of the rest of the train`,
@@ -1227,8 +1277,11 @@ function stage(options) {
     // An upload (and its provenance signing) that hangs fails this package,
     // not the job: the loop goes on and the summary says what failed.
     // The transparency-log error is tried again (stageWithRetry); every other one fails.
-    const run = () => {
-      const result = sh("npm", args, { capture: true, timeoutMs: STAGE_TIMEOUT_MS });
+    const run = (timeoutMs) => {
+      const result = sh("npm", args, {
+        capture: true,
+        timeoutMs: Math.max(1, Math.floor(timeoutMs)),
+      });
       process.stderr.write(result.stderr);
       return result;
     };
@@ -1238,7 +1291,8 @@ function stage(options) {
         dryRun: options.dryRun,
         rerun,
         baseMs: retryMs,
-        deadline: retryDeadline,
+        deadline: uploadDeadline,
+        minAttemptMs,
       }),
     );
   });
