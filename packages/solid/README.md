@@ -163,7 +163,7 @@ declare module '@comvi/solid' {
 export {};
 ```
 
-`vite dev` and `vite build` write the file, but a `build` script that type-checks first (`tsc -b && vite build`, `svelte-check`) runs before it exists on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or run `comvi typegen` (from `@comvi/cli`) before the type check ([Type safety](https://comvi.io/docs/i18n/type-safety)).
+`vite dev` and `vite build` write the file, but `tsc -b` in a `build` script that runs before `vite build` finds no file on a fresh checkout, and then `t()` accepts any key. Commit the generated file, or run `npx comvi typegen --from ./src/locales --source-locale en` (from `@comvi/cli`; in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
 
 Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
 `greting` for `greeting`:
