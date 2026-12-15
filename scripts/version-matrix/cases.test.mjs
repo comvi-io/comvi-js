@@ -11,7 +11,6 @@ import test from "node:test";
 
 import { CASES, GROUPS, peerFloor, typesFile, variantEdits } from "./cases.mjs";
 import { buildVerdict, caseManifest, parseArgs, selectCases, workDirFor } from "./run.mjs";
-import { UPSTREAM_PINS } from "../examples-verify.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
 const peers = (pkg) =>
@@ -108,10 +107,7 @@ test("a case's manifest: its pins over the example's, dropped devDependencies go
     "@nuxt/schema": "3.12.3",
   });
   assert.deepEqual(manifest.devDependencies, { typescript: "~6.0.2" });
-  assert.deepEqual(manifest.pnpm.overrides, {
-    ...UPSTREAM_PINS,
-    "@comvi/nuxt@^0.7.1": "0.8.0",
-  });
+  assert.deepEqual(manifest.pnpm.overrides, { "@comvi/nuxt@^0.7.1": "0.8.0" });
 });
 
 test("--only and --case select by group and id, and refuse what does not exist", () => {

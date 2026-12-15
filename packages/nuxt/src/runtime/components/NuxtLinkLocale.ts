@@ -1,7 +1,5 @@
 import { defineComponent, h, computed, type PropType } from "vue";
-// Nuxt's own module for the component, not `#components`: unimport 7.2.0 cannot resolve
-// `#components` imports from a module's runtime file and fails `nuxt build`.
-import NuxtLink from "#app/components/nuxt-link";
+import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";

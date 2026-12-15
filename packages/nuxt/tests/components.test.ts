@@ -89,4 +89,27 @@ describe("NuxtLinkLocale component", () => {
     expect(anchor.getAttribute("href")).toBe("/uk/products?sort=asc");
     expect(anchor.getAttribute("class")).toBe("nav-link");
   });
+
+  it("renders the NuxtLink that #components resolves to, so an app's own NuxtLink override applies", async () => {
+    vi.resetModules();
+    vi.doMock("#components", async () => {
+      const { defineComponent, h } = await import("vue");
+      return {
+        NuxtLink: defineComponent({
+          props: { to: { type: [String, Object], required: true } },
+          setup: (props) => () => h("a", { href: String(props.to), "data-app-link": "" }),
+        }),
+      };
+    });
+
+    try {
+      const anchor = await renderLink({ to: "/products", locale: "de" });
+
+      expect(anchor.hasAttribute("data-app-link")).toBe(true);
+      expect(anchor.getAttribute("href")).toBe("/de/products");
+    } finally {
+      vi.doUnmock("#components");
+      vi.resetModules();
+    }
+  });
 });

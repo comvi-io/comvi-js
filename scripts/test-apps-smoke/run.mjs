@@ -50,7 +50,6 @@ import { workspacePackages } from "../docs-snippets/link-sdk.mjs";
 import { scopeRegistryLine, startCandidateRegistry } from "../examples-e2e/candidate-registry.mjs";
 import {
   PINNED_PNPM,
-  UPSTREAM_PINS,
   assertLocalResolutions,
   copyTree,
   isolatedCache,
@@ -2378,9 +2377,7 @@ async function buildFloors(names) {
         scripts: source.scripts,
         dependencies: { ...pin(source.dependencies), [pkg]: pkgVersion },
         devDependencies: pin(source.devDependencies),
-        // UPSTREAM_PINS (examples-verify.mjs): unimport 7.2.0 fails `nuxt build`
-        // (2026-12-15); drop once a fixed unimport ships.
-        pnpm: { overrides: { ...UPSTREAM_PINS, ...floor.overrides } },
+        pnpm: { overrides: floor.overrides },
       };
       fs.writeFileSync(path.join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
       fs.writeFileSync(

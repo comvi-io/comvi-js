@@ -1,6 +1,6 @@
 import { defineComponent, h } from "vue";
 
-const NuxtLink = defineComponent({
+export const NuxtLink = defineComponent({
   name: "NuxtLink",
   props: {
     to: {
@@ -33,5 +33,3 @@ const NuxtLink = defineComponent({
       );
   },
 });
-
-export default NuxtLink;

@@ -200,19 +200,8 @@ export function assertPinnedPnpm(cwd, { env = process.env, pinned = PINNED_PNPM 
 }
 
 /**
- * Third-party versions every temp install pins, ahead of its own overrides.
- *
- * 2026-12-15: unimport 7.2.0 loses its oxc detector (`isPackageExists("oxc-parser",
- * { paths: [import.meta.url] })` in dist/chunks/detect-oxc.mjs, mlly ENOTDIR on
- * detect-oxc.mjs/package.json), so `nuxt build` fails on any `#components` import, a plain
- * Nuxt app's included. Keyed by the range Nuxt 4.x declares (`^7.0.3`): the Nuxt 3 and
- * Nuxt 4.0 floors declare unimport 3, 5 and 6 and keep them. Drop once a fixed unimport ships.
- */
-export const UPSTREAM_PINS = { "unimport@^7.0.0": "7.1.0" };
-
-/**
- * The temp copy's manifest: the repo's `packageManager`, `UPSTREAM_PINS`, and every
- * `@comvi/*` the example declares redirected to the candidate's version.
+ * The temp copy's manifest: the repo's `packageManager`, and every `@comvi/*`
+ * the example declares redirected to the candidate's version.
  *
  * `dependencies` is untouched on purpose — the published ranges are part of
  * what is being verified. The override only bridges the declared range
@@ -231,7 +220,7 @@ export const UPSTREAM_PINS = { "unimport@^7.0.0": "7.1.0" };
  * under `strict-peer-dependencies`.
  */
 export function withOverrides(manifest, packages) {
-  const overrides = { ...UPSTREAM_PINS };
+  const overrides = {};
   for (const pool of [manifest.dependencies, manifest.devDependencies]) {
     for (const [name, spec] of Object.entries(pool ?? {})) {
       const pkg = packages.find((candidate) => candidate.name === name);
