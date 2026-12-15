@@ -10,7 +10,9 @@ const count = ref(0);
 const SWITCHES = ["en", "uk", "de", "fr", "de-AT"];
 // Ordinary navigations of the user's own code (the e2e runs them while a switch loads).
 const router = useRouter();
-// comvi-e2e (COMVI-12): a switch to the page on screen as a component, before the page's values.
+// comvi-e2e (COMVI-12): a switch to the English post on screen as a component, before the page's values.
+// Only on a post: on Nuxt 4.0.0 `route.fullPath` of a non-ASCII path is decoded on the server and
+// percent-encoded in the browser, a mismatch of its own.
 const route = useRoute();
 const toPlurals = () => localePath("/plurals");
 const goPlurals = async () => {
@@ -38,7 +40,11 @@ const pickLocale = (event: Event) =>
         >{{ l }}</NuxtLink
       >
       <NuxtLinkLocale data-testid="link-uk" to="/admin" locale="uk">uk admin</NuxtLinkLocale>
-      <NuxtLinkLocale data-testid="switch-link-de" :to="route.fullPath" locale="de"
+      <NuxtLinkLocale
+        v-if="route.path.startsWith('/post/')"
+        data-testid="switch-link-de"
+        :to="route.fullPath"
+        locale="de"
         >de</NuxtLinkLocale
       >
       <!-- The client's cookie rule: a plain link to another locale's URL of a page without a
