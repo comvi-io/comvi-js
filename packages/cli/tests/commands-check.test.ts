@@ -826,6 +826,15 @@ describe("comvi check", () => {
       },
     );
 
+    it("an unsupported plural selector prints its unsupported ICU line with no formatting hint", async () => {
+      await write("src/locales/en.json", { k: "{n, plural, one {#} other {#}}" });
+      await write("src/locales/de.json", { k: "{n, plural, =x {none} one {#} other {#}}" });
+
+      expect(await run()).toBe(1);
+
+      expect(output.stdout.split("\n")).toContain("unsupported ICU  de:k  plural");
+    });
+
     it("prints exactly the summary, the details and the verdict", async () => {
       await write("src/locales/de.json", {
         hello: "Hallo",
