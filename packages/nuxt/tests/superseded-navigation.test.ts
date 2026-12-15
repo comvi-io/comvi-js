@@ -1298,3 +1298,143 @@ describe.each(LIBS)(
     });
   },
 );
+
+describe.each(LIBS)("a held switch, a navigation between, a retry: vue-router %s", (_, lib) => {
+  const MODES = ["never", "always", "as-needed"] as const;
+  const BETWEEN = ["none", "aborted early", "aborted late", "landed", "same URL"] as const;
+  const RETRY = ["same switch", "other locale", "none"] as const;
+  /** The URL of `page` in `locale` under `mode` (en is the default locale). */
+  const url = (mode: (typeof MODES)[number], locale: string, page: string) =>
+    mode === "never" || (mode === "as-needed" && locale === "en") ? page : `/${locale}${page}`;
+  const first = (to: RouteLocationNormalized) => (to.redirectedFrom ?? to).path;
+  /** What develop (0.8.0) gives for each row: `[URL, the instance's locale, the cookie]`. */
+  const DEVELOP: Record<string, string[]> = {
+    "always|aborted early|none": ["/de/home", "uk", "de"],
+    "always|aborted early|other locale": ["/fr/admin", "fr", "fr"],
+    "always|aborted early|same switch": ["/uk/admin", "uk", "uk"],
+    "always|aborted late|none": ["/de/home", "uk", "de"],
+    "always|aborted late|other locale": ["/fr/admin", "fr", "fr"],
+    "always|aborted late|same switch": ["/uk/admin", "uk", "de"],
+    "always|landed|none": ["/de/x", "de", "uk"],
+    "always|landed|other locale": ["/fr/admin", "fr", "fr"],
+    "always|landed|same switch": ["/uk/admin", "uk", "uk"],
+    "always|none|none": ["/uk/admin", "uk", "uk"],
+    "always|none|other locale": ["/fr/admin", "fr", "fr"],
+    "always|none|same switch": ["/uk/admin", "uk", "uk"],
+    "always|same URL|none": ["/de/home", "uk", "uk"],
+    "always|same URL|other locale": ["/fr/admin", "fr", "fr"],
+    "always|same URL|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|aborted early|none": ["/de/home", "uk", "de"],
+    "as-needed|aborted early|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|aborted early|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|aborted late|none": ["/de/home", "en", "de"],
+    "as-needed|aborted late|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|aborted late|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|landed|none": ["/de/x", "de", "uk"],
+    "as-needed|landed|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|landed|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|none|none": ["/uk/admin", "uk", "uk"],
+    "as-needed|none|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|none|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|same URL|none": ["/de/home", "uk", "uk"],
+    "as-needed|same URL|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|same URL|same switch": ["/uk/admin", "uk", "uk"],
+    "never|aborted early|none": ["/home", "uk", "de"],
+    "never|aborted early|other locale": ["/admin", "fr", "fr"],
+    "never|aborted early|same switch": ["/admin", "uk", "uk"],
+    "never|aborted late|none": ["/home", "uk", "de"],
+    "never|aborted late|other locale": ["/admin", "fr", "fr"],
+    "never|aborted late|same switch": ["/admin", "uk", "uk"],
+    "never|landed|none": ["/x", "uk", "uk"],
+    "never|landed|other locale": ["/admin", "fr", "fr"],
+    "never|landed|same switch": ["/admin", "uk", "uk"],
+    "never|none|none": ["/admin", "uk", "uk"],
+    "never|none|other locale": ["/admin", "fr", "fr"],
+    "never|none|same switch": ["/admin", "uk", "uk"],
+    "never|same URL|none": ["/home", "uk", "uk"],
+    "never|same URL|other locale": ["/admin", "fr", "fr"],
+    "never|same URL|same switch": ["/admin", "uk", "uk"],
+  };
+  /**
+   * Where this fix changes develop's result: a link that lands while a superseded switch to uk
+   * waits no longer writes uk into the cookie (the page and the instance are in de).
+   */
+  const FIXED: Record<string, string[]> = {
+    "always|landed|none": ["/de/x", "de", "de"],
+    "as-needed|landed|none": ["/de/x", "de", "de"],
+  };
+  const ROWS = MODES.flatMap((mode) =>
+    BETWEEN.flatMap((between) => RETRY.map((retry) => [mode, between, retry] as const)),
+  );
+
+  it.each(ROWS)("%s, between: %s, retry: %s", async (mode, between, retry) => {
+    const held = gate();
+    let n = 0;
+    const home = url(mode, "de", "/home");
+    const s = await stand(home, {
+      lib,
+      prefix: mode,
+      before: [(to) => (first(to) === "/login" ? false : undefined)],
+      page: (to) =>
+        first(to) === "/uk/admin"
+          ? [async () => void (++n === 1 && (await held.wait()))]
+          : first(to) === "/about"
+            ? [() => false]
+            : [],
+    });
+    await s.i18n.setLocale("de");
+    setMockCookie("comvi_locale", "de");
+    // The switch to uk, held in its page middleware after it staged its cookie.
+    const runs = [s.router.push("/uk/admin").catch((e) => e)];
+    await held.reached;
+    const to = {
+      "aborted early": "/login",
+      "aborted late": "/about",
+      landed: url(mode, "de", "/x"),
+      "same URL": home,
+    } as const;
+    if (between !== "none") await s.router.push(to[between]).catch((e) => e);
+    if (retry !== "none")
+      runs.push(s.router.push(retry === "same switch" ? "/uk/admin" : "/fr/admin").catch((e) => e));
+    await idle();
+    held.open();
+    await Promise.all(runs);
+    await idle();
+    const got = [s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()];
+    const key = `${mode}|${between}|${retry}`;
+    expect(got).toEqual(FIXED[key] ?? DEVELOP[key]);
+  });
+});
+
+describe.each(LIBS)("a retry after an aborted navigation, vue-router %s", (_, lib) => {
+  it.each([
+    ["never", "/home", "en", "/uk/admin", ["/admin", "uk", "uk"]],
+    ["as-needed", "/de/home", "de", "/en", ["/", "en", "en"]],
+  ] as const)(
+    "%s: from %s (%s), the switch to %s held in its page middleware, a link aborted before the i18n middleware, the same switch again: it lands",
+    async (mode, home, locale, target, want) => {
+      const held = gate();
+      let n = 0;
+      const first = (to: RouteLocationNormalized) => (to.redirectedFrom ?? to).path;
+      const s = await stand(home, {
+        lib,
+        prefix: mode,
+        before: [(to) => (first(to) === "/login" ? false : undefined)],
+        page: (to) =>
+          first(to) === target ? [async () => void (++n === 1 && (await held.wait()))] : [],
+      });
+      await s.i18n.setLocale(locale);
+      setMockCookie("comvi_locale", locale);
+      const a = s.router.push(target).catch((e) => e);
+      await held.reached;
+      await s.router.push("/login").catch((e) => e);
+      const b = s.router.push(target).catch((e) => e);
+      await idle();
+      held.open();
+      await Promise.all([a, b]);
+      await idle();
+
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual(want);
+    },
+  );
+});

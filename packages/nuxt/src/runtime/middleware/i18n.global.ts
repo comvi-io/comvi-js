@@ -144,10 +144,12 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     pathname,
     query: to.query,
     // A redirect of this navigation (a transit URL's 307 to its public path) reads the
-    // choice its first run made, which is written only when the navigation commits; never a
-    // choice another navigation made.
+    // choice its first run made, which is written only when the navigation commits. Another
+    // navigation's choice counts only while the instance is in that locale (that switch
+    // loaded, and its landing would write it).
     cookie:
-      !import.meta.server && owns(useRouter(), state._comviCookie, nav)
+      !import.meta.server &&
+      (owns(useRouter(), state._comviCookie, nav) || state._comviCookie?.value === i18n.locale)
         ? state._comviCookie!.value
         : cookie?.value,
     header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
