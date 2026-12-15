@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { prepareProject } from "./run.mjs";
+import { UPSTREAM_PINS } from "../examples-verify.mjs";
 
 test("a page that installs one binding → one @comvi dependency, every @comvi overridden", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-quickstart-"));
@@ -21,6 +22,10 @@ test("a page that installs one binding → one @comvi dependency, every @comvi o
   const declared = prepareProject(dir, "react", plan, packages, null);
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
   assert.deepEqual(declared, ["@comvi/react"]);
-  assert.deepEqual(Object.keys(manifest.pnpm.overrides).sort(), ["@comvi/core", "@comvi/react"]);
+  assert.deepEqual(Object.keys(manifest.pnpm.overrides).sort(), [
+    "@comvi/core",
+    "@comvi/react",
+    ...Object.keys(UPSTREAM_PINS),
+  ]);
   fs.rmSync(dir, { recursive: true });
 });
