@@ -260,8 +260,9 @@ export class PlatformSource {
             ctl.signal.aborted
               ? "went silent"
               : // Every reason is scrubbed, a PlatformError's too: some carry a server's code
-                // as sent. A stream may also fail with a reason that is no Error at all.
-                `failed (${scrubUrls(String((e as Error)?.message ?? e), url, this.baseUrl)})`,
+                // as sent. A stream may also fail with a reason that is no Error at all: a string is
+                // its own message, anything else without one reads as in 0.8.0 (`undefined`).
+                `failed (${scrubUrls(`${typeof e == "string" ? e : (e as Error | undefined)?.message}`, url, this.baseUrl)})`,
           );
       } finally {
         clearTimeout(silence);

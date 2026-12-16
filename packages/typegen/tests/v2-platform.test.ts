@@ -516,6 +516,18 @@ describe("PlatformSource errors", () => {
     expect(notices[0]).toBe("schema stream failed (connection lost); reconnecting in 1 s");
   });
 
+  it("the stream: a stream that fails with a bare object still reconnects", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/project")) return Response.json({ id: 7 });
+      return new Response(new ReadableStream({ start: (c) => c.error(Object.create(null)) }));
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (undefined); reconnecting in 1 s");
+  });
+
   it("the stream: a server code that names a URL is scrubbed from the notice", async () => {
     const f = (async () =>
       Response.json(
