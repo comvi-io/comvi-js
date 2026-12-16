@@ -71,7 +71,7 @@
     "check:types-ide": "node scripts/types-bench/ide.mjs --red option --rounds 1 --sizes 5000 --ns 2 && node scripts/types-bench/ide.mjs --red wrong-name --rounds 1 --sizes 5000 --ns 2 && node scripts/types-bench/ide.mjs --red wrong-namespace --rounds 1 --sizes 5000 --ns 2 && node scripts/types-bench/ide.mjs --red stale-regen --rounds 1 --sizes 5000 --ns 2 && node scripts/types-bench/ide.mjs --red jsx-guard --rounds 1 --sizes 5000 --ns 2 && node scripts/types-bench/ide.mjs --red keyof --rounds 1 --sizes 5000,50000 && node scripts/types-bench/ide.mjs --red paths --rounds 1 --sizes 5000,50000 && node scripts/types-bench/ide.mjs --red types-per-key --rounds 1 --sizes 5000,50000 --ns 2 && node scripts/types-bench/ide.mjs --red per-locale --rounds 1 --sizes 5000,50000 --ns 2 && node scripts/types-bench/ide.mjs"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.1.0",
+    "@changesets/cli": "^3.2.0",
     "@comvi/vite-plugin": "workspace:*",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.2",
