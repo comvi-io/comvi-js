@@ -595,6 +595,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    */
   /** Catalogs this instance has taken, by the object given: a catalog is reported once, not per entry. */
   const fc = new WeakMap<object, Catalog>();
+  /** Set while `add()` ingests: its catalog is not shared through FC. */
+  let na: unknown;
   const fm = (l: string, m: CatalogInput, n: string): Catalog => {
     let x = fc.get(m);
     if (!x) {
@@ -604,9 +606,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       let f = FC.get(m);
       if (!f) {
         const left: [string, 1 | 2][] = [];
-        FC.set(m, (f = [flat(m, (key, k) => left.push([key, k])), left]));
+        f = [flat(m, (key, k) => left.push([key, k])), left];
+        // `add()`'s object is this instance's own, mostly made for the call: remembering it
+        // for every instance cost each add() more than walking it (perf.mjs, add() case).
+        if (!na) FC.set(m, f);
       }
-      fc.set(m, (x = f[0]));
+      // A catalog already flat is its own flat form and left nothing out (flat.ts): nothing for
+      // this instance to remember, as before FC.
+      if ((x = f[0]) != m) fc.set(m, x);
       f[1].forEach(([key, k]) =>
         report({
           code: "syntax",
@@ -1063,7 +1070,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // A load of the same pair in flight goes on: when it lands its catalog
       // goes UNDER these messages, so they win and nothing the editor saved is lost.
       if (!dead) {
+        na = 1;
         const c = ing(S.c, l, m, n);
+        na = 0;
         // Nothing changed (the slot already holds `m`, or an invalid locale): no publish.
         if (c != S.c) pub(S.locale, c);
       }
