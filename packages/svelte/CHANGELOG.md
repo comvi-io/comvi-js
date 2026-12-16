@@ -1,5 +1,14 @@
 # @comvi/svelte
 
+## 0.8.1
+
+### Patch Changes
+
+- 27a25d9: README fixes, no code change. The Next README also labels its quick start as Next 16 and says Next 15 omits `cacheComponents` and `partialPrefetching`, which Next 15.5 warns about and ignores. The React, Vue, Solid, Svelte and Vite plugin READMEs say that a `build` script that type-checks before Vite runs reads the types before `src/types/i18n.d.ts` exists on a fresh checkout, so `t()` accepts any key: commit the generated file, or install `@comvi/cli` and run `npx comvi typegen --from ./src/locales --source-locale en` before the type check. The Next README names `experimental.optimisticRouting: false` (Next 16) as the way to remove the prefetch 404s logged after a switch to the default locale under `as-needed` and `prefix-and-default`.
+- Updated dependencies [27a25d9]
+- Updated dependencies [27a25d9]
+  - @comvi/core@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes
