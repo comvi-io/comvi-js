@@ -741,6 +741,24 @@ describe("comvi.catalogs: keys, locales and file names", () => {
     );
   });
 
+  it("zh-hant.json beside zh_Hant.json, a locale not configured → a setup error naming both", async () => {
+    const root = project({
+      "i18n/locales/en.json": {},
+      "i18n/locales/zh-hant.json": {},
+      "i18n/locales/zh_Hant.json": {},
+    });
+
+    const run = setup(root, {
+      locales: ["en", "zh-Hant-TW"],
+      defaultLocale: "en",
+      catalogs: { dir: "./i18n/locales" },
+    });
+
+    await expect(run).rejects.toThrow(
+      `[@comvi/nuxt] comvi.catalogs: ${join(root, "i18n/locales/zh_Hant.json")}: the same catalog as ${join(root, "i18n/locales/zh-hant.json")}`,
+    );
+  });
+
   it("a locale file named __proto__.json → valid code, the catalog under its own key", async () => {
     const root = project({ ...CATALOGS, "i18n/locales/__proto__.json": { title: "Proto" } });
     await setup(root, { catalogs: { dir: "./i18n/locales" } });

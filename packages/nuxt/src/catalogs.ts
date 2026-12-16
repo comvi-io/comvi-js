@@ -102,7 +102,7 @@ const canonical = (code: string): string => {
  * tag (a parent of another locale: `zh-Hant` for `zh-Hant-TW`). Build errors: a path with `#` or
  * `?` (not a plain file path for the bundler), a locale or namespace with `:` (the separator of
  * the map's keys), two files for one catalog (`en.json` and `default/en.json`, `pt-br.json` and
- * `pt_BR.json`).
+ * `pt_BR.json`, configured or not).
  */
 export function scanCatalogs(
   { dir, source, missing }: CatalogDir,
@@ -110,16 +110,20 @@ export function scanCatalogs(
 ): CatalogEntry[] {
   const spelled = new Map(locales.map((code) => [localeKey(code), code]));
   const found = new Map<string, CatalogEntry>();
+  // By `localeKey`, configured or not: `zh-hant.json` and `zh_Hant.json` are one catalog either way.
+  const seen = new Map<string, string>();
   if (!missing)
     for (const rel of listJson(dir).sort()) {
       const ref = source.namespaceOf(rel);
       if (!ref) continue;
       const file = toImportPath(path.join(dir, rel));
       if (/[#?]/.test(file) || /:/.test(ref.locale + ref.ns)) fail(`${file}: "#", "?" or ":"`);
-      const locale = spelled.get(localeKey(ref.locale)) ?? ref.locale;
-      const id = `${locale}:${ref.ns}`;
-      if (found.has(id)) fail(`${file}: the same catalog as ${found.get(id)!.file}`);
-      found.set(id, { locales: [locale], ns: ref.ns, file });
+      const key = localeKey(ref.locale);
+      const id = `${key}:${ref.ns}`;
+      if (seen.has(id)) fail(`${file}: the same catalog as ${seen.get(id)}`);
+      seen.set(id, file);
+      const locale = spelled.get(key) ?? ref.locale;
+      found.set(`${locale}:${ref.ns}`, { locales: [locale], ns: ref.ns, file });
     }
   // The canonical tags second: a locale configured under that spelling keeps its own file.
   for (const entry of [...found.values()]) {
