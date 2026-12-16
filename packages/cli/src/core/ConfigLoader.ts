@@ -202,6 +202,7 @@ export class ConfigLoader {
           this.applyEnvironmentOverrides(defaults);
         }
         this.validateConfig(defaults, requireApiKey);
+        if (requireApiKey && defaults.apiBaseUrl !== undefined) warnApiV1(defaults.apiBaseUrl);
         if (requireApiKey) this.checkKeyDestination(defaults, "");
         return defaults;
       }
@@ -248,7 +249,8 @@ export class ConfigLoader {
       }
 
       this.validateConfig(config, requireApiKey);
-      if (config.apiBaseUrl !== undefined) warnApiV1(config.apiBaseUrl);
+      // Only for a command that sends requests: `comvi check` or `typegen --from` sends none.
+      if (requireApiKey && config.apiBaseUrl !== undefined) warnApiV1(config.apiBaseUrl);
       if (requireApiKey) this.checkKeyDestination(config, filePath);
 
       const dir = dirname(filePath);
