@@ -53,8 +53,9 @@ export class CatalogFileError extends Error {
   constructor(
     readonly file: string,
     reason: string,
+    options?: ErrorOptions,
   ) {
-    super(`${file}: ${reason}`);
+    super(`${file}: ${reason}`, options);
     this.name = "CatalogFileError";
   }
 }
@@ -148,7 +149,11 @@ export class LocalSource {
     try {
       entries = listFiles(this.dir);
     } catch (e) {
-      throw new Error(`Cannot read the catalogs directory ${this.dir}: ${(e as Error).message}`);
+      // The cause keeps the file system's code: a directory not there yet (`ENOENT`) is not a
+      // broken one, and `@comvi/nuxt`'s `nuxt prepare` tells them apart by it.
+      throw new Error(`Cannot read the catalogs directory ${this.dir}: ${(e as Error).message}`, {
+        cause: e,
+      });
     }
     for (const rel of entries.sort(byCodeUnit)) {
       const ref = this.namespaceOf(rel);

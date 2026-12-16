@@ -210,7 +210,8 @@ failed ones too.
 `catalogs.dir` imports the catalogs bundled with the app. A `loader` that `comvi.i18n.ts` returns
 replaces that loader. The factory's second argument holds the same catalogs, keyed as `cdn()`'s
 `fallback` reads them: `"<locale>:<ns>"` for every catalog, `"en:default"` included, so any `root`
-of `cdn()` finds them. A catalog is under the locale as `locales` spells it and under its canonical
+of `cdn()` finds them. `cdn()` reads its `fallback` only for a locale and namespace whose names it
+accepts (ASCII letters and digits, `_`, `-`, `@` and `.`): it refuses a namespace with a space, for example. A catalog is under the locale as `locales` spells it and under its canonical
 tag, the form the instance asks for a parent in (`zh-Hant` for `zh-Hant-TW`). Without `catalogs.dir`, it is `{}`.
 
 For JSON files on a server or a CDN,

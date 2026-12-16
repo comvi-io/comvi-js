@@ -755,9 +755,21 @@ describe("comvi translate", () => {
       expect(await translate(["--dry-run", "--force-mode", "abort", "--format", "json"])).toBe(0);
 
       expect(output.stderr).toContain(
-        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. This dry run still exits 0.',
+        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. The conflict does not change the exit code of this dry run.',
       );
       expect(http.paths()).not.toContain(PATHS.commit);
+    });
+
+    it("--force-mode abort with a conflict, over --max-keys: exit 4, and the warning promises no exit code", async () => {
+      serve({
+        [PATHS.fill]: contract.fill.dryRun,
+        [PATHS.translations]: translationsBody({ en: { greeting: "Hi" }, de: {}, uk: {} }),
+      });
+
+      expect(await translate(["--dry-run", "--force-mode", "abort", "--max-keys", "1"])).toBe(4);
+
+      expect(output.stderr).toContain('force mode "abort" and 1 conflicting value');
+      expect(output.stderr).not.toContain("exits 0");
     });
 
     // Codex review 2 (M2): a target with no local file is still read from the platform.

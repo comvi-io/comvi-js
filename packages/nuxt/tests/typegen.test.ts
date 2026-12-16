@@ -192,6 +192,35 @@ describe("comvi.types", () => {
     );
   });
 
+  it("nuxt prepare before the catalogs exist, with a settings error → the command fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const types of [
+      { from: "./i18n/not-pulled-yet", fileTemplate: "messages.json" },
+      { from: "./i18n/not-pulled-yet", augment: "bad name" },
+    ]) {
+      const a = app();
+      a.nuxt.options._prepare = true;
+      setupTypes(a.nuxt, types, "en");
+
+      await expect(a.prepare()).rejects.toThrow(
+        /^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: (fileTemplate must contain \{languageTag\}|`augment` must be a module specifier)/,
+      );
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("nuxt prepare before a schema file exists → a warning, prepare:types resolves", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = app();
+    a.nuxt.options._prepare = true;
+    setupTypes(a.nuxt, { from: "./schema/not-pulled-yet.json" }, "en");
+
+    expect(await a.prepare()).toEqual([{ path: a.out }]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: /),
+    );
+  });
+
   it("nuxt prepare (or nuxt typecheck, which loads Nuxt the same way) on a broken catalog → the command fails", async () => {
     const a = app();
     a.nuxt.options._prepare = true;

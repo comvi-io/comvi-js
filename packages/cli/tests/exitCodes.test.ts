@@ -190,7 +190,7 @@ describe("push", () => {
 
       expect(await run(createPushCommand(), [...args])).toBe(0);
       expect(output.stderr).toContain(
-        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. This dry run still exits 0.',
+        '⚠  The real push would stop here: force mode "abort" and 1 conflicting value. The conflict does not change the exit code of this dry run.',
       );
       expect(http.paths()).not.toContain(PATHS.commit);
     },

@@ -490,4 +490,56 @@ describe("PlatformSource errors", () => {
       vi.useRealTimers();
     }
   });
+
+  it("the stream: a failed stream's notice names no URL", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/project")) return Response.json({ id: 7 });
+      throw new TypeError(`fetch to ${url}?token=sample-secret failed`);
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (fetch to <url> failed); reconnecting in 1 s");
+  });
+
+  it("the stream: a stream that fails with no Error still reconnects", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/project")) return Response.json({ id: 7 });
+      return new Response(new ReadableStream({ start: (c) => c.error("connection lost") }));
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (connection lost); reconnecting in 1 s");
+  });
+
+  it("the stream: a stream that fails with a bare object still reconnects", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/project")) return Response.json({ id: 7 });
+      return new Response(new ReadableStream({ start: (c) => c.error(Object.create(null)) }));
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (undefined); reconnecting in 1 s");
+  });
+
+  it("the stream: a server code that names a URL is scrubbed from the notice", async () => {
+    const f = (async () =>
+      Response.json(
+        { code: "see https://hooks.example/x?token=sample-secret", message: "down" },
+        { status: 503 },
+      )) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).not.toContain("sample-secret");
+    expect(notices[0]).not.toContain("hooks.example");
+    expect(notices[0]).toMatch(/^schema stream failed \(.*\); reconnecting in 1 s$/);
+  });
 });

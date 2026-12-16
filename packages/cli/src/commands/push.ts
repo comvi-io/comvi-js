@@ -297,10 +297,11 @@ export async function runPush(
     log(`  ⚠️  Changed values: ${diff.conflicts} (they conflict with the platform)`);
 
     // A dry run exits as it always did; the conflict that would stop the real push is loud.
+    // No exit code is named: `translate --dry-run` may still exit 4 on --max-keys.
     if (forceMode === "abort" && diff.conflicts > 0) {
       console.error(
         `\n⚠  The real push would stop here: force mode "abort" and ${counted(diff.conflicts, "conflicting value")}. ` +
-          "This dry run still exits 0.",
+          "The conflict does not change the exit code of this dry run.",
       );
     }
     if (diff.conflicts > 0) {

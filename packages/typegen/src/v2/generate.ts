@@ -185,7 +185,7 @@ function readSchemaFile(file: string): WireSchema {
   try {
     text = fs.readFileSync(file, "utf8");
   } catch (e) {
-    throw new CatalogFileError(file, (e as Error).message);
+    throw new CatalogFileError(file, (e as Error).message, { cause: e });
   }
   let json: unknown;
   try {

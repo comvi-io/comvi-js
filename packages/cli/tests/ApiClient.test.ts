@@ -570,6 +570,57 @@ describe("ApiClient", () => {
       ).rejects.toThrow("Failed to push translations: common:greeting Invalid value");
     });
 
+    it("should not print a URL a failed bulk import names", async () => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: async () => mockProjectInfo } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            success: false,
+            stats: { keysCreated: 0 },
+            errors: [
+              {
+                namespace: "common",
+                key: "greeting",
+                message: "Rejected by https://hooks.example/push?token=sample-secret",
+              },
+            ],
+          }),
+        } as Response);
+
+      const error = (await apiClient
+        .pushTranslations({
+          translations: { en: { common: { greeting: "Hello" } } },
+          forceMode: "override",
+        })
+        .catch((e: Error) => e)) as Error;
+      expect(error.message).toContain("Failed to push translations: common:greeting Rejected by");
+      expect(error.message).not.toContain("sample-secret");
+      expect(error.message).not.toContain("hooks.example");
+    });
+
+    it("should fail a bulk import whose error has no message as a validation error, as in 0.8.0", async () => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: async () => mockProjectInfo } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            success: false,
+            stats: { keysCreated: 0 },
+            errors: [{ namespace: "common", key: "greeting" }],
+          }),
+        } as Response);
+
+      const error = (await apiClient
+        .pushTranslations({
+          translations: { en: { common: { greeting: "Hello" } } },
+          forceMode: "override",
+        })
+        .catch((e: Error) => e)) as Error & { code?: string };
+      expect(error.message).toBe("Failed to push translations: common:greeting undefined");
+      expect(error.code).toBe(ErrorCodes.VALIDATION_FAILED);
+    });
+
     it("should abort before writing when forceMode is abort and conflicts exist", async () => {
       fetchMock
         .mockResolvedValueOnce({

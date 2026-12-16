@@ -84,11 +84,13 @@ export function setupTypes(nuxt: Nuxt, types: NuxtI18nTypes, defaultLocale: stri
           { cause: error },
         );
         // `nuxt prepare` (and the `postinstall` that runs it) may come before the catalogs do
-        // (`comvi pull`): a source that does not exist yet is a warning there. `nuxt typecheck`
-        // loads Nuxt the same way, so a source that exists and fails (a broken catalog) still
-        // fails both. A build must not ship against types that no longer match the catalogs.
+        // (`comvi pull`): a source that does not exist yet is a warning there, and only that
+        // failure (the read's `ENOENT`, not a settings error). `nuxt typecheck` loads Nuxt the
+        // same way, so a source that exists and fails (a broken catalog) still fails both. A
+        // build must not ship against types that no longer match the catalogs.
         if (
           (nuxt.options as { _prepare?: boolean })._prepare &&
+          (error as { cause?: { code?: unknown } }).cause?.code === "ENOENT" &&
           !existsSync(path.resolve(root, types.from))
         )
           console.warn(failure.message);
