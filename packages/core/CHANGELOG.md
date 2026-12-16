@@ -1,5 +1,12 @@
 # @comvi/core
 
+## 0.8.1
+
+### Patch Changes
+
+- 27a25d9: A development build now warns, once per locale and namespace, when `t(key, { locale })` names a locale whose catalog is not in place and which nothing loads. `t()` reads only catalogs already held, so such a call renders a fallback locale's text or the key. `onError` may still get `missing_key` for a key that no catalog in place has, but nothing reports that the locale's own catalog is missing. The warning names the ways to prepare the catalog: the `messages` and `catalogs` options (under `@comvi/nuxt`, `comvi.messages` for the default namespace only; under `@comvi/next`, neither), `i18n.add()`, or `fallbackLocale` when the instance has a loader. The production build is unchanged.
+- 27a25d9: An instance created per request no longer walks every key of a catalog it shares with other instances. Each new instance used to flatten the same loaded or `messages` catalog again, which made `await i18n.ready` on a warm CDN store cost about as much as the request itself. Each instance is still told once about the keys a catalog leaves out. To change what a catalog says, pass a new object to `add()` or `messages`: an edited object that Comvi has already read may not be read again. A catalog given to `i18n.add()` is not put in the shared cache, as in 0.8.0.
+
 ## 0.8.0
 
 ### Minor Changes
