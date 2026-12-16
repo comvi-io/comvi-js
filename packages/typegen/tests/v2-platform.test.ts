@@ -516,14 +516,18 @@ describe("PlatformSource errors", () => {
     expect(notices[0]).toBe("schema stream failed (connection lost); reconnecting in 1 s");
   });
 
-  it("the stream: a project lookup that fails keeps the origin its error names", async () => {
-    const f = (async () => {
-      throw new TypeError("fetch failed");
-    }) as unknown as typeof fetch;
+  it("the stream: a server code that names a URL is scrubbed from the notice", async () => {
+    const f = (async () =>
+      Response.json(
+        { code: "see https://hooks.example/x?token=sample-secret", message: "down" },
+        { status: 503 },
+      )) as unknown as typeof fetch;
     const notices: string[] = [];
     const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
     await vi.waitFor(() => expect(notices).toHaveLength(1));
     stop();
-    expect(notices[0]).not.toContain("<url>");
+    expect(notices[0]).not.toContain("sample-secret");
+    expect(notices[0]).not.toContain("hooks.example");
+    expect(notices[0]).toMatch(/^schema stream failed \(.*\); reconnecting in 1 s$/);
   });
 });
