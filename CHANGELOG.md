@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1]
+
+Coordinated `0.8.1` release for the main `@comvi/*` package train. Independently versioned packages included below keep their own versions. Detailed package-level notes and migration guidance are available in the linked GitHub Release.
+
+### Patch Changes
+
+- **@comvi/cli** — `comvi check` now says how to handle `{x, number}`, `{x, date}` and `{x, time}`: its `unsupported ICU` line adds that the value is formatted in code, with `useFormat()` or `formatNumber()` and `formatDate()` from `@comvi/core/format`. Exit codes are unchanged.
+- **@comvi/cli** — Clearer messages from the 2026-12-12 live QA. Where 0.8.0 succeeded, the same files are written and the exit codes are the same.
+- **@comvi/nuxt** — REFERENCE.md: the section on a loader that asks the app's own server now says what the `x-comvi-catalog` header covers and what it does not, and recommends serving catalogs from a dedicated server route or from imported files. No runtime change.
+- **@comvi/nuxt** — New option `comvi.catalogs: { dir, fileTemplate? }`: the module finds the JSON catalogs in a directory and loads them itself, so `comvi.i18n.ts` no longer needs one `import()` per locale and namespace. The layout is the one `comvi pull` writes: `<locale>.json` for the `default` namespace, `<namespace>/<locale>.json` for the others, or `fileTemplate`. A file's locale is matched to `locales` ignoring case and separator (`pt-br.json` is `pt-BR`), and its catalog is also found under the canonical tag, so `zh-Hant-TW` falls back to `zh-Hant.json` even when `locales` spells it `zh-hant`. Each catalog is its own chunk, loaded the first time a page needs it, in the browser, the server render and Nitro routes. The build stops when the directory is missing or unreadable, when two files are one catalog, when a locale or namespace name contains `:` or a path `#` or `?`, or when `comvi.namespaces` names a namespace no file has; under `nuxt prepare` a missing directory is a warning, and so is a `comvi.types` source that does not exist yet, so a `postinstall` before `comvi pull` does not fail; a broken catalog still fails it. In `nuxt dev` an added or deleted catalog is picked up without a restart, also when the directory is outside the app's source directory.
+- **@comvi/nuxt** — `<NuxtLinkLocale>` still renders the `NuxtLink` your app registers (it imports it from `#components`, as in 0.8.0), so a `NuxtLink` you override is the one inside it. If `nuxt build` fails with `[unimport] failed to find "NuxtLink" imported from "#components"`, your lockfile has unimport 7.2.0, which cannot resolve `#components` imports; update unimport to 7.2.1 or later (unjs/unimport#601).
+- **@comvi/nuxt** — Two fixes for navigations that overlap in the browser
+- **@comvi/core** — A development build now warns, once per locale and namespace, when `t(key, { locale })` names a locale whose catalog is not in place and which nothing loads. `t()` reads only catalogs already held, so such a call renders a fallback locale's text or the key. `onError` may still get `missing_key` for a key that no catalog in place has, but nothing reports that the locale's own catalog is missing. The warning names the ways to prepare the catalog: the `messages` and `catalogs` options (under `@comvi/nuxt`, `comvi.messages` for the default namespace only; under `@comvi/next`, neither), `i18n.add()`, or `fallbackLocale` when the instance has a loader. The production build is unchanged.
+- **@comvi/next, @comvi/react, @comvi/solid, @comvi/svelte, @comvi/vite-plugin, @comvi/vue** — README fixes, no code change. The Next README also labels its quick start as Next 16 and says Next 15 omits `cacheComponents` and `partialPrefetching`, which Next 15.5 warns about and ignores. The React, Vue, Solid, Svelte and Vite plugin READMEs say that a `build` script that type-checks before Vite runs reads the types before `src/types/i18n.d.ts` exists on a fresh checkout, so `t()` accepts any key: commit the generated file, or install `@comvi/cli` and run `npx comvi typegen --from ./src/locales --source-locale en` before the type check. The Next README names `experimental.optimisticRouting: false` (Next 16) as the way to remove the prefetch 404s logged after a switch to the default locale under `as-needed` and `prefix-and-default`.
+- **@comvi/core** — An instance created per request no longer walks every key of a catalog it shares with other instances. Each new instance used to flatten the same loaded or `messages` catalog again, which made `await i18n.ready` on a warm CDN store cost about as much as the request itself. Each instance is still told once about the keys a catalog leaves out. To change what a catalog says, pass a new object to `add()` or `messages`: an edited object that Comvi has already read may not be read again. A catalog given to `i18n.add()` is not put in the shared cache, as in 0.8.0.
+
 ## [0.8.0]
 
 Coordinated `0.8.0` release for the main `@comvi/*` package train. Independently versioned packages included below keep their own versions. Detailed package-level notes and migration guidance are available in the linked GitHub Release.
@@ -523,6 +539,7 @@ A lightweight, type-safe internationalization library with framework-agnostic co
 - Progressive loading pattern (show UI immediately, load translations in background)
 - Guaranteed-ready pattern (await translations before app start)
 
+[0.8.1]: https://github.com/comvi-io/comvi-js/releases/tag/v0.8.1
 [0.8.0]: https://github.com/comvi-io/comvi-js/releases/tag/v0.8.0
 [0.7.1]: https://github.com/comvi-io/comvi-js/releases/tag/v0.7.1
 [0.7.0]: https://github.com/comvi-io/comvi-js/releases/tag/v0.7.0

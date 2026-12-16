@@ -1,5 +1,26 @@
 # @comvi/nuxt
 
+## 0.8.1
+
+### Patch Changes
+
+- 27a25d9: REFERENCE.md: the section on a loader that asks the app's own server now says what the `x-comvi-catalog` header covers and what it does not, and recommends serving catalogs from a dedicated server route or from imported files. No runtime change.
+- 27a25d9: New option `comvi.catalogs: { dir, fileTemplate? }`: the module finds the JSON catalogs in a directory and loads them itself, so `comvi.i18n.ts` no longer needs one `import()` per locale and namespace. The layout is the one `comvi pull` writes: `<locale>.json` for the `default` namespace, `<namespace>/<locale>.json` for the others, or `fileTemplate`. A file's locale is matched to `locales` ignoring case and separator (`pt-br.json` is `pt-BR`), and its catalog is also found under the canonical tag, so `zh-Hant-TW` falls back to `zh-Hant.json` even when `locales` spells it `zh-hant`. Each catalog is its own chunk, loaded the first time a page needs it, in the browser, the server render and Nitro routes. The build stops when the directory is missing or unreadable, when two files are one catalog, when a locale or namespace name contains `:` or a path `#` or `?`, or when `comvi.namespaces` names a namespace no file has; under `nuxt prepare` a missing directory is a warning, and so is a `comvi.types` source that does not exist yet, so a `postinstall` before `comvi pull` does not fail; a broken catalog still fails it. In `nuxt dev` an added or deleted catalog is picked up without a restart, also when the directory is outside the app's source directory.
+
+  A `loader` returned by `comvi.i18n.ts` still wins. The factory gets a second argument, `{ catalogs }`: the same files keyed as `cdn()`'s `fallback` reads them (`"<locale>:<namespace>"`, `"en:default"` included), so `cdn(url, { fallback: catalogs })` falls back to them whatever its `root`, for every locale and namespace whose name `cdn()` accepts (ASCII letters and digits, `_`, `-`, `@` and `.`; it refuses a namespace with a space, for example, before it reads the fallback). It is `{}` without `comvi.catalogs`, and optional in the `I18nOptionsFactory` type: a factory from `defineI18nOptions()` called with the event alone gets `{ catalogs: {} }`.
+
+- 27a25d9: `<NuxtLinkLocale>` still renders the `NuxtLink` your app registers (it imports it from `#components`, as in 0.8.0), so a `NuxtLink` you override is the one inside it. If `nuxt build` fails with `[unimport] failed to find "NuxtLink" imported from "#components"`, your lockfile has unimport 7.2.0, which cannot resolve `#components` imports; update unimport to 7.2.1 or later (unjs/unimport#601).
+- 27a25d9: Two fixes for navigations that overlap in the browser:
+
+  - The locale cookie is written by the navigation that chose it, or by the navigation that interrupted it if the page is left in that locale. Before, if a locale switch was interrupted while one of its page middleware was still running, the next navigation to finish wrote the interrupted switch's locale into the cookie. Under `localePrefix: "never"` the page could also show that locale.
+  - A Back or Forward that waits in an app middleware keeps its mark. Before, another navigation could take the Back/Forward mark first. This happened when a push or replace to the Back's URL ran while the Back was waiting in an app middleware: that push was read as Back/Forward. It also happened when an older switch finished during a Back: the Back was then read as an ordinary link. Under `as-needed` this could put the visitor on the wrong locale's root page. A push made while the Back is still paused in a component's leave guard, which runs before the app middleware, can still take the mark.
+
+- Updated dependencies [27a25d9]
+- Updated dependencies [27a25d9]
+- Updated dependencies [27a25d9]
+  - @comvi/core@0.8.1
+  - @comvi/vue@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes
