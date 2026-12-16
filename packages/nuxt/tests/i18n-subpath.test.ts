@@ -38,10 +38,28 @@ describe("@comvi/nuxt/i18n", () => {
     expect(mod.formatRelativeTime).toBe(format.formatRelativeTime);
   });
 
-  it("defineI18nOptions returns the factory it was given", async () => {
+  it("defineI18nOptions, the result called with the event and a context → the factory gets both", async () => {
     const { defineI18nOptions } = await import("../src/runtime/i18n");
-    const factory = () => ({});
+    let got: unknown[] = [];
+    const returned = { onError: () => {} };
+    const event = { path: "/uk" } as never;
+    const context = { catalogs: { "en:default": async () => ({}) } };
 
-    expect(defineI18nOptions(factory)).toBe(factory);
+    const options = defineI18nOptions((...args) => {
+      got = args;
+      return returned;
+    })(event, context);
+
+    expect(options).toBe(returned);
+    expect(got).toEqual([event, context]);
+  });
+
+  it("defineI18nOptions, the result called with the event alone → the factory gets empty catalogs", async () => {
+    const { defineI18nOptions } = await import("../src/runtime/i18n");
+    const factory = defineI18nOptions((_event, { catalogs }) => ({ onError: () => catalogs }));
+
+    const catalogs = (factory(undefined).onError as () => unknown)();
+
+    expect(catalogs).toEqual({});
   });
 });

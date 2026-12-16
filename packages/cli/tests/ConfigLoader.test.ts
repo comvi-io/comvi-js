@@ -248,7 +248,7 @@ describe("ConfigLoader", () => {
       expect(error).toBeInstanceOf(TypegenError);
       expect((error as TypegenError).code).toBe(ErrorCodes.CONFIG_INVALID);
       expect((error as TypegenError).message).toContain("Invalid configuration");
-      expect((error as TypegenError).message).toMatch(/ {2}- apiKey is required\n/);
+      expect((error as TypegenError).message).toMatch(/ {2}- apiKey is required: set /);
       expect((error as TypegenError).message).toContain("COMVI_API_KEY environment variable");
       // The file is committed: the advice never sends the key there.
       expect((error as TypegenError).message).not.toContain(".comvirc.json");
@@ -905,6 +905,33 @@ describe("ConfigLoader", () => {
       const result = await ConfigLoader.load(undefined, { optional: true });
 
       expect(result.apiKey).toBe("env-key");
+    });
+
+    it("says nothing about an apiBaseUrl ending in /v1 in offline mode", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockAccess.mockResolvedValueOnce(undefined);
+      mockReadFile.mockResolvedValueOnce(
+        JSON.stringify({ apiBaseUrl: "https://tms.example/v1", translationsPath: "src/i18n" }),
+      );
+
+      await ConfigLoader.load("/project/.comvirc.json", { requireApiKey: false });
+
+      expect(error).not.toHaveBeenCalled();
+      error.mockRestore();
+    });
+
+    it("warns about a COMVI_API_BASE_URL ending in /v1 on the defaults unless told otherwise", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockAccess.mockRejectedValue(new Error("Not found"));
+      vi.stubEnv("COMVI_API_KEY", "env-key");
+      vi.stubEnv("COMVI_API_BASE_URL", "https://tms.example/v1");
+
+      await ConfigLoader.load(undefined, { optional: true });
+
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("apiBaseUrl for https://tms.example ends with /v1"),
+      );
+      error.mockRestore();
     });
 
     it("reads the discovered file when optional and one exists", async () => {

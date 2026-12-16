@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@comvi/svelte"><img src="https://img.shields.io/npm/v/@comvi/svelte?color=blue" alt="npm"></a>
-  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-6.6%20kB-blue" alt="6.6 kB min+gzip"></a>
+  <a href="https://comvi.io/docs/i18n/bundle-size"><img src="https://img.shields.io/badge/min%2Bgzip-6.7%20kB-blue" alt="6.7 kB min+gzip"></a>
   <img src="https://img.shields.io/badge/types-included-blue?logo=typescript&logoColor=white" alt="TypeScript types included">
   <a href="https://github.com/comvi-io/comvi-js/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://comvi.io"><img src="https://img.shields.io/badge/Platform-comvi.io-7c3aed" alt="Comvi Platform"></a>
@@ -34,7 +34,7 @@
 
 - **A sentence with a link stays one sentence** in the catalog, so the translator can move the link while the `<a>` stays in your component ([A link or bold text](#a-link-or-bold-text-inside-a-sentence)).
 - **Plurals follow each language's rules.** You pass the number: "3 items", "3 товари", "5 товарів" ([Plurals](#plurals)).
-- **Small:** 6.6 kB min+gzip, Svelte not counted.
+- **Small:** 6.7 kB min+gzip, Svelte not counted.
 
 It works on its own, from JSON files in your repository: no account and no service is needed.
 
@@ -150,6 +150,8 @@ declare module '@comvi/svelte' {
 export {};
 ```
 
+`vite dev` and `vite build` write the file, but the scaffold's `build` is only `vite build` and `svelte-check` runs in `npm run check`, which finds no file on a fresh checkout, and then `t()` accepts any key. Run `npm run check` in CI or inside `build`, after the file is written. Commit the generated file, or install `@comvi/cli` (`npm install -D @comvi/cli`) and run `npx comvi typegen --from ./src/locales --source-locale en` (in an npm script write it without `npx`) before the type check, with the same `from`, `sourceLocale` and `out` as the plugin so both write the same file ([Type safety](https://comvi.io/docs/i18n/type-safety)).
+
 Now a key that is not in the catalog is a type error. Here the key is misspelt on purpose,
 `greting` for `greeting`:
 
@@ -250,6 +252,35 @@ each count:
 
 `select`, ordinals and exact values such as `=0` are in
 [Pluralize with ICU](https://comvi.io/docs/i18n/pluralization).
+
+## Load the translations from Comvi
+
+To change a translation on the Comvi platform without rebuilding the app, load the catalogs
+with `cdn()` in place of `messages`. Its URL is the **CDN endpoint** under **Settings → Content
+Deploy** in your Comvi project; it appears once you enable Content Deploy and save.
+
+```ts title="src/i18n.ts" check=group=svelte-cdn
+import { cdn, createI18n } from "@comvi/svelte";
+
+export const i18n = createI18n({
+  locale: "en",
+  fallbackLocale: "en",
+  loader: cdn("https://cdn.comvi.io/<project-token>"),
+});
+```
+
+Until a catalog is in, `t()` renders the key (or your `missing` value);
+[First paint](https://comvi.io/docs/i18n/svelte#first-paint)
+shows how to wait for it.
+
+The endpoint is public, so the app needs no API key and no project ID.
+`api("https://api.comvi.io", { key })` reads the project itself through the
+platform API, with a key that has the **Read translations** scope; `cdn()` reads what Content
+Deploy published, which may be only the statuses ticked there. The API is rate-limited and
+slower than the CDN, so production reads from the CDN; keep
+`api()` for scripts and development, and never put the key in a browser bundle. Step by step:
+[Connect to Comvi](https://comvi.io/docs/i18n/connect-comvi). Every option:
+[`cdn()` and `api()`](https://comvi.io/docs/i18n/api/core-cdn).
 
 ## When the app grows
 

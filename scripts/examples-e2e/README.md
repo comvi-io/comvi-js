@@ -96,9 +96,10 @@ text is always on in 0.8). The two server-rendered gallery examples:
   (`devtools()`, `onError`) come from `<I18nClientOptions>` above it; the browser fetches no
   catalog. Each page's `generateMetadata` reads with a plain `getI18n({ locale })`.
 - **Nuxt** names a Comvi package in one file only,
-  `examples/nuxt/src/comvi.i18n.ts`: `defineI18nOptions(() => ({ loader, plugins, onError }))`
-  from `@comvi/nuxt/i18n`; the data (locales, `fallbackLocale`, `timeZone`) are `comvi` in
-  `nuxt.config.ts`. The module creates the instance per request and hands the first render
+  `examples/nuxt/src/comvi.i18n.ts`: `defineI18nOptions((event, { catalogs }) => ({ loader, plugins, onError }))`
+  from `@comvi/nuxt/i18n`, whose `loader` is set only with a CDN URL (`cdn()`, the bundled
+  catalogs as its `fallback`); the data (locales, `fallbackLocale`, `timeZone`, the catalogs
+  directory `catalogs.dir`, whose files the module loads) are `comvi` in `nuxt.config.ts`. The module creates the instance per request and hands the first render
   over; the browser loads the later catalogs itself. `useI18n()`, `useFormat()`, `<T>` and
   `useSwitchLocalePath()` are auto-imported.
 

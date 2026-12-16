@@ -19,7 +19,7 @@ import type {
 } from "../types";
 import { wrapError, ErrorCodes, TypegenError } from "../utils/errors";
 import { counted } from "../utils/count";
-import { API_URL_RULE, isApiUrl } from "./apiBaseUrl";
+import { API_URL_RULE, isApiUrl, scrubUrls, serverOf } from "./apiBaseUrl";
 import {
   DEFAULT_COMMIT_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
@@ -124,6 +124,10 @@ interface RequestJsonOptions {
   forbidden?: string;
   /** Appended to a 403: which command needs which API key scope. */
   scopeHint?: string;
+  /** Replaces `scopeHint` when the 403 says the key's locale limits forbid it. */
+  restrictedHint?: string;
+  /** Appended when the request got no answer: what a sent-but-unanswered write means. */
+  unansweredHint?: string;
   /** Overrides the client's read timeout for this request. */
   timeoutMs?: number;
 }
@@ -144,13 +148,21 @@ async function httpError(
   response: Response,
   opts: RequestJsonOptions,
   signal: AbortSignal,
+  base: string,
+  urls: string[],
 ): Promise<TypegenError> {
   if (response.status === 401) {
     await discardBody(response);
-    return new TypegenError("Invalid API key", ErrorCodes.API_AUTH_FAILED);
+    return new TypegenError(
+      `Invalid API key: ${base} rejected it (401). Check COMVI_API_KEY: the key may be mistyped, ` +
+        "revoked or expired, or made on another server. Create a key in the project's settings → API keys.",
+      ErrorCodes.API_AUTH_FAILED,
+    );
   }
 
   const body = parseErrorBody(await readBoundedText(response, signal).catch(() => ""));
+  // A body may repeat the route it was asked for, token and all: no URL or path is printed.
+  if (body.message) body.message = scrubUrls(body.message, ...urls);
   const details: Record<string, unknown> = { status: response.status, ...body };
   // A caller that does not retry itself (the MT job poller) still honours it.
   if (response.status === 429) {
@@ -167,7 +179,11 @@ async function httpError(
         : "";
     const sentence = `${opts.forbidden}${reason}`;
     const stop = /[.!?…]$/u.test(sentence) ? "" : ".";
-    const hint = opts.scopeHint ? ` ${opts.scopeHint}` : "";
+    // Tied to the platform's wording (assertUnrestrictedProjectLocaleAccess): the 403 has no own code.
+    const restricted =
+      opts.restrictedHint && body.message?.includes("requires unrestricted project access");
+    const advice = restricted ? opts.restrictedHint : opts.scopeHint;
+    const hint = advice ? ` ${advice}` : "";
     return new TypegenError(
       `${sentence}${stop}${hint}`,
       ErrorCodes.API_AUTH_FAILED,
@@ -184,7 +200,49 @@ async function httpError(
     : body.code
       ? `${statusLine} (${body.code}${field ? `: ${field}` : ""})`
       : statusLine;
-  return new TypegenError(message, ErrorCodes.API_FETCH_FAILED, undefined, details);
+  const hint = notFoundHint(response.status, body.code, base);
+  return new TypegenError(
+    hint ? `${message.replace(/\.$/, "")}${hint}` : message,
+    ErrorCodes.API_FETCH_FAILED,
+    undefined,
+    details,
+  );
+}
+
+/** What a 404 means for the user: a project the key no longer reaches, or a wrong server. */
+function notFoundHint(status: number, code: string | undefined, base: string): string {
+  if (status !== 404) return "";
+  if (code === "PROJECT_NOT_FOUND")
+    return ". The API key's project is gone, or the key belongs to another server: check COMVI_API_KEY and apiBaseUrl.";
+  // A route the server lacks answers without a platform error code; a coded 404 is about a resource.
+  return code === undefined
+    ? `. ${base} has no such route: check that apiBaseUrl (or COMVI_API_BASE_URL) is the Comvi API server, or update the platform.`
+    : "";
+}
+
+/** A request that never got an answer: say where it went and what to check. */
+function unreachable(
+  error: unknown,
+  failure: string,
+  base: string,
+  urls: string[],
+  unansweredHint?: string,
+): TypegenError {
+  const prefix = `${failure}: cannot reach ${base}`;
+  const wrapped = wrapError(error, prefix, ErrorCodes.API_CONNECTION_FAILED);
+  // The network layer's own words may hold the URL it was given.
+  const reason = scrubUrls(
+    wrapped.message.startsWith(prefix)
+      ? wrapped.message.slice(prefix.length)
+      : `: ${wrapped.message}`,
+    ...urls,
+  );
+  return new TypegenError(
+    `${prefix}${reason}. Check that the server is running and that apiBaseUrl (or COMVI_API_BASE_URL) ` +
+      `points to it, and your network or proxy.${unansweredHint ? ` ${unansweredHint}` : ""}`,
+    ErrorCodes.API_CONNECTION_FAILED,
+    wrapped.cause,
+  );
 }
 
 /** The `field` a platform validation error names, when it names one. */
@@ -409,7 +467,15 @@ export class ApiClient {
         } catch (error) {
           const isAbort = error instanceof Error && error.name === "AbortError";
           if (!(retryTransient && !isAbort && attempt < MAX_RETRIES)) {
-            throw error;
+            throw isAbort
+              ? error
+              : unreachable(
+                  error,
+                  opts.failure,
+                  serverOf(this.apiBaseUrl),
+                  [url, this.apiBaseUrl],
+                  opts.unansweredHint,
+                );
           }
           retryAfterMs = RETRY_BASE_DELAY_MS * 2 ** attempt;
         }
@@ -429,7 +495,10 @@ export class ApiClient {
 
           const retryable = retryTransient && (response.status === 429 || response.status >= 500);
           if (!(retryable && attempt < MAX_RETRIES)) {
-            throw await httpError(response, opts, controller.signal);
+            throw await httpError(response, opts, controller.signal, serverOf(this.apiBaseUrl), [
+              url,
+              this.apiBaseUrl,
+            ]);
           }
           retryAfterMs = retryDelayMs(response, attempt + 1);
           await discardBody(response);
@@ -674,6 +743,12 @@ export class ApiClient {
             failure: "Failed to push translations",
             forbidden: "Access denied to this project",
             scopeHint: "comvi push needs an API key with the translations:write scope.",
+            unansweredHint:
+              "If the request reached the platform, the push may have been applied: check with " +
+              "'comvi pull --dry-run' before pushing again.",
+            restrictedHint:
+              "A key limited to some locales cannot create a namespace: the push names a namespace the project does not have yet. " +
+              "Create it with a key without locale limits (push it once with that key, or add it in the project), then push again.",
             timeoutMs: this.commitTimeout,
           },
         );
@@ -712,7 +787,7 @@ export class ApiClient {
         const conflict = body.errors?.some((e) => /^Conflict\b/i.test(e.message)) ?? false;
         throw new TypegenError(
           firstError
-            ? `Failed to push translations: ${firstError.namespace}:${firstError.key} ${firstError.message}`
+            ? `Failed to push translations: ${firstError.namespace}:${firstError.key} ${scrubUrls(String(firstError.message), url, this.apiBaseUrl)}`
             : "Failed to push translations",
           conflict ? ErrorCodes.CONFLICT : ErrorCodes.VALIDATION_FAILED,
         );
@@ -749,7 +824,7 @@ export class ApiClient {
       if (error instanceof Error && error.name === "AbortError") {
         throw new TypegenError(
           `Push timed out after ${this.commitTimeout}ms: the platform may still have applied it. ` +
-            "It is safe to re-run the same push; raise COMVI_TIMEOUT_MS for a very large catalog.",
+            "Check with 'comvi pull --dry-run' before pushing again; raise COMVI_TIMEOUT_MS for a very large catalog.",
           ErrorCodes.API_TIMEOUT,
           error,
         );

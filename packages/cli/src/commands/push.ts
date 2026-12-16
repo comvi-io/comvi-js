@@ -260,9 +260,17 @@ export async function runPush(
     0,
   );
   if (values === 0) {
+    const shown = options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH;
+    if (!options.allowEmpty && !(await sync.directoryExists())) {
+      throw new TypegenError(
+        `${shown} does not exist (${sync.directory}): point translationsPath (or --path) at the ` +
+          "directory that holds your translation files.",
+        ErrorCodes.VALIDATION_FAILED,
+      );
+    }
     if (!options.allowEmpty) {
       throw new TypegenError(
-        `No translation values to push under ${options.path || config.translationsPath || DEFAULT_TRANSLATIONS_PATH} ` +
+        `No translation values to push under ${shown} ` +
           `matching "${fileTemplate}". Check translationsPath and the filters, ` +
           "or pass --allow-empty when an empty push is expected.",
         ErrorCodes.VALIDATION_FAILED,
@@ -288,6 +296,14 @@ export async function runPush(
     log(`  ✅ New values: ${diff.created}`);
     log(`  ⚠️  Changed values: ${diff.conflicts} (they conflict with the platform)`);
 
+    // A dry run exits as it always did; the conflict that would stop the real push is loud.
+    // No exit code is named: `translate --dry-run` may still exit 4 on --max-keys.
+    if (forceMode === "abort" && diff.conflicts > 0) {
+      console.error(
+        `\n⚠  The real push would stop here: force mode "abort" and ${counted(diff.conflicts, "conflicting value")}. ` +
+          "The conflict does not change the exit code of this dry run.",
+      );
+    }
     if (diff.conflicts > 0) {
       log(`\n  Run with --force-mode override to overwrite remote values.`);
       log(`  Run with --force-mode keep to upload only non-conflicting values.`);

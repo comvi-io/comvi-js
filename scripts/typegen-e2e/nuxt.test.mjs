@@ -491,6 +491,15 @@ for (const version of VERSIONS) {
           command,
         );
       }
+
+      // `nuxt prepare` before the catalogs exist (a `postinstall` before `comvi pull`): a warning.
+      fs.rmSync(path.join(a.dir, "i18n/locales"), { recursive: true });
+      const early = nuxt(a, ["prepare"]);
+      assert.equal(early.status, 0, `prepare: ${early.out}`);
+      assert.match(
+        early.out,
+        /\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: Cannot read the catalogs directory/,
+      );
     });
   });
 }

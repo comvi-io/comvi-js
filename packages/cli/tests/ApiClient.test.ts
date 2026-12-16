@@ -158,7 +158,9 @@ describe("ApiClient", () => {
 
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to validate API key: Network error",
+        message: expect.stringMatching(
+          /^Failed to validate API key: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       await vi.advanceTimersByTimeAsync(RETRY_LADDER_MS);
@@ -177,7 +179,9 @@ describe("ApiClient", () => {
 
       const promise = apiClient.fetchNamespaces();
       const assertion = expect(promise).rejects.toMatchObject({
-        message: "Failed to fetch namespaces: Network error",
+        message: expect.stringMatching(
+          /^Failed to fetch namespaces: cannot reach https:\/\/api\.test\.com: Network error\. Check that the server is running/,
+        ),
         code: ErrorCodes.API_CONNECTION_FAILED,
       });
       await vi.advanceTimersByTimeAsync(RETRY_LADDER_MS);
@@ -209,6 +213,18 @@ describe("ApiClient", () => {
         expect.objectContaining({ method: "GET" }),
       );
     });
+  });
+
+  it("takes the base URL as given, a trailing slash aside: /v1 is dropped once, where the URL enters", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => mockProjectInfo } as Response);
+
+    await new ApiClient({ apiKey: "k", apiBaseUrl: "https://api.test.com/v1/" }).validateApiKey();
+    await new ApiClient({ apiKey: "k", apiBaseUrl: "https://api.test.com/" }).validateApiKey();
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.test.com/v1/v1/project",
+      "https://api.test.com/v1/project",
+    ]);
   });
 
   describe("validateApiKey", () => {
@@ -552,6 +568,57 @@ describe("ApiClient", () => {
           forceMode: "override",
         }),
       ).rejects.toThrow("Failed to push translations: common:greeting Invalid value");
+    });
+
+    it("should not print a URL a failed bulk import names", async () => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: async () => mockProjectInfo } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            success: false,
+            stats: { keysCreated: 0 },
+            errors: [
+              {
+                namespace: "common",
+                key: "greeting",
+                message: "Rejected by https://hooks.example/push?token=sample-secret",
+              },
+            ],
+          }),
+        } as Response);
+
+      const error = (await apiClient
+        .pushTranslations({
+          translations: { en: { common: { greeting: "Hello" } } },
+          forceMode: "override",
+        })
+        .catch((e: Error) => e)) as Error;
+      expect(error.message).toContain("Failed to push translations: common:greeting Rejected by");
+      expect(error.message).not.toContain("sample-secret");
+      expect(error.message).not.toContain("hooks.example");
+    });
+
+    it("should fail a bulk import whose error has no message as a validation error, as in 0.8.0", async () => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: async () => mockProjectInfo } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            success: false,
+            stats: { keysCreated: 0 },
+            errors: [{ namespace: "common", key: "greeting" }],
+          }),
+        } as Response);
+
+      const error = (await apiClient
+        .pushTranslations({
+          translations: { en: { common: { greeting: "Hello" } } },
+          forceMode: "override",
+        })
+        .catch((e: Error) => e)) as Error & { code?: string };
+      expect(error.message).toBe("Failed to push translations: common:greeting undefined");
+      expect(error.code).toBe(ErrorCodes.VALIDATION_FAILED);
     });
 
     it("should abort before writing when forceMode is abort and conflicts exist", async () => {

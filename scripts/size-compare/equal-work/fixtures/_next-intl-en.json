@@ -1,0 +1,3 @@
+{
+  "line": "{count, plural, one {# item} other {# items}} · {price, number} · {when, date, medium}"
+}

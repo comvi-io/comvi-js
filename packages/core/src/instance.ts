@@ -387,6 +387,14 @@ const K = "\0";
  */
 const R = /* @__PURE__ */ Promise.resolve() as Promise<undefined>;
 
+/**
+ * Every catalog object flattened so far, for every instance: its flat form and the keys it left
+ * out. An SSR server makes an instance per request over the same loaded (or `messages`)
+ * objects; each used to walk every key again, a catalog of strings included (2,000 keys: ~90 µs
+ * of a ~130 µs request). A catalog is data the core never changes, read as given once.
+ */
+const FC = /* @__PURE__ */ new WeakMap<object, [Catalog, [string, 1 | 2][]]>();
+
 /** Runs `f`; what it throws is rethrown outside the caller's loop, so the loop goes on. */
 const safe = (f: void | (() => void)) => {
   try {
@@ -494,10 +502,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   for (const n of o.namespaces || [D]) cnt[n] = 1;
   const act = () => Object.keys(cnt).filter((n) => cnt[n]);
   /**
-   * Development: namespaces whose idle read was warned about (once each, per instance); and,
-   * as `K + ns`, namespaces a render declared (`Core.p`) that no hold has followed yet.
+   * Development: namespaces whose idle read was warned about (once each, per instance).
    */
   const idle = new Set<string>();
+  /** Development: namespaces a render declared (`Core.p`) that no hold has followed yet. */
+  const dec = new Set<string>();
+  /** Development: per-call locale warnings printed, by canonical locale and namespace. */
+  const pcw = new Set<string>();
   const downs: (void | (() => void))[] = [];
   let chains: Record<string, Chain> = N();
   let nch = 0;
@@ -582,12 +593,29 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * `m` as a flat catalog (flat.ts): nested groups become flat keys; a collision or an invalid
    * leaf is left out and reported, in every build.
    */
-  /** Catalogs flattened before, by the object given: a catalog is reported once, not per entry. */
+  /** Catalogs this instance has taken, by the object given: a catalog is reported once, not per entry. */
   const fc = new WeakMap<object, Catalog>();
-  const fm = (l: string, m: CatalogInput, n: string): Catalog => {
+  /**
+   * `a`: the catalog comes from `add()`, mostly made for the call. It bypasses the shared FC, as
+   * in 0.8.0: sharing it cost each add() more than walking it (perf.mjs, the add() case). This
+   * instance's own `fc` still remembers a catalog it had to flatten.
+   */
+  const fm = (l: string, m: CatalogInput, n: string, a?: unknown): Catalog => {
     let x = fc.get(m);
     if (!x) {
-      x = flat(m, (key, k) =>
+      // Flattened once per object for every instance (FC); what it left out is told to each,
+      // once: the entry is in `fc` before `onError` runs, so a handler that `add()`s the same
+      // object is not told again.
+      let f = !a && FC.get(m);
+      if (!f) {
+        const left: [string, 1 | 2][] = [];
+        f = [flat(m, (key, k) => left.push([key, k])), left];
+        if (!a) FC.set(m, f);
+      }
+      // A catalog already flat is its own flat form and left nothing out (flat.ts): nothing for
+      // this instance to remember, as before FC.
+      if ((x = f[0]) != m) fc.set(m, x);
+      f[1].forEach(([key, k]) =>
         report({
           code: "syntax",
           key,
@@ -600,7 +628,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
             : undefined,
         }),
       );
-      if (x != m) fc.set(m, x);
     }
     return x;
   };
@@ -611,8 +638,15 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const sf = (l: string, n: string) =>
     Error(__DEV__ ? `[${reporter()}] the server could not load "${n}" in "${l}"` : l + K + n);
   /** Re-arms what depends on (l, n) when the slot changes. */
-  const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown, r?: Store): Store =>
-    valid(l) && (r = put(c, n, l, fm(l, m, n), u)) != c ? (arm(l, n), r!) : c;
+  const ing = (
+    c: Store,
+    l: string,
+    m: CatalogInput,
+    n: string,
+    u?: unknown,
+    a?: unknown,
+    r?: Store,
+  ): Store => (valid(l) && (r = put(c, n, l, fm(l, m, n, a), u)) != c ? (arm(l, n), r!) : c);
 
   let c0: Store = N();
   const cats: Record<string, Readonly<Record<string, CatalogInput | null>>> = N(o.catalogs);
@@ -723,6 +757,62 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     // An empty namespace is the default one (`i18n.ns("")`, `useI18n("")` and its `<T>`).
     n ||= D;
     const ch = chain(l);
+    // Development: a per-call locale (not the one on screen) whose own chain has no catalog of the
+    // namespace in place or in flight, whose own load did not fail (a failed requested locale
+    // has been reported; a silently failed parent does not count), and which the instance does
+    // not load: with a loader, the instance loads the chain of its locale for a namespace that
+    // is active or declared. `t()` reads only what is in place, so nothing will fill it. Once
+    // per instance, canonical locale and namespace, kept apart from `idle`.
+    let pc: unknown;
+    if (__DEV__ && l != s.locale) {
+      // The failure keys name the locale as requested; the dedup key its canonical tag.
+      const id = ch[0][0] + K + n;
+      const dk = ch[0][1] + K + n;
+      if (pcw.has(dk)) pc = 1;
+      else {
+        const own = ch.slice(0, ch.o);
+        // A pair a server handover carries as failed is settled: nothing to warn about, and the
+        // generic idle warning stays silent too (`pc`).
+        if (s.x?.includes(id)) pc = 1;
+        else if (
+          (pc =
+            !own.some((x) => s.c[n]?.[x[0]] || s.ld.includes(x[0] + K + n)) &&
+            !bad.has(id) &&
+            // An active or declared namespace is loaded for the chain of the locale on screen:
+            // a locale of the call's own chain in it that has not failed will bring a catalog.
+            !(
+              load &&
+              (cnt[n] || dec.has(n)) &&
+              own.some(
+                (x) =>
+                  !bad.has(x[0] + K + n) &&
+                  !s.x?.includes(x[0] + K + n) &&
+                  chain(s.locale).some((y) => y[0] == x[0]),
+              )
+            ))
+        ) {
+          pcw.add(dk);
+          const q = JSON.stringify;
+          const w = reporter();
+          const add = `i18n.add(${q(l)}, catalog${n == D ? "" : ", " + q(n)})`;
+          console.warn(
+            `[${w}] "${key}" is read with the locale "${l}" (namespace "${n}"), which has no catalog and which nothing loads: t() reads only catalogs already in place. ` +
+              // The adapters take no core `catalogs`: Nuxt's is a directory its loader reads,
+              // and a Next.js browser instance is made from the page's payload.
+              (w == "@comvi/nuxt" && n == D
+                ? `Put the catalog in \`comvi.messages\` or call ${add}`
+                : w == "@comvi/next" || w == "@comvi/nuxt"
+                  ? `Call ${add}`
+                  : n == D
+                    ? `Put the catalog in the \`messages\` option or call ${add}`
+                    : `Put the catalog in the \`catalogs\` option (catalogs[${q(n)}][${q(l)}]) or call ${add}`) +
+              (load
+                ? `, or name "${l}" in \`fallbackLocale\` while the namespace is loaded for the locale on screen`
+                : ""),
+          );
+        }
+      }
+    }
     const i = look(s, key, n, ch);
     if (i >= 0) {
       // A fallback locale answered: no report, a development warning once per
@@ -747,9 +837,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // `ns` declared until its hold (`Core.p`). Checked again after the render's task (a
       // timer): a component's hold lands at its commit or mount, after the render that read —
       // a `<T ns>` beside `useI18n(ns)` is not idle. Once per instance and namespace.
-      if (__DEV__ && !idle.has(n)) {
+      if (__DEV__ && !pc && !idle.has(n)) {
         const q = (s: State) =>
-          (!load || (!cnt[n] && !idle.has(K + n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
+          (!load || (!cnt[n] && !dec.has(n) && !s.ld.some((x) => x.endsWith(K + n)))) &&
           !chain(l).some((x) => s.c[n]?.[x[0]] || bad.has(x[0] + K + n));
         if (q(s)) {
           idle.add(n);
@@ -996,7 +1086,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // A load of the same pair in flight goes on: when it lands its catalog
       // goes UNDER these messages, so they win and nothing the editor saved is lost.
       if (!dead) {
-        const c = ing(S.c, l, m, n);
+        const c = ing(S.c, l, m, n, 0, 1);
         // Nothing changed (the slot already holds `m`, or an invalid locale): no publish.
         if (c != S.c) pub(S.locale, c);
       }
@@ -1043,7 +1133,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     k: cnt,
     b: bad,
     h: (n, a = 1) => {
-      if (__DEV__) idle.delete(K + n);
+      if (__DEV__) dec.delete(n);
       void use(n, 0, 1);
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
@@ -1078,7 +1168,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     L: sw,
     n: (l, n, m) => fm(l, m, n),
   };
-  if (__DEV__) c.p = (n) => void (cnt[n] || idle.add(K + n));
+  if (__DEV__) c.p = (n) => void (cnt[n] || dec.add(n));
   CORE.set(i18n, c);
 
   // The marking hook's setter, for `devtools()` only.

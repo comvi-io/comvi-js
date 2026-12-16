@@ -112,8 +112,42 @@ describe("comvi pull", () => {
     const exitCode = await runPull(["-c", configPath]);
 
     expect(exitCode).toBe(4);
-    expect(output.stderr).toContain("apiKey is required");
+    expect(output.stderr).toContain(
+      "  - apiKey is required: set the COMVI_API_KEY environment variable",
+    );
+    expect(output.stderr).not.toContain("-   Set");
     expect(http.requests).toEqual([]);
+  });
+
+  // QA: a base URL ending in /v1 sent requests to /v1/v1/…. The URL is used as given, as in
+  // 0.8.0 (a proxy may expect the prefix); a warning says where the requests go.
+  it.each([
+    ["apiBaseUrl", "file", "/v1"],
+    ["COMVI_API_BASE_URL", "env", "/v1"],
+    ["a proxy prefix in apiBaseUrl", "file", "/api/v1"],
+  ] as const)("uses %s ending in /v1 as given, and warns", async (_label, where, prefix) => {
+    const url = `${API_BASE_URL}${prefix}`;
+    const configPath = await writeConfig({
+      translationsPath: localesDir,
+      ...(where === "file" ? { apiBaseUrl: url } : {}),
+    });
+    if (where === "env") vi.stubEnv("COMVI_API_BASE_URL", url);
+    http = stubFetch({
+      [`${prefix}/v1/project`]: { body: { id: PROJECT_ID } },
+      [`${prefix}/v1/projects/${PROJECT_ID}/namespaces`]: {
+        body: [{ namespace: "default", isDefault: true }],
+      },
+      [`${prefix}/v1/projects/${PROJECT_ID}/schema/v2`]: { body: WIRE_SCHEMA },
+      [`${prefix}/v1/translations`]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath])).toBe(0);
+    expect(http.paths()).toContain(`${prefix}/v1/translations`);
+    expect(output.stderr).toContain(
+      "⚠  apiBaseUrl for https://api.test.com ends with /v1, and the CLI adds /v1 itself: requests go to …/v1/v1/….",
+    );
   });
 
   it("writes one file per locale and namespace, flattening the project default namespace", async () => {
@@ -147,6 +181,97 @@ describe("comvi pull", () => {
     expect(output.stdout).toContain("Fetching translations from TMS");
     expect(output.stdout).toContain("Writing translation files");
     expect(output.log).toContain("\n✓ Pull complete!");
+  });
+
+  // 0.8.1 is a patch: where 0.8.0 pulled successfully, the same files are written, nothing else.
+  it("writes the same files as 0.8.0 into an existing tree, and exits 0", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await fs.mkdir(join(localesDir, "admin"), { recursive: true });
+    await fs.writeFile(join(localesDir, "en.json"), '{"greeting":"Old"}', "utf-8");
+    await fs.writeFile(join(localesDir, "admin", "en.json"), '{"title":"Old"}', "utf-8");
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [PATHS.translations]: {
+        body: {
+          locales: ["en", "de"],
+          namespaces: {
+            default: { en: { greeting: "Hello" }, de: { greeting: "Hallo" } },
+            admin: { en: { title: "Admin" }, de: { title: "Verwaltung" } },
+          },
+        },
+      },
+    });
+
+    expect(await runPull(["-c", configPath])).toBe(0);
+    const files = (await fs.readdir(localesDir, { recursive: true })).map(String).sort();
+    expect(files).toEqual([
+      "admin",
+      join("admin", "de.json"),
+      join("admin", "en.json"),
+      "de.json",
+      "en.json",
+    ]);
+    expect(JSON.parse(await fs.readFile(join(localesDir, "en.json"), "utf-8"))).toEqual({
+      greeting: "Hello",
+    });
+    expect(JSON.parse(await fs.readFile(join(localesDir, "admin", "de.json"), "utf-8"))).toEqual({
+      title: "Verwaltung",
+    });
+  });
+
+  // 0.8.0 differential: a translationsPath that is a file, with a nested fileTemplate.
+  // 0.8.0: the dry run exits 0; the pull fails to create the directory (exit 1).
+  it.each([
+    [["--no-schema"], 1],
+    [["--no-schema", "--dry-run"], 0],
+  ])(
+    "0.8.0: a translationsPath that is a file, {languageTag}/{namespace}.json, %j: exit %i, nothing written",
+    async (flags, exitCode) => {
+      const file = join(root, "locales-file");
+      await fs.writeFile(file, "plain\n", "utf-8");
+      const configPath = await writeConfig({
+        translationsPath: file,
+        fileTemplate: "{languageTag}/{namespace}.json",
+      });
+      http = stubFetch({
+        ...DEFAULT_NAMESPACE_ROUTES,
+        [PATHS.translations]: {
+          body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+        },
+      });
+
+      const code = await runPull(["-c", configPath, ...flags]);
+
+      expect(code).toBe(exitCode);
+      expect(await fs.readFile(file, "utf-8")).toBe("plain\n");
+      expect((await fs.readdir(root)).sort()).toEqual([".comvirc.json", "locales-file"]);
+    },
+  );
+
+  // QA 2026-12-12: catalogs in default/<locale>.json. The pull is refused as in 0.8.0 (exit 4,
+  // nothing written), and the message now says where `default` goes and what to move.
+  it("refuses a tree with default/<locale>.json as 0.8.0 did, saying to move that file to the root", async () => {
+    const configPath = await writeConfig({ translationsPath: localesDir });
+    await fs.mkdir(join(localesDir, "default"), { recursive: true });
+    await fs.writeFile(join(localesDir, "default", "en.json"), '{"greeting":"Old"}', "utf-8");
+    http = stubFetch({
+      ...DEFAULT_NAMESPACE_ROUTES,
+      [PATHS.translations]: {
+        body: { locales: ["en"], namespaces: { default: { en: { greeting: "Hello" } } } },
+      },
+    });
+
+    expect(await runPull(["-c", configPath])).toBe(4);
+    expect(output.stderr).toContain(
+      `${join(localesDir, "default", "en.json")} holds namespace "default", locale "en", but pull and translate write that namespace to ${join(localesDir, "en.json")}`,
+    );
+    expect(output.stderr).toContain(
+      `Move ${join(localesDir, "default", "en.json")} to ${join(localesDir, "en.json")} and run the command again.`,
+    );
+    expect((await fs.readdir(localesDir)).sort()).toEqual(["default"]);
+    expect(await fs.readFile(join(localesDir, "default", "en.json"), "utf-8")).toBe(
+      '{"greeting":"Old"}',
+    );
   });
 
   it("writes a new locale in the layout of the configured sourceLocale's file", async () => {

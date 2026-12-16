@@ -998,7 +998,9 @@ describe("nuxt module setup", () => {
       const contents = optionsTemplateContents()!;
       expect(contents).toContain('import factory from "/app/comvi.i18n.ts";');
       expect(contents).toContain('if (typeof factory !== "function") throw new TypeError(');
-      expect(contents).toContain("export const options = factory;");
+      expect(contents).toContain(
+        "export const options = (event) => factory(event, { catalogs: {} });",
+      );
     });
 
     it("an explicit i18nModule that does not resolve is a build error", async () => {

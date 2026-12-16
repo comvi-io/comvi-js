@@ -178,6 +178,62 @@ describe("comvi.types", () => {
     expect(read(a.out)).toBe(before);
   });
 
+  it("nuxt prepare (postinstall) before the catalogs exist → a warning naming the file, prepare:types resolves", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = app();
+    a.nuxt.options._prepare = true;
+    setupTypes(a.nuxt, { from: "./i18n/not-pulled-yet" }, "en");
+
+    const references = await a.prepare();
+
+    expect(references).toEqual([{ path: a.out }]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: /),
+    );
+  });
+
+  it("nuxt prepare before the catalogs exist, with a settings error → the command fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const types of [
+      { from: "./i18n/not-pulled-yet", fileTemplate: "messages.json" },
+      { from: "./i18n/not-pulled-yet", augment: "bad name" },
+    ]) {
+      const a = app();
+      a.nuxt.options._prepare = true;
+      setupTypes(a.nuxt, types, "en");
+
+      await expect(a.prepare()).rejects.toThrow(
+        /^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: (fileTemplate must contain \{languageTag\}|`augment` must be a module specifier)/,
+      );
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("nuxt prepare before a schema file exists → a warning, prepare:types resolves", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = app();
+    a.nuxt.options._prepare = true;
+    setupTypes(a.nuxt, { from: "./schema/not-pulled-yet.json" }, "en");
+
+    expect(await a.prepare()).toEqual([{ path: a.out }]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: /),
+    );
+  });
+
+  it("nuxt prepare (or nuxt typecheck, which loads Nuxt the same way) on a broken catalog → the command fails", async () => {
+    const a = app();
+    a.nuxt.options._prepare = true;
+    write(a.root, "i18n/locales/en.json", '{ "hello": ');
+    setupTypes(a.nuxt, { from: "./i18n/locales" }, "en");
+
+    const prepared = a.prepare();
+
+    await expect(prepared).rejects.toThrow(
+      /^\[@comvi\/nuxt\] Cannot generate \.nuxt\/types\/comvi\.d\.ts: .*en\.json: invalid JSON/,
+    );
+  });
+
   it("nuxt dev: a settings error typegen throws at start is reported, and prepare:types still resolves", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const types of [

@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { popped, switchTo, watchNavigations } from "../utils/target";
+import { navOf, owns, popped, switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -55,8 +55,10 @@ type Navigating = {
  */
 export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   const nuxtApp = useNuxtApp();
+  /** The navigation: its first route, which the router hands every redirect of it. */
+  const nav = navOf(to);
   /** This navigation began with Back or Forward (read once, at its first run). */
-  const pop = !import.meta.server && popped(nuxtApp, useRouter() as never);
+  const pop = !import.meta.server && popped(nuxtApp, useRouter(), nav);
   if (!import.meta.server && nuxtApp.isHydrating && nuxtApp.payload.serverRendered) return;
   const state = nuxtApp as unknown as Navigating;
   // A newer navigation has begun: the router has cancelled this one already, and reports it
@@ -78,8 +80,6 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
           has: (failure, key) => typeof key == "symbol" || key in failure,
         }) as never);
   if (over()) return end();
-  /** The navigation: its first route, which the router hands every redirect of it. */
-  const nav = (to as { redirectedFrom?: unknown }).redirectedFrom ?? to;
   // Back or Forward to this URL, not a redirect of it. An SPA's first navigation is a load.
   const traversal = pop && nav === to && !nuxtApp.isHydrating;
 
@@ -144,8 +144,14 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
     pathname,
     query: to.query,
     // A redirect of this navigation (a transit URL's 307 to its public path) reads the
-    // choice its first run made, which is written only when the navigation commits.
-    cookie: state._comviCookie?.value ?? cookie?.value,
+    // choice its first run made, which is written only when the navigation commits. Another
+    // navigation's choice counts only while the instance is in that locale (that switch
+    // loaded, and its landing would write it).
+    cookie:
+      !import.meta.server &&
+      (owns(useRouter(), state._comviCookie, nav) || state._comviCookie?.value === i18n.locale)
+        ? state._comviCookie!.value
+        : cookie?.value,
     header: import.meta.server ? (name: string) => useRequestHeaders([name])[name] : undefined,
     // Under `never` the one locale whose record the path is, on a path without a prefix.
     slug: slugOf(pathname, routing),

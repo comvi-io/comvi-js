@@ -465,6 +465,29 @@ describe.each(LIBS)("a navigation to a transit URL, vue-router %s", (_, lib) => 
     expect(noMatch()).toEqual([]);
   });
 
+  it.each(["never", "as-needed"] as const)(
+    "%s: /uk/about loads, then /de/about whose catalog is in: the older end leaves the newer cookie",
+    async (mode) => {
+      const uk = gate();
+      const s = await stand(lib, mode, { uk });
+      // de is in the instance already
+      await s.i18n.setLocale("de");
+      await s.i18n.setLocale("en");
+      const first = s.router.push("/uk/about").catch((e) => e);
+      await uk.reached;
+      const second = s.router.push("/de/about").catch((e) => e);
+      uk.open();
+      await Promise.all([first, second]);
+      await idle();
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual([
+        mode === "never" ? "/about" : "/de/about",
+        "de",
+        "de",
+      ]);
+      expect(s.notFound).toEqual([]);
+    },
+  );
+
   it("`never`: superseded by a link to the page on screen: no 404 page either", async () => {
     const uk = gate();
     const s = await stand(lib, "never", { uk });

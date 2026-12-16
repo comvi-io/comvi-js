@@ -351,6 +351,14 @@ describe("comvi check", () => {
   });
 
   describe("exit 4: the user's input", () => {
+    it('on a translations directory that does not exist, saying so (QA: "no catalog for en")', async () => {
+      expect(await run("--path", "nope", "--ns", "default")).toBe(4);
+      expect(output.stderr).not.toContain("Unknown namespaces");
+      expect(output.stderr).toContain(
+        "nope does not exist: point translationsPath (or --path) at the directory",
+      );
+    });
+
     it("on a translation file that is not JSON", async () => {
       await write("src/locales/de.json", "{ not json");
 
@@ -801,6 +809,30 @@ describe("comvi check", () => {
       ]) {
         expect(output.stdout).toContain(line);
       }
+    });
+
+    it.each(["number", "date", "time"])(
+      "{x, %s} prints the unsupported ICU line with the formatting hint and still exits 1",
+      async (type) => {
+        await write("src/locales/en.json", { k: `{x, ${type}}` });
+        await write("src/locales/de.json", { k: `{x, ${type}}` });
+
+        expect(await run()).toBe(1);
+
+        const hint =
+          "format it in code with useFormat() (or formatNumber() and formatDate() from @comvi/core/format) and pass the value as a plain parameter";
+        expect(output.stdout).toContain(`unsupported ICU  en:k  ${type}  ${hint}\n`);
+        expect(output.stdout).toContain(`unsupported ICU  de:k  ${type}  ${hint}\n`);
+      },
+    );
+
+    it("an unsupported plural selector prints its unsupported ICU line with no formatting hint", async () => {
+      await write("src/locales/en.json", { k: "{n, plural, one {#} other {#}}" });
+      await write("src/locales/de.json", { k: "{n, plural, =x {none} one {#} other {#}}" });
+
+      expect(await run()).toBe(1);
+
+      expect(output.stdout.split("\n")).toContain("unsupported ICU  de:k  plural");
     });
 
     it("prints exactly the summary, the details and the verdict", async () => {

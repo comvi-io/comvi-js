@@ -4,10 +4,12 @@ import type { Loader, OnError, Plugin } from "@comvi/core";
 import type {
   NuxtI18nOptions,
   I18nOptionsFactory,
+  I18nOptionsContext,
   NuxtI18nFileOptions,
   LocaleObject,
 } from "../src/types";
-import { defineI18nOptions } from "../src/runtime/i18n";
+import { cdn, defineI18nOptions } from "../src/runtime/i18n";
+import type { CdnFallback } from "@comvi/core/cdn";
 import type { useTranslation } from "../src/runtime/server/utils/useTranslation";
 
 describe("nuxt.config's comvi: data only, written once", () => {
@@ -63,6 +65,40 @@ describe("comvi.i18n.ts: defineI18nOptions((event) => options)", () => {
     defineI18nOptions(() => ({ locale: "en" }));
     // @ts-expect-error -- catalogs are `comvi.messages` or the loader's.
     defineI18nOptions(() => ({ messages: { en: {} } }));
+  });
+});
+
+describe("comvi.catalogs and the factory's catalogs", () => {
+  it("comvi.catalogs takes a dir and a fileTemplate, nothing else", () => {
+    const base = { locales: ["en"], defaultLocale: "en", timeZone: "UTC" };
+    const ok: NuxtI18nOptions = {
+      ...base,
+      catalogs: { dir: "./i18n/locales", fileTemplate: "{languageTag}/{namespace}.json" },
+    };
+    // @ts-expect-error -- `dir` is required.
+    const a: NuxtI18nOptions = { ...base, catalogs: {} };
+    // @ts-expect-error -- an object, not the directory alone.
+    const b: NuxtI18nOptions = { ...base, catalogs: "./i18n/locales" };
+    void [ok, a, b];
+  });
+
+  it("the factory's second argument → catalogs as cdn()'s fallback takes them", () => {
+    defineI18nOptions((event, { catalogs }) => {
+      expectTypeOf(catalogs).toEqualTypeOf<Readonly<Record<string, CdnFallback>>>();
+      return { loader: cdn("https://cdn.example.com", { fallback: catalogs }) };
+    });
+  });
+
+  it("the factory called with the event alone → still type-checks (0.8.0 callers)", () => {
+    const options = defineI18nOptions(() => ({}))(undefined);
+
+    expectTypeOf(options).toEqualTypeOf<NuxtI18nFileOptions>();
+  });
+
+  it("a factory typed as I18nOptionsFactory, one parameter → assignable", () => {
+    const factory: I18nOptionsFactory = (event) => ({ onError: () => void event });
+
+    expectTypeOf(factory).parameter(1).toEqualTypeOf<I18nOptionsContext | undefined>();
   });
 });
 

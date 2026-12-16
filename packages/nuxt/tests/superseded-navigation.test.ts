@@ -21,6 +21,7 @@ import type { RouteLocationNormalized, RouteRecordRaw, RouterHistory } from "vue
 import { createI18n } from "@comvi/core";
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
+import { anchorPops } from "./anchor-pop";
 import {
   mockRuntimeConfig,
   resetMocks,
@@ -123,8 +124,10 @@ async function stand(
     trail?: string[];
     lib?: typeof router5;
     kind?: "memory" | "web" | "hash";
+    /** Called with the history before the router is created (`anchorPops`). */
+    onHistory?: (history: RouterHistory) => void;
     mock?: boolean;
-    prefix?: "always" | "as-needed";
+    prefix?: "always" | "as-needed" | "never";
     /** `false`: the module's first middleware is not in the chain (it was never registered). */
     first?: boolean;
   } = {},
@@ -136,6 +139,7 @@ async function stand(
       : o.kind === "hash"
         ? lib.createWebHashHistory()
         : lib.createMemoryHistory();
+  o.onHistory?.(history);
   mockRuntimeConfig.public.comvi.localePrefix = o.prefix ?? "always";
   const router = lib.createRouter({ history, routes: ROUTES });
   for (const entry of [...(o.trail ?? []), path]) await router.push(entry);
@@ -272,6 +276,70 @@ describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
       }
     });
 
+    it("a forced push to the URL on screen while a switch loads: the switch's page middleware never runs, the page stays", async () => {
+      const uk = gate();
+      const reached: string[] = [];
+      const s = await stand("/en/admin", {
+        lib,
+        mock,
+        gates: { uk },
+        page: (to) =>
+          to.path === "/uk/admin" ? [() => (reached.push(to.path), navigateTo("/en/login"))] : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await uk.reached;
+      const b = s.router.push({ path: "/en/admin", force: true }).catch((e) => e);
+      // the newer navigation has reached the middleware when the older load ends
+      await idle();
+      uk.open();
+      const [fa, fb] = await Promise.all([a, b]);
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length, fb]).toEqual([
+        "/en/admin",
+        "/en/admin",
+        "en",
+        "en",
+        [],
+        [],
+        0,
+        undefined,
+      ]);
+      expect(lib.isNavigationFailure(fa, lib.NavigationFailureType.cancelled)).toBe(true);
+    });
+
+    it("a forced push to the URL on screen, held in the app's middleware and superseded: its page middleware never runs", async () => {
+      const held = gate();
+      const reached: string[] = [];
+      let forced = true;
+      const s = await stand("/en/admin", {
+        lib,
+        mock,
+        before: [async (to) => void (to.path === "/en/admin" && forced && (await held.wait()))],
+        page: (to) =>
+          to.path === "/en/admin" && forced
+            ? [() => (reached.push(to.path), navigateTo("/en/login"))]
+            : [],
+      });
+      const a = s.router.push({ path: "/en/admin", force: true }).catch((e) => e);
+      await held.reached;
+      const b = s.router.push("/de/home").catch((e) => e);
+      await idle();
+      held.open();
+      const [fa] = await Promise.all([a, b]);
+      forced = false;
+      await idle();
+      expect([...at(s), cookie(), navigations, reached, s.errors.length]).toEqual([
+        "/de/home",
+        "/de/home",
+        "de",
+        "de",
+        [],
+        [],
+        0,
+      ]);
+      expect(lib.isNavigationFailure(fa, lib.NavigationFailureType.cancelled)).toBe(true);
+    });
+
     it.each(
       KINDS.flatMap(
         (k) =>
@@ -377,16 +445,18 @@ describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
     it("a traversal the app's middleware redirects, superseded while the redirect's catalogs load", async () => {
       const de = gate();
       let armed = false;
+      let pop!: () => void;
       const s = await stand("/en/home", {
         lib,
         mock,
         gates: { de },
+        onHistory: (history) => (pop = anchorPops(history)),
         before: [
           (to) => (armed && to.fullPath === "/en/home" ? ((armed = false), "/de/home") : undefined),
         ],
       });
       armed = true;
-      s.router.go(0);
+      pop();
       await de.reached;
       await s.router.push("/uk/home").catch(() => {});
       de.open();
@@ -841,6 +911,219 @@ describe.each(LIBS)("overlapping navigations, vue-router %s", (_, lib) => {
   });
 });
 
+describe.each(LIBS)("a navigation's own marks, vue-router %s", (_, lib) => {
+  const MODES = ["always", "as-needed", "never"] as const;
+  /** The URL of `page` in `locale` under `mode` (en is the default locale). */
+  const url = (mode: (typeof MODES)[number], locale: string, page: string) =>
+    mode === "never" || (mode === "as-needed" && locale === "en") ? page : `/${locale}${page}`;
+
+  it.each(MODES)(
+    "%s: a switch that staged its cookie and is then superseded in its page middleware: the newer navigation lands without that cookie",
+    async (mode) => {
+      const held = gate();
+      const s = await stand(url(mode, "en", "/home"), {
+        lib,
+        prefix: mode,
+        page: (to) =>
+          (to.redirectedFrom ?? to).path === "/uk/admin"
+            ? [async () => void (await held.wait())]
+            : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await held.reached;
+      await s.router.push("/en/x").catch((e) => e);
+      held.open();
+      await a;
+      await idle();
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual([
+        url(mode, "en", "/x"),
+        "en",
+        "en",
+      ]);
+    },
+  );
+
+  it.each(["as-needed", "never"] as const)(
+    "%s: a forced push to the URL on screen while a Back waits in the app's middleware is not a traversal",
+    async (mode) => {
+      const held = gate();
+      const s = await stand("/", {
+        lib,
+        prefix: mode,
+        kind: "web",
+        trail: ["/uk/home"],
+        before: [async (to) => void (to.path === "/uk/home" && (await held.wait()))],
+      });
+      try {
+        // the middleware has run once (as at hydration in an app)
+        await s.router.replace({ path: "/", force: true });
+        setMockCookie("comvi_locale", "de");
+        s.router.back();
+        await held.reached;
+        const forced = s.router.push({ path: "/", force: true }).catch((e) => e);
+        await idle();
+        held.open();
+        await forced;
+        await idle();
+        // what the same forced push gives with no Back pending
+        const alone = await stand("/", { lib, prefix: mode });
+        setMockCookie("comvi_locale", "de");
+        await alone.router.push({ path: "/", force: true });
+        await idle();
+        const want = [alone.router.currentRoute.value.fullPath, alone.i18n.locale, cookie()];
+        expect([s.router.currentRoute.value.fullPath, s.i18n.locale]).toEqual(want.slice(0, 2));
+        expect(want[0]).toBe(mode === "never" ? "/" : "/de");
+      } finally {
+        s.history.destroy();
+      }
+    },
+  );
+
+  it.each(["as-needed", "never"] as const)(
+    "%s: a Back held in the app's middleware while an older switch ends: still a traversal",
+    async (mode) => {
+      const uk = gate();
+      const held = gate();
+      const s = await stand(url(mode, "de", "/home"), {
+        lib,
+        prefix: mode,
+        kind: "web",
+        trail: ["/"],
+        gates: { uk },
+        before: [async (to) => void (to.path === "/" && (await held.wait()))],
+      });
+      try {
+        await s.i18n.setLocale("de");
+        setMockCookie("comvi_locale", "de");
+        const a = s.router.push("/uk/admin").catch((e) => e);
+        await uk.reached;
+        s.router.back();
+        await held.reached;
+        uk.open();
+        await a;
+        await idle();
+        held.open();
+        await idle();
+      } finally {
+        s.history.destroy();
+      }
+      const got = [s.router.currentRoute.value.fullPath, s.i18n.locale];
+      // The same Back with nothing pending before it, on a stand of its own: the first stand
+      // shares the window's history and would take this Back too.
+      delete app()._comviPops;
+      const alone = await stand(url(mode, "de", "/home"), {
+        lib,
+        prefix: mode,
+        kind: "web",
+        trail: ["/"],
+      });
+      try {
+        await alone.i18n.setLocale("de");
+        setMockCookie("comvi_locale", "de");
+        // the middleware has run once (as at hydration in an app)
+        await alone.router.replace({ path: url(mode, "de", "/home"), force: true });
+        alone.router.back();
+        await idle();
+        expect(got).toEqual([alone.router.currentRoute.value.fullPath, alone.i18n.locale]);
+      } finally {
+        alone.history.destroy();
+      }
+    },
+  );
+});
+
+describe.each(LIBS)("round 3: marks that belong to a navigation, vue-router %s", (_, lib) => {
+  it.each(["push", "replace"] as const)(
+    "as-needed: a Back to / held in the app's middleware, then %s('/') with the cookie de: the newer navigation is no traversal",
+    async (method) => {
+      const held = gate();
+      let n = 0;
+      const s = await stand("/de/home", {
+        lib,
+        prefix: "as-needed",
+        kind: "web",
+        trail: ["/"],
+        before: [async (to) => void (to.path === "/" && ++n === 1 && (await held.wait()))],
+      });
+      try {
+        await s.i18n.setLocale("de");
+        setMockCookie("comvi_locale", "de");
+        // the middleware has run once (as at hydration in an app)
+        await s.router.replace({ path: "/de/home", force: true });
+        s.router.back();
+        await held.reached;
+        const newer = s.router[method]("/").catch((e) => e);
+        await idle();
+        held.open();
+        await newer;
+        await idle();
+        expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual([
+          "/de",
+          "de",
+          "de",
+        ]);
+      } finally {
+        s.history.destroy();
+      }
+    },
+  );
+
+  it.each([
+    ["never", "/home", "/admin"],
+    ["always", "/en/home", "/uk/admin"],
+    ["as-needed", "/home", "/uk/admin"],
+  ] as const)(
+    "%s: a switch superseded by a link to the page on screen while its page middleware runs, then the same switch again: it lands",
+    async (mode, home, landing) => {
+      const held = gate();
+      let n = 0;
+      const s = await stand(home, {
+        lib,
+        prefix: mode,
+        page: (to) =>
+          (to.redirectedFrom ?? to).path === "/uk/admin"
+            ? [async () => void (++n === 1 && (await held.wait()))]
+            : [],
+      });
+      const a = s.router.push("/uk/admin").catch((e) => e);
+      await held.reached;
+      await s.router.push(home).catch((e) => e);
+      held.open();
+      await a;
+      await idle();
+      await s.router.push("/uk/admin").catch((e) => e);
+      await idle();
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual([
+        landing,
+        "uk",
+        "uk",
+      ]);
+    },
+  );
+
+  it("as-needed: a Back the router ignores (`router.listening = false`) marks no later navigation", async () => {
+    const s = await stand("/de/home", { lib, prefix: "as-needed", kind: "web", trail: ["/"] });
+    try {
+      await s.i18n.setLocale("de");
+      setMockCookie("comvi_locale", "de");
+      await s.router.replace({ path: "/de/home", force: true });
+      s.router.listening = false;
+      s.router.back();
+      await idle();
+      s.router.listening = true;
+      await s.router.push("/").catch((e) => e);
+      await idle();
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual([
+        "/de",
+        "de",
+        "de",
+      ]);
+    } finally {
+      s.history.destroy();
+    }
+  });
+});
+
 describe("Nuxt's router without pages (`pages: false`)", () => {
   /** `nuxt/dist/app/plugins/router.js`: `options: {}`, a counter, one middleware loop per navigation. */
   function universalRouter(path: string, list: (to: RouteLocationNormalized) => Mw[]) {
@@ -909,6 +1192,32 @@ describe("Nuxt's router without pages (`pages: false`)", () => {
     await navigateTo("/en/x");
 
     expect([router.route.fullPath, i18n.locale, navigations]).toEqual(["/en/x", "en", ["/en/x"]]);
+  });
+
+  it("as-needed: two Backs aborted, one before the i18n middleware and one after: the next link is no traversal", async () => {
+    mockRuntimeConfig.public.comvi.localePrefix = "as-needed";
+    const i18n = realInstance({});
+    await i18n.setLocale("de");
+    setMockI18n(i18n);
+    setMockCookie("comvi_locale", "de");
+    const router = universalRouter("/de/home", (to) => [
+      start as unknown as Mw,
+      () => (to.path === "/de/about" ? false : undefined),
+      (t, f) => (middleware as unknown as Mw)(t, f),
+      () => (to.path === "/de/plurals" ? false : undefined),
+    ]);
+    setRouterOverride(router);
+    setNavigateToRouter(router as never);
+    // the middleware has run once (as at hydration in an app)
+    await router.push("/de/x");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    await router.push("/de/about");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    await router.push("/de/plurals");
+    await router.push("/");
+    await idle();
+
+    expect([router.route.fullPath, i18n.locale, cookie()]).toEqual(["/de", "de", "de"]);
   });
 
   it("a superseded switch ends there too: the later middleware never runs, the newer navigation lands", async () => {
@@ -989,3 +1298,143 @@ describe.each(LIBS)(
     });
   },
 );
+
+describe.each(LIBS)("a held switch, a navigation between, a retry: vue-router %s", (_, lib) => {
+  const MODES = ["never", "always", "as-needed"] as const;
+  const BETWEEN = ["none", "aborted early", "aborted late", "landed", "same URL"] as const;
+  const RETRY = ["same switch", "other locale", "none"] as const;
+  /** The URL of `page` in `locale` under `mode` (en is the default locale). */
+  const url = (mode: (typeof MODES)[number], locale: string, page: string) =>
+    mode === "never" || (mode === "as-needed" && locale === "en") ? page : `/${locale}${page}`;
+  const first = (to: RouteLocationNormalized) => (to.redirectedFrom ?? to).path;
+  /** What develop (0.8.0) gives for each row: `[URL, the instance's locale, the cookie]`. */
+  const DEVELOP: Record<string, string[]> = {
+    "always|aborted early|none": ["/de/home", "uk", "de"],
+    "always|aborted early|other locale": ["/fr/admin", "fr", "fr"],
+    "always|aborted early|same switch": ["/uk/admin", "uk", "uk"],
+    "always|aborted late|none": ["/de/home", "uk", "de"],
+    "always|aborted late|other locale": ["/fr/admin", "fr", "fr"],
+    "always|aborted late|same switch": ["/uk/admin", "uk", "de"],
+    "always|landed|none": ["/de/x", "de", "uk"],
+    "always|landed|other locale": ["/fr/admin", "fr", "fr"],
+    "always|landed|same switch": ["/uk/admin", "uk", "uk"],
+    "always|none|none": ["/uk/admin", "uk", "uk"],
+    "always|none|other locale": ["/fr/admin", "fr", "fr"],
+    "always|none|same switch": ["/uk/admin", "uk", "uk"],
+    "always|same URL|none": ["/de/home", "uk", "uk"],
+    "always|same URL|other locale": ["/fr/admin", "fr", "fr"],
+    "always|same URL|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|aborted early|none": ["/de/home", "uk", "de"],
+    "as-needed|aborted early|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|aborted early|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|aborted late|none": ["/de/home", "en", "de"],
+    "as-needed|aborted late|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|aborted late|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|landed|none": ["/de/x", "de", "uk"],
+    "as-needed|landed|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|landed|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|none|none": ["/uk/admin", "uk", "uk"],
+    "as-needed|none|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|none|same switch": ["/uk/admin", "uk", "uk"],
+    "as-needed|same URL|none": ["/de/home", "uk", "uk"],
+    "as-needed|same URL|other locale": ["/fr/admin", "fr", "fr"],
+    "as-needed|same URL|same switch": ["/uk/admin", "uk", "uk"],
+    "never|aborted early|none": ["/home", "uk", "de"],
+    "never|aborted early|other locale": ["/admin", "fr", "fr"],
+    "never|aborted early|same switch": ["/admin", "uk", "uk"],
+    "never|aborted late|none": ["/home", "uk", "de"],
+    "never|aborted late|other locale": ["/admin", "fr", "fr"],
+    "never|aborted late|same switch": ["/admin", "uk", "uk"],
+    "never|landed|none": ["/x", "uk", "uk"],
+    "never|landed|other locale": ["/admin", "fr", "fr"],
+    "never|landed|same switch": ["/admin", "uk", "uk"],
+    "never|none|none": ["/admin", "uk", "uk"],
+    "never|none|other locale": ["/admin", "fr", "fr"],
+    "never|none|same switch": ["/admin", "uk", "uk"],
+    "never|same URL|none": ["/home", "uk", "uk"],
+    "never|same URL|other locale": ["/admin", "fr", "fr"],
+    "never|same URL|same switch": ["/admin", "uk", "uk"],
+  };
+  /**
+   * Where this fix changes develop's result: a link that lands while a superseded switch to uk
+   * waits no longer writes uk into the cookie (the page and the instance are in de).
+   */
+  const FIXED: Record<string, string[]> = {
+    "always|landed|none": ["/de/x", "de", "de"],
+    "as-needed|landed|none": ["/de/x", "de", "de"],
+  };
+  const ROWS = MODES.flatMap((mode) =>
+    BETWEEN.flatMap((between) => RETRY.map((retry) => [mode, between, retry] as const)),
+  );
+
+  it.each(ROWS)("%s, between: %s, retry: %s", async (mode, between, retry) => {
+    const held = gate();
+    let n = 0;
+    const home = url(mode, "de", "/home");
+    const s = await stand(home, {
+      lib,
+      prefix: mode,
+      before: [(to) => (first(to) === "/login" ? false : undefined)],
+      page: (to) =>
+        first(to) === "/uk/admin"
+          ? [async () => void (++n === 1 && (await held.wait()))]
+          : first(to) === "/about"
+            ? [() => false]
+            : [],
+    });
+    await s.i18n.setLocale("de");
+    setMockCookie("comvi_locale", "de");
+    // The switch to uk, held in its page middleware after it staged its cookie.
+    const runs = [s.router.push("/uk/admin").catch((e) => e)];
+    await held.reached;
+    const to = {
+      "aborted early": "/login",
+      "aborted late": "/about",
+      landed: url(mode, "de", "/x"),
+      "same URL": home,
+    } as const;
+    if (between !== "none") await s.router.push(to[between]).catch((e) => e);
+    if (retry !== "none")
+      runs.push(s.router.push(retry === "same switch" ? "/uk/admin" : "/fr/admin").catch((e) => e));
+    await idle();
+    held.open();
+    await Promise.all(runs);
+    await idle();
+    const got = [s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()];
+    const key = `${mode}|${between}|${retry}`;
+    expect(got).toEqual(FIXED[key] ?? DEVELOP[key]);
+  });
+});
+
+describe.each(LIBS)("a retry after an aborted navigation, vue-router %s", (_, lib) => {
+  it.each([
+    ["never", "/home", "en", "/uk/admin", ["/admin", "uk", "uk"]],
+    ["as-needed", "/de/home", "de", "/en", ["/", "en", "en"]],
+  ] as const)(
+    "%s: from %s (%s), the switch to %s held in its page middleware, a link aborted before the i18n middleware, the same switch again: it lands",
+    async (mode, home, locale, target, want) => {
+      const held = gate();
+      let n = 0;
+      const first = (to: RouteLocationNormalized) => (to.redirectedFrom ?? to).path;
+      const s = await stand(home, {
+        lib,
+        prefix: mode,
+        before: [(to) => (first(to) === "/login" ? false : undefined)],
+        page: (to) =>
+          first(to) === target ? [async () => void (++n === 1 && (await held.wait()))] : [],
+      });
+      await s.i18n.setLocale(locale);
+      setMockCookie("comvi_locale", locale);
+      const a = s.router.push(target).catch((e) => e);
+      await held.reached;
+      await s.router.push("/login").catch((e) => e);
+      const b = s.router.push(target).catch((e) => e);
+      await idle();
+      held.open();
+      await Promise.all([a, b]);
+      await idle();
+
+      expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual(want);
+    },
+  );
+});

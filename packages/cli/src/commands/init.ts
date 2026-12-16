@@ -4,6 +4,8 @@ import {
   isApiUrl,
   KEY_DESTINATION_FIX,
   keyMayGo,
+  serverOf,
+  warnApiV1,
   type ApiSource,
 } from "../core/apiBaseUrl";
 import { Command, Option } from "commander";
@@ -12,7 +14,15 @@ import { ConfigLoader } from "../core/ConfigLoader";
 import { ApiClient } from "../core/ApiClient";
 import { timeoutsFromEnv, type Timeouts } from "../core/timeouts";
 import { DEFAULT_FILE_TEMPLATE, DEFAULT_OUTPUT_PATH } from "../defaults";
-import { EXIT_VALIDATION, exitCodeFor, isTypegenError } from "../utils/errors";
+import {
+  EXIT_ACCESS,
+  EXIT_UNAVAILABLE,
+  EXIT_VALIDATION,
+  ErrorCodes,
+  exitCodeFor,
+  exitFlushed,
+  isTypegenError,
+} from "../utils/errors";
 import type { ComviConfig } from "../types";
 import { guardConsole } from "../utils/printable";
 
@@ -57,7 +67,7 @@ export function createInitCommand(): Command {
         guardConsole(console);
         if (options.output !== undefined) {
           console.error("✗ --output was renamed --out (-o): comvi init --out <file>");
-          process.exit(EXIT_VALIDATION);
+          await exitFlushed(EXIT_VALIDATION);
         }
         // ApiClient rejects a malformed URL from inside the key-validation block,
         // where it read as "API key validation failed" — and the bad value was
@@ -97,8 +107,10 @@ export function createInitCommand(): Command {
                 ? `apiBaseUrl in ${configPath}`
                 : "from COMVI_API_BASE_URL";
           console.error(`✗ Invalid API base URL (${from}): it must be ${API_URL_RULE}`);
-          process.exit(EXIT_VALIDATION);
+          await exitFlushed(EXIT_VALIDATION);
         }
+        // Written as given; a /v1 the CLI would add again is only pointed out.
+        warnApiV1(apiUrl);
 
         // The template the next pull or push would refuse is refused here, before it is written.
         try {
@@ -109,7 +121,7 @@ export function createInitCommand(): Command {
             ? ""
             : " The default template reads a root <locale>.json as the namespace `default`.";
           console.error(`✗ ${error.message}.${hint}`);
-          process.exit(EXIT_VALIDATION);
+          await exitFlushed(EXIT_VALIDATION);
         }
 
         let timeouts: Timeouts;
@@ -118,7 +130,7 @@ export function createInitCommand(): Command {
         } catch (error) {
           if (!isTypegenError(error)) throw error;
           console.error(`✗ ${error.message}`);
-          process.exit(EXIT_VALIDATION);
+          return exitFlushed(EXIT_VALIDATION);
         }
 
         // `create()` replaces the file wholesale, so re-running init without this
@@ -129,7 +141,7 @@ export function createInitCommand(): Command {
           console.error(
             "   Re-run 'comvi init --force' to overwrite it. The existing file was left untouched.",
           );
-          process.exit(EXIT_VALIDATION);
+          await exitFlushed(EXIT_VALIDATION);
         }
 
         try {
@@ -154,7 +166,7 @@ export function createInitCommand(): Command {
             );
           } else if (unchecked) {
             console.error(
-              `⚠  API key not validated: apiBaseUrl ${apiUrl} comes from the replaced ${configPath}. ` +
+              `⚠  API key not validated: apiBaseUrl for ${serverOf(apiUrl)} comes from the replaced ${configPath}. ` +
                 `${KEY_DESTINATION_FIX}, or pass --api-url.`,
             );
           } else if (apiKey && !keyMayGo(keySource, urlSource, apiUrl)) {
@@ -162,7 +174,7 @@ export function createInitCommand(): Command {
               `✗ COMVI_API_BASE_URL from a .env would receive the API key from ${options.apiKey ? "--api-key" : "COMVI_API_KEY"}. ` +
                 `${KEY_DESTINATION_FIX}, pass --api-url, or remove COMVI_API_BASE_URL from that .env.`,
             );
-            process.exit(EXIT_VALIDATION);
+            await exitFlushed(EXIT_VALIDATION);
           }
 
           const config: Partial<ComviConfig> = {
@@ -173,6 +185,7 @@ export function createInitCommand(): Command {
             fileTemplate: options.fileTemplate,
           };
 
+          let rejected: unknown;
           if (apiKey && !unchecked && !dropped) {
             console.log("🔄 Validating API key...");
             try {
@@ -184,8 +197,11 @@ export function createInitCommand(): Command {
               const projectInfo = await apiClient.validateApiKey();
               console.log(`✓ API key valid for project: ${projectInfo.name}`);
             } catch (error) {
+              rejected = error;
               if (error instanceof Error) {
-                console.error(`⚠  API key validation failed: ${error.message}`);
+                console.error(
+                  `⚠  API key validation failed (${failureReason(error)}): ${error.message}`,
+                );
                 console.log("   You can still create the config and fix the API key later.");
               }
             }
@@ -227,12 +243,45 @@ export function createInitCommand(): Command {
               console.log(`     (${step.hint})`);
             }
           });
+          // The config is still written and init exits 0 (documented); the warning is repeated last.
+          if (rejected !== undefined) {
+            console.error(
+              `\n⚠  .comvirc.json is written, but the API key was not validated: ${failureReason(rejected)}. ` +
+                "Fix it, then run 'comvi pull'.",
+            );
+          }
         } catch (error) {
           if (error instanceof Error) {
             console.error(`✗ Failed to initialize: ${error.message}`);
           }
-          process.exit(exitCodeFor(error));
+          await exitFlushed(exitCodeFor(error));
         }
       })
   );
+}
+
+/** Why the key check failed, in the words of its exit code. */
+function failureReason(error: unknown): string {
+  switch (exitCodeFor(error)) {
+    case EXIT_ACCESS:
+      return "the key was rejected";
+    case EXIT_UNAVAILABLE:
+      if (isTypegenError(error) && error.code === ErrorCodes.API_CONNECTION_FAILED)
+        return "the server could not be reached";
+      if (isTypegenError(error) && error.code === ErrorCodes.API_TIMEOUT)
+        return "the server did not answer in time";
+      return "the server answered, but not with a usable reply";
+    case EXIT_VALIDATION:
+      if (isTypegenError(error, ErrorCodes.API_UNSUPPORTED)) return "the API URL looks wrong";
+      if (isTypegenError(error, ErrorCodes.API_FETCH_FAILED)) {
+        const { status, code, message } = error.details ?? {};
+        // Only a route the server lacks (a 404 with no platform code) blames the URL.
+        if (status === 404 && code === undefined) return "the API URL looks wrong";
+        return `the server rejected the request: ${typeof message === "string" && message ? message : `HTTP ${String(status)}`}`;
+      }
+      // A blank key fails before any request.
+      return "the API key is empty";
+    default:
+      return "the check failed";
+  }
 }

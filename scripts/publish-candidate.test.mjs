@@ -17,7 +17,10 @@ import {
   awaitVisible,
   isPublished,
   parseArgs,
+  isTlogError,
+  npmErrorCode,
   stageOutcome,
+  stageWithRetry,
   stageSummary,
   testedPackages,
   publishAll,
@@ -345,7 +348,13 @@ const registry = process.env.FAKE_NPM_REGISTRY;
 fs.appendFileSync(path.join(registry, "calls.log"), argv.join(" ") + "\\n");
 const stateFile = path.join(registry, "state.json");
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
+// Written whole and renamed into place: a \`npm view\` the CLI kills mid-write at its deadline
+// leaves the old file, never a half-written one.
+const save = () => {
+  const tmp = stateFile + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, stateFile);
+};
 const listed = (env) => (process.env[env] || "").split(",").filter(Boolean);
 const split = (spec) => [spec.slice(0, spec.lastIndexOf("@")), spec.slice(spec.lastIndexOf("@") + 1)];
 const e404 = () => {
@@ -410,6 +419,18 @@ if (command === "view" && rest[1] === "dist.integrity") {
     process.exit(1);
   };
   if (listed("FAKE_NPM_FAIL").includes(manifest.name)) fail({ code: "E503", summary: "503 Service Unavailable - POST https://registry.npmjs.org/-/stage/package/" + manifest.name, detail: "" }, "npm error code E503\\nnpm error 503 Service Unavailable\\n");
+  // An upload that never returns (FAKE_NPM_STAGE_HANG): the caller's timeout kills it.
+  if (listed("FAKE_NPM_STAGE_HANG").includes(manifest.name)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000);
+  // Sigstore's transparency log failing (FAKE_NPM_TLOG=<name>:<count>, the first <count> calls):
+  // npm builds the provenance before it talks to the registry, so nothing is staged and a
+  // conflicting stage is not looked at.
+  for (const entry of listed("FAKE_NPM_TLOG")) {
+    const [tlogName, count] = [entry.slice(0, entry.lastIndexOf(":")), Number(entry.slice(entry.lastIndexOf(":") + 1))];
+    if (tlogName !== manifest.name) continue;
+    state.__tlog = { ...state.__tlog, [tlogName]: (state.__tlog?.[tlogName] ?? 0) + 1 };
+    save();
+    if (state.__tlog[tlogName] <= count) fail({ code: "TLOG_CREATE_ENTRY_ERROR", summary: "error creating tlog entry - (500) unexpected result from transparency log", detail: "" }, "npm error code TLOG_CREATE_ENTRY_ERROR\\nnpm error error creating tlog entry - (500) unexpected result from transparency log\\n");
+  }
   const pkg = (state[manifest.name] ??= { versions: [], tags: {} });
   // npm's own check before the upload: the version is public already (no code).
   if (pkg.versions.includes(manifest.version)) fail({ summary: "You cannot publish over the previously published versions: " + manifest.version + ".", detail: "" }, "npm error You cannot publish over the previously published versions: " + manifest.version + ".\\n");
@@ -521,9 +542,11 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
       failPromote = [],
       failRm = [],
       hang = [],
-      visibleWaitMs = 300,
+      visibleWaitMs = 5000,
       env: extraEnv = {},
       failIntegrity = [],
+      tlog = [],
+      stageHang = [],
       dryRun = false,
       attempt,
       tagging = true,
@@ -544,7 +567,10 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
       FAKE_NPM_FAIL_RM: failRm.join(","),
       FAKE_NPM_HANG: hang.join(","),
       FAKE_NPM_FAIL_INTEGRITY: failIntegrity.join(","),
+      FAKE_NPM_TLOG: tlog.join(","),
+      FAKE_NPM_STAGE_HANG: stageHang.join(","),
       COMVI_PUBLISH_RECHECK_MS: "10",
+      COMVI_STAGE_RETRY_MS: "10",
       COMVI_PUBLISH_VISIBLE_POLL_MS: "20",
       COMVI_PUBLISH_VISIBLE_WAIT_MS: String(visibleWaitMs),
       ...extraEnv,
@@ -601,7 +627,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         delete pkg.staged[version];
       }
     }
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   /**
    * The whole path as the owner drives it: stage, approve on npm whatever
@@ -642,6 +668,12 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
         .map(([ref, sha]) => [ref.replace("refs/tags/", ""), sha]),
     );
   const state = () => JSON.parse(fs.readFileSync(path.join(registry, "state.json"), "utf8"));
+  /** Replace the registry's state whole (renamed into place, as the fake npm writes it). */
+  const writeState = (next) => {
+    const tmp = path.join(registry, "state.json.test.tmp");
+    fs.writeFileSync(tmp, JSON.stringify(next));
+    fs.renameSync(tmp, path.join(registry, "state.json"));
+  };
   const distTags = (p) => state()[`@comvi/${p}`].tags;
   /** The SRI integrity of the local candidate's tarball of `p`. */
   const integrity = (p) => sri(path.join(dir, `comvi-${p}-0.5.0.tgz`));
@@ -660,7 +692,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
     next[`@comvi/${p}`].versions.push("0.5.0");
     next[`@comvi/${p}`].integrity = { "0.5.0": bytes };
     Object.assign(next[`@comvi/${p}`].tags, tags);
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   const npmCalls = () =>
     fs.existsSync(path.join(registry, "calls.log"))
@@ -670,7 +702,7 @@ function releaseWorkspace(t, packages = ["core", "react"]) {
   const patch = (p, edit) => {
     const next = state();
     edit(next[`@comvi/${p}`]);
-    fs.writeFileSync(path.join(registry, "state.json"), JSON.stringify(next));
+    writeState(next);
   };
   /**
    * Pack the candidate again with different bytes at the same versions (what
@@ -1687,6 +1719,320 @@ test("stageOutcome: any other failure fails, on a re-run too — words like 'sta
   );
 });
 
+/** npm 11.21.0 under --json when Sigstore's transparency log fails (0.8.0's stage job, 11.12.2026). */
+const NPM_TLOG_ERROR = {
+  status: 1,
+  stdout:
+    JSON.stringify(
+      {
+        error: {
+          code: "TLOG_CREATE_ENTRY_ERROR",
+          summary: "error creating tlog entry - (500) unexpected result from transparency log",
+          detail: "",
+        },
+      },
+      null,
+      2,
+    ) + "\n",
+  stderr:
+    "npm error code TLOG_CREATE_ENTRY_ERROR\n" +
+    "npm error error creating tlog entry - (500) unexpected result from transparency log\n",
+};
+const STAGE_OK = { status: 0, stdout: NPM_STAGE_OK(ID), stderr: "" };
+
+/** Runs `stageWithRetry` over a queue of npm results; returns what it did. */
+function stageRetried(results, options = {}) {
+  const queue = [...results];
+  const calls = [];
+  const pauses = [];
+  const run = () => {
+    calls.push(1);
+    if (queue.length === 0) throw new Error("npm called more often than scripted");
+    return queue.shift();
+  };
+  const log = [];
+  let outcome;
+  let error;
+  try {
+    outcome = stageWithRetry(run, "@comvi/core", {
+      sleep: (ms) => pauses.push(ms),
+      log: (line) => log.push(line),
+      ...options,
+    });
+  } catch (caught) {
+    error = caught;
+  }
+  return { outcome, error, calls: calls.length, pauses, log, left: queue.length };
+}
+
+test("stageWithRetry: a TLOG error then success is retried, after a backoff, and stages", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, STAGE_OK]);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.outcome, { stageId: ID });
+  assert.equal(r.calls, 2);
+  assert.equal(r.pauses.length, 1);
+  assert.ok(r.pauses[0] > 0);
+  assert.match(r.log.join("\n"), /@comvi\/core: TLOG_CREATE_ENTRY_ERROR \(attempt 1 of 4\)/);
+});
+
+test("stageWithRetry: the TLOG error is read from stderr alone, and the backoff grows", () => {
+  const onStderr = { status: 1, stdout: "", stderr: NPM_TLOG_ERROR.stderr };
+  const r = stageRetried([onStderr, NPM_TLOG_ERROR, onStderr, STAGE_OK], { baseMs: 100 });
+  assert.deepEqual(r.outcome, { stageId: ID });
+  assert.equal(r.calls, 4);
+  assert.deepEqual(r.pauses, [100, 200, 400]);
+});
+
+test("stageWithRetry: the retry limit fails with the TLOG error and the attempt count", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR], {
+    maxAttempts: 4,
+  });
+  assert.equal(r.outcome, undefined);
+  assert.match(r.error.message, /TLOG_CREATE_ENTRY_ERROR/);
+  assert.match(r.error.message, /after 4 attempts/);
+  assert.equal(r.calls, 4);
+  assert.equal(r.pauses.length, 3, "no pause after the last attempt");
+});
+
+test("stageWithRetry: a conflict after a TLOG retry on a first attempt is another run's stage, and fails", () => {
+  // A TLOG-failed call never reaches the registry (0.8.0: core's E409 came on attempt 3, its
+  // TLOG on attempt 4), so the retry does not make the stage this job's own.
+  const conflict = npmHttpError("E409", "409 Conflict - Cannot stage previously published version");
+  const r = stageRetried([NPM_TLOG_ERROR, conflict], { rerun: false });
+  assert.match(r.error.message, /another run staged it/);
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: a conflict after a TLOG retry on a re-run is an earlier attempt's stage, skipped", () => {
+  const conflict = npmHttpError("E409", "409 Conflict - Cannot stage previously published version");
+  const r = stageRetried([NPM_TLOG_ERROR, conflict], { rerun: true });
+  assert.deepEqual(r.outcome, { alreadyStaged: true });
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: a conflict on the first call of a first attempt still fails (another run's stage)", () => {
+  const conflict = npmHttpError("E409", "409 Conflict");
+  const r = stageRetried([conflict]);
+  assert.match(r.error.message, /another run staged it/);
+  assert.equal(r.calls, 1);
+  assert.equal(r.pauses.length, 0);
+});
+
+test("stageWithRetry: a conflict on a re-run is skipped without retrying", () => {
+  const conflict = npmHttpError("E409", "409 Conflict");
+  const r = stageRetried([conflict], { rerun: true });
+  assert.deepEqual(r.outcome, { alreadyStaged: true });
+  assert.equal(r.calls, 1);
+});
+
+test("stageWithRetry: any other error fails at once, never retried", () => {
+  for (const result of [
+    npmHttpError("E503", "503 Service Unavailable"),
+    npmHttpError("E403", "403 Forbidden - tlog entry staged already (409)"),
+    npmHttpError("ENEEDAUTH", "This command requires you to be logged in"),
+    NPM_PUBLIC_ALREADY,
+    { status: 1, stdout: "", stderr: "npm error something about a tlog went wrong\n" },
+    { status: 1, stdout: "not json", stderr: "" },
+    // A TLOG code on exit 0 is no failure to retry, and no stage id either.
+    { ...NPM_TLOG_ERROR, status: 0 },
+  ]) {
+    const r = stageRetried([result, STAGE_OK], { rerun: false });
+    assert.ok(r.error, JSON.stringify(result));
+    assert.equal(r.calls, 1, JSON.stringify(result));
+    assert.equal(r.left, 1, "the scripted success was never reached");
+  }
+});
+
+test("stageWithRetry: a non-TLOG error after a TLOG retry fails", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, npmHttpError("E503", "503 Service Unavailable")]);
+  assert.match(r.error.message, /npm stage publish failed \(exit 1\): E503/);
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: a dry run never retries or sleeps on success", () => {
+  const dry = { status: 0, stdout: NPM_STAGE_OK(), stderr: NPM_DRY_STDERR };
+  const r = stageRetried([dry], { dryRun: true });
+  assert.deepEqual(r.outcome, { stageId: null });
+  assert.equal(r.pauses.length, 0);
+});
+
+test("stageWithRetry: the default backoff is 5 s, 10 s, 20 s over 4 attempts, logged in seconds", () => {
+  const r = stageRetried([NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR]);
+  assert.deepEqual(r.pauses, [5000, 10_000, 20_000]);
+  assert.equal(r.calls, 4);
+  assert.deepEqual(
+    r.log.map((line) => /in (\S+ s)$/.exec(line)?.[1]),
+    ["5 s", "10 s", "20 s"],
+  );
+});
+
+test("stageWithRetry: no retry starts past the shared staging deadline, and the error says why", () => {
+  let t = 1_000;
+  const r = stageRetried([NPM_TLOG_ERROR, NPM_TLOG_ERROR, NPM_TLOG_ERROR], {
+    now: () => t,
+    sleep: (ms) => {
+      t += ms;
+    },
+    deadline: 1_000 + 7_000,
+    minAttemptMs: 0,
+  });
+  // 1st pause 5 s fits (t = 6 s); the 2nd, 10 s, would end at 16 s > 8 s: stop.
+  assert.equal(r.calls, 2);
+  assert.match(r.error.message, /TLOG_CREATE_ENTRY_ERROR/);
+  assert.match(r.error.message, /after 2 attempts; no time left in the staging window/);
+});
+
+test("stageWithRetry: a deadline already passed means the first call is not made either", () => {
+  const r = stageRetried([STAGE_OK], { now: () => 10, deadline: 5, minAttemptMs: 0 });
+  assert.equal(r.calls, 0);
+  assert.equal(r.outcome, undefined);
+  assert.match(r.error.message, /@comvi\/core not attempted: the staging time budget is used up/);
+});
+
+test("stageWithRetry: with less than minAttemptMs left no call starts; each call gets min(callMs, time left)", () => {
+  const seen = [];
+  const run = (ms) => {
+    seen.push(ms);
+    return STAGE_OK;
+  };
+  stageWithRetry(run, "@comvi/core", { now: () => 0, deadline: 50_000, minAttemptMs: 10_000 });
+  stageWithRetry(run, "@comvi/core", { now: () => 0, deadline: 1_000_000, callMs: 300_000 });
+  assert.deepEqual(seen, [50_000, 300_000]);
+  assert.throws(
+    () =>
+      stageWithRetry(run, "@comvi/core", { now: () => 0, deadline: 9_999, minAttemptMs: 10_000 }),
+    /not attempted/,
+  );
+  assert.equal(seen.length, 2, "no call was made");
+});
+
+test("stageWithRetry: the clock is read again after the backoff pause — an overshoot stops the retry", () => {
+  let t = 0;
+  const r = stageRetried([NPM_TLOG_ERROR, STAGE_OK], {
+    now: () => t,
+    // The pause takes far longer than asked (a stalled runner).
+    sleep: (ms) => {
+      t += ms + 200_000;
+    },
+    deadline: 100_000,
+    minAttemptMs: 1_000,
+  });
+  assert.equal(r.calls, 1, "the retry was not made");
+  assert.match(r.error.message, /TLOG_CREATE_ENTRY_ERROR/);
+  assert.match(r.error.message, /after 1 attempt; no time left in the staging window/);
+});
+
+test("stageWithRetry: ten packages whose uploads all hang — every call is capped, the rest are 'not attempted', and the summary is written inside the budget", () => {
+  const budget = 25 * 60_000;
+  const reserve = 60_000;
+  let t = 0;
+  const deadline = budget - reserve;
+  const packages = Array.from({ length: 10 }, (_, i) => ({
+    name: `@comvi/p${i}`,
+    version: "0.5.0",
+    integrity: "sha512-x",
+    shasum: "s",
+  }));
+  const { failed } = publishAll(packages, (pkg) => {
+    stageWithRetry(
+      (timeoutMs) => {
+        // A hung upload runs to its timeout and is killed, as sh() reports it.
+        t += timeoutMs;
+        throw new Error(`npm stage publish ${pkg.name} did not finish: spawnSync npm ETIMEDOUT`);
+      },
+      pkg.name,
+      { now: () => t, deadline },
+    );
+  });
+  assert.equal(failed.length, 10);
+  assert.ok(t <= deadline, `uploads ended at ${t} ms, after ${deadline}`);
+  assert.ok(t + reserve <= budget, "the reserve for the summary is intact");
+  assert.equal(failed.filter(({ error }) => /not attempted/.test(error)).length, 5);
+  assert.equal(failed.filter(({ error }) => /did not finish/.test(error)).length, 5);
+  const rows = packages.map((pkg) => ({
+    ...pkg,
+    state: "failed",
+    error: failed.find((entry) => entry.name === pkg.name).error,
+  }));
+  const summary = stageSummary(rows, { staging: "release-x", tag: "latest", dryRun: false });
+  assert.match(summary, /Do not approve anything on npm/);
+  assert.doesNotMatch(summary, /npm stage approve/);
+  assert.match(summary, /@comvi\/p9@0\.5\.0` \| FAILED: .*not attempted/);
+});
+
+test("stageWithRetry: exhausting retries on a stderr-only error keeps the TLOG code in the message", () => {
+  const onStderr = { status: 1, stdout: "", stderr: NPM_TLOG_ERROR.stderr };
+  const r = stageRetried([onStderr, onStderr], { maxAttempts: 2 });
+  assert.match(r.error.message, /npm stage publish failed \(exit 1\): TLOG_CREATE_ENTRY_ERROR/);
+  assert.match(r.error.message, /after 2 attempts/);
+});
+
+test("npmErrorCode / isTlogError: JSON only, stderr only, conflicting sources, and a token in text", () => {
+  const jsonOnly = { status: 1, stdout: NPM_TLOG_ERROR.stdout, stderr: "" };
+  assert.equal(npmErrorCode(jsonOnly).code, "TLOG_CREATE_ENTRY_ERROR");
+  assert.equal(isTlogError(jsonOnly), true);
+  const lineOnly = { status: 1, stdout: "", stderr: NPM_TLOG_ERROR.stderr };
+  assert.equal(npmErrorCode(lineOnly).code, "TLOG_CREATE_ENTRY_ERROR");
+  assert.equal(isTlogError(lineOnly), true);
+  // The JSON error object wins over the stderr line, both ways.
+  const jsonOther = { ...npmHttpError("E503", "503"), stderr: NPM_TLOG_ERROR.stderr };
+  assert.equal(npmErrorCode(jsonOther).code, "E503");
+  assert.equal(isTlogError(jsonOther), false);
+  const jsonTlogLineOther = { ...NPM_TLOG_ERROR, stderr: "npm error code E409\n" };
+  assert.equal(isTlogError(jsonTlogLineOther), true);
+  // A JSON error without a code is no code: the stderr line is not asked.
+  const noCode = { ...NPM_PUBLIC_ALREADY, stderr: NPM_TLOG_ERROR.stderr };
+  assert.equal(npmErrorCode(noCode).code, undefined);
+  assert.equal(isTlogError(noCode), false);
+  // The token inside a message of another error is text, not a code.
+  const inText = npmHttpError("E500", "failed after TLOG_CREATE_ENTRY_ERROR was seen elsewhere");
+  assert.equal(isTlogError(inText), false);
+  const inLine = { status: 1, stdout: "", stderr: "npm error see TLOG_CREATE_ENTRY_ERROR above\n" };
+  assert.equal(isTlogError(inLine), false);
+  // Exit 0 is never a failure.
+  assert.equal(isTlogError({ ...NPM_TLOG_ERROR, status: 0 }), false);
+});
+
+test("stageOutcome: only a structured E409 is 'already staged' — a bare stderr code line, or an empty {} hiding the error, is not", () => {
+  const bare = { status: 1, stdout: "", stderr: "npm error code E409\nnpm error 409 Conflict\n" };
+  assert.throws(
+    () => stageOutcome(bare, "@comvi/core", { rerun: true }),
+    /npm stage publish failed \(exit 1\): E409/,
+  );
+  // An empty object on stdout does not hide the structured error on stderr, whichever it is.
+  const hidden = {
+    status: 1,
+    stdout: "{}\n",
+    stderr: 'npm error code E409\n{"error":{"code":"E503","summary":"503"}}\n',
+  };
+  assert.equal(npmErrorCode(hidden).code, "E503");
+  assert.throws(
+    () => stageOutcome(hidden, "@comvi/core", { rerun: true }),
+    /npm stage publish failed \(exit 1\): E503/,
+  );
+  const structuredOnStderr = {
+    status: 1,
+    stdout: "{}\n",
+    stderr: 'npm error code E409\n{"error":{"code":"E409","summary":"409 Conflict"}}\n',
+  };
+  assert.deepEqual(stageOutcome(structuredOnStderr, "@comvi/core", { rerun: true }), {
+    alreadyStaged: true,
+  });
+});
+
+test("stageWithRetry: a JSON-only TLOG error (no stderr code) is retried", () => {
+  const jsonOnly = { status: 1, stdout: NPM_TLOG_ERROR.stdout, stderr: "" };
+  const r = stageRetried([jsonOnly, STAGE_OK]);
+  assert.deepEqual(r.outcome, { stageId: ID });
+  assert.equal(r.calls, 2);
+});
+
+test("stageWithRetry: an unrelated error that names the TLOG token in its text is not retried", () => {
+  const r = stageRetried([npmHttpError("E500", "retry on TLOG_CREATE_ENTRY_ERROR?"), STAGE_OK]);
+  assert.ok(r.error);
+  assert.equal(r.calls, 1);
+});
+
 /** A clock that only moves when the code under test sleeps. */
 function fakeClock() {
   const clock = { t: 1_000_000, pauses: [] };
@@ -1808,6 +2154,39 @@ test("awaitVisible: reads that take time eat the wait — no read starts after t
   );
   assert.ok(clock.t - 1_000_000 <= 100_000, `the wait ended at ${clock.t - 1_000_000}`);
 });
+test("awaitVisible: a read killed for timing out a millisecond before the deadline keeps the old reason; another error of a read given only what was left, npm's own ETIMEDOUT included, is still the reason", () => {
+  const killed = Object.assign(new Error("npm view x did not finish: spawnSync npm ETIMEDOUT"), {
+    code: "ETIMEDOUT",
+  });
+  for (const [error, reason] of [
+    [killed, "not visible"],
+    [
+      new Error("npm view failed (1):\nnpm error code E503"),
+      "npm view failed: npm error code E503",
+    ],
+    [
+      new Error("npm view failed (1):\nnpm error code ETIMEDOUT"),
+      "npm view failed: npm error code ETIMEDOUT",
+    ],
+  ]) {
+    const clock = fakeClock();
+    const missing = awaitVisible(
+      PKGS.slice(0, 1),
+      (pkg, timeoutMs) => {
+        if (timeoutMs === 30_000) {
+          clock.t += 25_000;
+          return false;
+        }
+        // The child's timer fires 1 ms early by this clock: the deadline is not reached yet.
+        clock.t += timeoutMs > 1 ? timeoutMs - 1 : timeoutMs;
+        throw error;
+      },
+      { poll: 0, wait: 40_000, read: 30_000, now: clock.now, pause: clock.pause, log: () => {} },
+    );
+    assert.deepEqual([...missing.values()], [reason], error.message);
+  }
+});
+
 test("awaitVisible: everything visible at once — no wait at all", () => {
   const clock = fakeClock();
   const missing = awaitVisible(PKGS, () => true, {
@@ -1967,6 +2346,87 @@ test("stage: one candidate failing (503) — exit 1, the rest still staged, and 
   assert.match(result.summary, /\| `@comvi\/react@0\.5\.0` \| staged \| `[0-9a-f-]{36}` \|/);
   assert.match(result.summary, /Do not approve anything on npm/);
   assert.doesNotMatch(result.summary, /npm stage approve/);
+});
+
+const stageCalls = (ws, name) =>
+  ws
+    .npmCalls()
+    .split("\n")
+    .filter((line) => line.startsWith("stage publish") && line.includes(`comvi-${name}-0.5.0.tgz`))
+    .length;
+
+test("stage: a transparency-log error twice then success — retried, staged, exit 0", (t) => {
+  const ws = releaseWorkspace(t);
+  const result = ws.stage({ tlog: ["@comvi/core:2"], attempt: 1 });
+  assert.equal(result.status, 0, result.log);
+  assert.equal(stageCalls(ws, "core"), 3);
+  assert.equal(stageCalls(ws, "react"), 1);
+  assert.match(result.summary, /\| `@comvi\/core@0\.5\.0` \| staged \| `[0-9a-f-]{36}` \|/);
+  assert.match(result.stderr, /@comvi\/core: TLOG_CREATE_ENTRY_ERROR \(attempt 2 of 4\)/);
+  assert.match(result.summary, /npm stage approve/);
+});
+
+test("stage: a transparency-log error that does not clear — 4 attempts, exit 1, the rest staged, nothing to approve", (t) => {
+  const ws = releaseWorkspace(t);
+  const result = ws.stage({ tlog: ["@comvi/core:99"], attempt: 1 });
+  assert.equal(result.status, 1, result.log);
+  assert.equal(stageCalls(ws, "core"), 4);
+  assert.equal(stageCalls(ws, "react"), 1);
+  assert.match(
+    result.summary,
+    /\| `@comvi\/core@0\.5\.0` \| FAILED: npm stage publish failed \(exit 1\): TLOG_CREATE_ENTRY_ERROR .*after 4 attempts/,
+  );
+  assert.match(result.summary, /Do not approve anything on npm/);
+  assert.doesNotMatch(result.summary, /npm stage approve/);
+});
+
+test("stage: a transparency-log error then another run's stage (E409) on attempt 1 fails — the retry does not make it ours", (t) => {
+  const ws = releaseWorkspace(t);
+  assert.equal(ws.stage({ fail: ["@comvi/react"], attempt: 1 }).status, 1); // stages core
+  const before = stageCalls(ws, "core");
+  const result = ws.stage({ tlog: ["@comvi/core:1"], attempt: 1 });
+  assert.equal(result.status, 1, result.log);
+  assert.equal(stageCalls(ws, "core") - before, 2);
+  assert.match(result.summary, /\| `@comvi\/core@0\.5\.0` \| FAILED: E409 .*another run staged it/);
+  assert.doesNotMatch(result.summary, /npm stage approve/);
+});
+
+test("stage: a transparency-log error then E409 on a re-run (attempt 2) is an earlier stage, UNVERIFIED", (t) => {
+  const ws = releaseWorkspace(t);
+  assert.equal(ws.stage({ fail: ["@comvi/react"], attempt: 1 }).status, 1);
+  const result = ws.stage({ tlog: ["@comvi/core:1"], attempt: 2 });
+  assert.equal(result.status, 0, result.log);
+  assert.match(result.summary, /\| `@comvi\/core@0\.5\.0` \| UNVERIFIED/);
+});
+
+test("stage: COMVI_STAGE_BUDGET_MS bounds the step — a hung upload is killed at the budget, the rest is 'not attempted', the summary is written and nothing is to approve", (t) => {
+  const ws = releaseWorkspace(t);
+  const started = Date.now();
+  const result = ws.stage({
+    stageHang: ["@comvi/core"],
+    env: { COMVI_STAGE_BUDGET_MS: "4000" },
+    attempt: 1,
+  });
+  const took = Date.now() - started;
+  assert.equal(result.status, 1, result.log);
+  assert.ok(took < 4000 + 3000, `the step took ${took} ms for a 4000 ms budget`);
+  assert.equal(stageCalls(ws, "core"), 1);
+  assert.equal(stageCalls(ws, "react"), 0, "react's upload was never started");
+  assert.match(result.summary, /\| `@comvi\/core@0\.5\.0` \| FAILED: .*did not finish/);
+  assert.match(result.summary, /\| `@comvi\/react@0\.5\.0` \| FAILED: .*not attempted/);
+  assert.match(result.summary, /Do not approve anything on npm/);
+  assert.doesNotMatch(result.summary, /npm stage approve/);
+});
+
+test("stage: COMVI_STAGE_RETRY_MS=abc is refused before anything is staged", (t) => {
+  const ws = releaseWorkspace(t);
+  const result = ws.stage({ env: { COMVI_STAGE_RETRY_MS: "abc" }, attempt: 1 });
+  assert.notEqual(result.status, 0, result.log);
+  assert.match(
+    result.stderr,
+    /COMVI_STAGE_RETRY_MS must be a positive whole number of milliseconds, got "abc"/,
+  );
+  assert.doesNotMatch(ws.npmCalls(), /^stage publish/m);
 });
 
 test("stage: on attempt 1 a version another run staged is a hard failure; the re-run (attempt 2) of a partial stage lists it as UNVERIFIED, with its shasum to check", (t) => {

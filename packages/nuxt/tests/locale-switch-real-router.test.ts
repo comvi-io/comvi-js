@@ -16,6 +16,7 @@ import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
 import NuxtLinkLocale from "../src/runtime/components/NuxtLinkLocale";
 import { popped } from "../src/runtime/utils/target";
+import { anchorPops } from "./anchor-pop";
 import {
   getMockCookieWrites,
   mockRuntimeConfig,
@@ -503,18 +504,21 @@ describe.each([
   );
 
   it("a traversal that a guard redirects, superseded while the redirect's catalogs load: the URL and the page agree", async () => {
-    // A traversal with no step (`router.go(0)`; in the browser, an in-page `#anchor` link), which
-    // the app's own guard redirects: vue-router undoes an aborted one with `history.go(-1)`.
+    // A traversal with no step (in the browser, an in-page `#anchor` link), which the app's own
+    // guard redirects: vue-router undoes an aborted one with `history.go(-1)`.
     const de = gate();
     let armed = false;
+    const history = lib.createMemoryHistory();
+    const pop = anchorPops(history);
     const { router, i18n } = await standOn("/en/home", {
       before: (to) =>
         armed && to.fullPath === "/en/home" ? ((armed = false), "/de/home") : undefined,
       gates: { de },
       lib,
+      history,
     });
     armed = true;
-    router.go(0);
+    pop();
     await de.reached;
     await click(router, "/uk/home");
     de.open();
@@ -891,14 +895,15 @@ describe("Back and Forward to the default locale's unprefixed URL (`as-needed`),
 });
 
 describe("Back or Forward under Nuxt's router without pages (no history object)", () => {
-  it("a popstate marks the next navigation only: read twice → true, then false", () => {
+  it("a popstate marks the next navigation only: it reads true twice, the one after it false", () => {
     const app = useNuxtApp();
     const router = { options: {}, afterEach: () => {}, onError: () => {} };
-    popped(app, router);
+    const nav = { fullPath: "/x" };
+    popped(app, router, { fullPath: "/" });
 
     window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-    const reads = [popped(app, router), popped(app, router)];
+    const reads = [popped(app, router, nav), popped(app, router, nav)];
 
-    expect(reads).toEqual([true, false]);
+    expect([...reads, popped(app, router, { fullPath: "/x" })]).toEqual([true, true, false]);
   });
 });
