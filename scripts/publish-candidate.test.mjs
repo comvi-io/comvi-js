@@ -2154,6 +2154,39 @@ test("awaitVisible: reads that take time eat the wait — no read starts after t
   );
   assert.ok(clock.t - 1_000_000 <= 100_000, `the wait ended at ${clock.t - 1_000_000}`);
 });
+test("awaitVisible: a read killed for timing out a millisecond before the deadline keeps the old reason; another error of a read given only what was left, npm's own ETIMEDOUT included, is still the reason", () => {
+  const killed = Object.assign(new Error("npm view x did not finish: spawnSync npm ETIMEDOUT"), {
+    code: "ETIMEDOUT",
+  });
+  for (const [error, reason] of [
+    [killed, "not visible"],
+    [
+      new Error("npm view failed (1):\nnpm error code E503"),
+      "npm view failed: npm error code E503",
+    ],
+    [
+      new Error("npm view failed (1):\nnpm error code ETIMEDOUT"),
+      "npm view failed: npm error code ETIMEDOUT",
+    ],
+  ]) {
+    const clock = fakeClock();
+    const missing = awaitVisible(
+      PKGS.slice(0, 1),
+      (pkg, timeoutMs) => {
+        if (timeoutMs === 30_000) {
+          clock.t += 25_000;
+          return false;
+        }
+        // The child's timer fires 1 ms early by this clock: the deadline is not reached yet.
+        clock.t += timeoutMs > 1 ? timeoutMs - 1 : timeoutMs;
+        throw error;
+      },
+      { poll: 0, wait: 40_000, read: 30_000, now: clock.now, pause: clock.pause, log: () => {} },
+    );
+    assert.deepEqual([...missing.values()], [reason], error.message);
+  }
+});
+
 test("awaitVisible: everything visible at once — no wait at all", () => {
   const clock = fakeClock();
   const missing = awaitVisible(PKGS, () => true, {

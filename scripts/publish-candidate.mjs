@@ -384,7 +384,10 @@ export function awaitVisible(
         if (!isVisible(pkg, Math.min(read, remaining))) left.set(pkg, "not visible");
       } catch (error) {
         // A read cut short by the end of the wait says nothing new: keep the last reason.
-        const cut = remaining < read && now() >= deadline;
+        // spawnSync's timer is not this clock: its kill can land a millisecond before
+        // the deadline, so a read given only what was left that WE killed for time
+        // (`code`, set by `sh`) is cut too. npm's own network ETIMEDOUT is no kill.
+        const cut = remaining < read && (now() >= deadline || error.code === "ETIMEDOUT");
         left.set(pkg, cut ? why : `npm view failed: ${lastLine(error.message)}`);
       }
     }
@@ -867,7 +870,10 @@ function sh(command, args, options = {}) {
   // A read past its time budget is killed: a hung registry read must not use
   // up the job's timeout before the status table is printed.
   if (result.error) {
-    throw new Error(`${command} ${args.join(" ")} did not finish: ${result.error.message}`);
+    throw Object.assign(
+      new Error(`${command} ${args.join(" ")} did not finish: ${result.error.message}`),
+      { code: result.error.code },
+    );
   }
   if (!options.capture && !options.allowFailure && result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} exited ${result.status}`);
