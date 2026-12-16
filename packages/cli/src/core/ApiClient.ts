@@ -787,7 +787,7 @@ export class ApiClient {
         const conflict = body.errors?.some((e) => /^Conflict\b/i.test(e.message)) ?? false;
         throw new TypegenError(
           firstError
-            ? `Failed to push translations: ${firstError.namespace}:${firstError.key} ${scrubUrls(firstError.message, url, this.apiBaseUrl)}`
+            ? `Failed to push translations: ${firstError.namespace}:${firstError.key} ${scrubUrls(String(firstError.message), url, this.apiBaseUrl)}`
             : "Failed to push translations",
           conflict ? ErrorCodes.CONFLICT : ErrorCodes.VALIDATION_FAILED,
         );

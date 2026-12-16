@@ -259,7 +259,9 @@ export class PlatformSource {
           retry(
             ctl.signal.aborted
               ? "went silent"
-              : `failed (${scrubUrls((e as Error).message, url, this.baseUrl)})`,
+              : // A PlatformError is already scrubbed and names the origin; a stream may also
+                // fail with a reason that is no Error at all.
+                `failed (${e instanceof PlatformError ? e.message : scrubUrls(String((e as Error)?.message ?? e), url, this.baseUrl)})`,
           );
       } finally {
         clearTimeout(silence);

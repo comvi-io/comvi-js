@@ -503,4 +503,27 @@ describe("PlatformSource errors", () => {
     stop();
     expect(notices[0]).toBe("schema stream failed (fetch to <url> failed); reconnecting in 1 s");
   });
+
+  it("the stream: a stream that fails with no Error still reconnects", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/project")) return Response.json({ id: 7 });
+      return new Response(new ReadableStream({ start: (c) => c.error("connection lost") }));
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (connection lost); reconnecting in 1 s");
+  });
+
+  it("the stream: a project lookup that fails keeps the origin its error names", async () => {
+    const f = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).not.toContain("<url>");
+  });
 });
