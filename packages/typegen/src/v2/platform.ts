@@ -205,6 +205,7 @@ export class PlatformSource {
         stopped = true;
         hooks.onFatal?.(error);
       };
+      let url = this.baseUrl;
       try {
         let id: number;
         try {
@@ -218,7 +219,8 @@ export class PlatformSource {
           throw e;
         }
         alive();
-        const response = await this.doFetch(`${this.baseUrl}/v1/projects/${id}/schema/stream`, {
+        url = `${this.baseUrl}/v1/projects/${id}/schema/stream`;
+        const response = await this.doFetch(url, {
           headers: { ...this.headers(), Accept: "text/event-stream" },
           signal: ctl.signal,
         });
@@ -254,7 +256,11 @@ export class PlatformSource {
         retry("ended");
       } catch (e) {
         if (!stopped)
-          retry(ctl.signal.aborted ? "went silent" : `failed (${(e as Error).message})`);
+          retry(
+            ctl.signal.aborted
+              ? "went silent"
+              : `failed (${scrubUrls((e as Error).message, url, this.baseUrl)})`,
+          );
       } finally {
         clearTimeout(silence);
       }

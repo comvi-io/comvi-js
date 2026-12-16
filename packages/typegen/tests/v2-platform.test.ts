@@ -490,4 +490,17 @@ describe("PlatformSource errors", () => {
       vi.useRealTimers();
     }
   });
+
+  it("the stream: a failed stream's notice names no URL", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/project")) return Response.json({ id: 7 });
+      throw new TypeError(`fetch to ${url}?token=sample-secret failed`);
+    }) as unknown as typeof fetch;
+    const notices: string[] = [];
+    const stop = source(f).subscribe(() => {}, { onNotice: (m) => notices.push(m) });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    stop();
+    expect(notices[0]).toBe("schema stream failed (fetch to <url> failed); reconnecting in 1 s");
+  });
 });
