@@ -595,21 +595,22 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    */
   /** Catalogs this instance has taken, by the object given: a catalog is reported once, not per entry. */
   const fc = new WeakMap<object, Catalog>();
-  /** Set while `add()` ingests: its catalog is not shared through FC. */
-  let na: unknown;
-  const fm = (l: string, m: CatalogInput, n: string): Catalog => {
+  /**
+   * `a`: the catalog comes from `add()`. It is this instance's own, mostly made for the call, and
+   * read as given, as in 0.8.0: sharing it through FC cost each add() more than walking it
+   * (perf.mjs, the add() case), and an object edited between two add()s is read again.
+   */
+  const fm = (l: string, m: CatalogInput, n: string, a?: unknown): Catalog => {
     let x = fc.get(m);
     if (!x) {
       // Flattened once per object for every instance (FC); what it left out is told to each,
       // once: the entry is in `fc` before `onError` runs, so a handler that `add()`s the same
       // object is not told again.
-      let f = FC.get(m);
+      let f = !a && FC.get(m);
       if (!f) {
         const left: [string, 1 | 2][] = [];
         f = [flat(m, (key, k) => left.push([key, k])), left];
-        // `add()`'s object is this instance's own, mostly made for the call: remembering it
-        // for every instance cost each add() more than walking it (perf.mjs, add() case).
-        if (!na) FC.set(m, f);
+        if (!a) FC.set(m, f);
       }
       // A catalog already flat is its own flat form and left nothing out (flat.ts): nothing for
       // this instance to remember, as before FC.
@@ -637,8 +638,15 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   const sf = (l: string, n: string) =>
     Error(__DEV__ ? `[${reporter()}] the server could not load "${n}" in "${l}"` : l + K + n);
   /** Re-arms what depends on (l, n) when the slot changes. */
-  const ing = (c: Store, l: string, m: CatalogInput, n: string, u?: unknown, r?: Store): Store =>
-    valid(l) && (r = put(c, n, l, fm(l, m, n), u)) != c ? (arm(l, n), r!) : c;
+  const ing = (
+    c: Store,
+    l: string,
+    m: CatalogInput,
+    n: string,
+    u?: unknown,
+    a?: unknown,
+    r?: Store,
+  ): Store => (valid(l) && (r = put(c, n, l, fm(l, m, n, a), u)) != c ? (arm(l, n), r!) : c);
 
   let c0: Store = N();
   const cats: Record<string, Readonly<Record<string, CatalogInput | null>>> = N(o.catalogs);
@@ -1070,9 +1078,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // A load of the same pair in flight goes on: when it lands its catalog
       // goes UNDER these messages, so they win and nothing the editor saved is lost.
       if (!dead) {
-        na = 1;
-        const c = ing(S.c, l, m, n);
-        na = 0;
+        const c = ing(S.c, l, m, n, 0, 1);
         // Nothing changed (the slot already holds `m`, or an invalid locale): no publish.
         if (c != S.c) pub(S.locale, c);
       }

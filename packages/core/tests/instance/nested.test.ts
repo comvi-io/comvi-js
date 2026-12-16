@@ -154,6 +154,51 @@ describe("one walk per catalog object, across instances (SSR: an instance per re
   });
 });
 
+describe("add(): the catalog is read by its instance, as given (0.8.1, the add() perf fix)", () => {
+  it("each instance's add() reads the object, and reads an edit made between two instances", () => {
+    let walks = 0;
+    const de: Record<string, unknown> = { a: { b: "old" } };
+    const counted = new Proxy(de, { ownKeys: (t) => (walks++, Reflect.ownKeys(t)) });
+    const first = createI18n({ locale: "de" });
+    first.add("de", counted as never);
+    expect(first.t("a.b")).toBe("old");
+    const once = walks;
+    expect(once).toBeGreaterThan(0);
+    de.a = { b: "new" };
+    const second = createI18n({ locale: "de" });
+    second.add("de", counted as never);
+    expect(second.t("a.b")).toBe("new");
+    expect(walks).toBe(once * 2);
+  });
+
+  it("add() reads an object that messages shared, as given", () => {
+    const en: Record<string, unknown> = { a: { b: "old" } };
+    createI18n({ locale: "en", messages: { en: en as never } }).destroy();
+    en.a = { b: "new" };
+    const i18n = createI18n({ locale: "en" });
+    i18n.add("en", en as never);
+    expect(i18n.t("a.b")).toBe("new");
+  });
+
+  it("an add() that throws while reading its catalog changes nothing for later loads", async () => {
+    const codes: string[] = [];
+    const i18n = createI18n({
+      locale: "en",
+      loader: async () => null as never,
+      onError: (e) => codes.push(e.code),
+    });
+    i18n.add("en", { a: "A" });
+    const bad = {
+      get x(): string {
+        throw Error("unreadable");
+      },
+    };
+    expect(() => i18n.add("de", bad as never)).toThrow("unreadable");
+    await i18n.ready;
+    expect(codes).toContain("load_failed");
+  });
+});
+
 describe("diagnostics: once, also when onError adds the same catalog", () => {
   it("a handler that add()s the catalog it was told about is not told again", () => {
     const en = { a: { b: "nested" }, "a.b": "flat" } as never;

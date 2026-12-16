@@ -3903,11 +3903,12 @@ SSR change (#261) remembered every object `i18n.add()` got, for every instance, 
 remembered a catalog that was already flat too. `add()` now keeps its object to its instance, and an
 instance remembers only a catalog it had to flatten, as in 0.8.0. The SSR gain stays (`perf.mjs
 --ssr`: warm, sequential, about 37,000 req/s against 7,000 on v0.8.0). The fix adds bytes to the
-core, and the owner approved raising the three rows it put over their limits. No other budget,
+core, and the owner approved raising the four rows it put over their limits. `fw-svelte-root-create-only` is core-icu's own code (the same minified bytes): its +6 B is a different gzip of that code. No other budget,
 ceiling or cap changed.
 
-| Row              | Limit                 | Before | Measured |  After |
-| ---------------- | --------------------- | -----: | -------: | -----: |
-| `fw-nuxt-client` | budget = ceiling      | 15,689 |   15,696 | 15,700 |
-| `react-icu-cdn`  | cap over core-icu-cdn |   +796 |     +803 |   +805 |
-| `vue-icu-cdn`    | cap over core-icu-cdn |   +912 |     +916 |   +920 |
+| Row                          | Limit                 | Before | Measured |  After |
+| ---------------------------- | --------------------- | -----: | -------: | -----: |
+| `fw-nuxt-client`             | budget = ceiling      | 15,689 |   15,697 | 15,700 |
+| `react-icu-cdn`              | cap over core-icu-cdn |   +796 |     +800 |   +805 |
+| `vue-icu-cdn`                | cap over core-icu-cdn |   +912 |     +914 |   +920 |
+| `fw-svelte-root-create-only` | cap over core-icu     |     +5 |       +6 |     +6 |
