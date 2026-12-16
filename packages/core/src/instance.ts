@@ -793,11 +793,19 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         ) {
           pcw.add(dk);
           const q = JSON.stringify;
+          const w = reporter();
+          const add = `i18n.add(${q(l)}, catalog${n == D ? "" : ", " + q(n)})`;
           console.warn(
-            `[${reporter()}] "${key}" is read with the locale "${l}" (namespace "${n}"), which has no catalog and which nothing loads: t() reads only catalogs already in place. ` +
-              (n == D
-                ? `Put the catalog in the \`messages\` option or call i18n.add(${q(l)}, catalog)`
-                : `Put the catalog in the \`catalogs\` option (catalogs[${q(n)}][${q(l)}]) or call i18n.add(${q(l)}, catalog, ${q(n)})`) +
+            `[${w}] "${key}" is read with the locale "${l}" (namespace "${n}"), which has no catalog and which nothing loads: t() reads only catalogs already in place. ` +
+              // The adapters take no core `catalogs`: Nuxt's is a directory its loader reads,
+              // and a Next.js browser instance is made from the page's payload.
+              (w == "@comvi/nuxt" && n == D
+                ? `Put the catalog in \`comvi.messages\` or call ${add}`
+                : w == "@comvi/next" || w == "@comvi/nuxt"
+                  ? `Call ${add}`
+                  : n == D
+                    ? `Put the catalog in the \`messages\` option or call ${add}`
+                    : `Put the catalog in the \`catalogs\` option (catalogs[${q(n)}][${q(l)}]) or call ${add}`) +
               (load
                 ? `, or name "${l}" in \`fallbackLocale\` while the namespace is loaded for the locale on screen`
                 : ""),

@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { core } from "../../src/instance";
 import { acquire, view, state, translate } from "../../src/internal";
+import { reporter } from "../../src/errors";
 import { flush, make, manualLoader } from "./helpers";
 
 let warn: MockInstance;
@@ -428,5 +429,29 @@ describe("each condition of the per-call locale warning stands alone (COMVI-127 
     expect(b).toContain('catalogs["shop"]["de"]');
     expect(b).toContain('i18n.add("de", catalog, "shop")');
     expect(c).toContain("fallbackLocale");
+  });
+
+  it.each([
+    ["@comvi/nuxt", 'Put the catalog in `comvi.messages` or call i18n.add("de", catalog)'],
+    ["@comvi/next", 'Call i18n.add("de", catalog)'],
+  ])("under %s the remedy names only what the adapter offers", (name, first) => {
+    reporter(name);
+    try {
+      const { load } = manualLoader();
+      const { i18n } = make({ locale: "en", messages: { en: { title: "T" } }, loader: load });
+
+      perCall(i18n, "de");
+      perCall(i18n, "de", "shop");
+
+      const [a, b] = lines();
+      expect(a).toContain(`[${name}]`);
+      expect(a).toContain(
+        `loads: t() reads only catalogs already in place. ${first}, or name "de" in`,
+      );
+      expect(b).toContain('Call i18n.add("de", catalog, "shop"), or name "de" in');
+      for (const line of [a, b]) expect(line).not.toContain("`catalogs` option");
+    } finally {
+      reporter("@comvi/core");
+    }
   });
 });
