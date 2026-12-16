@@ -24,7 +24,7 @@ type Catalog = Readonly<Record<string, string>>;
 /**
  * A catalog as an app may write it: flat keys, or groups of them. The core reads a loaded or
  * `messages` catalog object once, for every instance: to change what it says, pass a new object,
- * not the same one edited. A catalog given to `add()` is read by that instance only.
+ * not the same one edited. A catalog given to `add()` bypasses the shared cache.
  */
 export interface CatalogInput {
   readonly [key: string]: string | CatalogInput;

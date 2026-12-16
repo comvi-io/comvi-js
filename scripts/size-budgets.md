@@ -3895,7 +3895,7 @@ row is measured again after all 0.8.1 Nuxt lots merge. No other budget, ceiling 
 | ---------------- | -------: | -------: | ------------: | -----: |
 | `fw-nuxt-module` |   35,103 |   37,106 |        36,859 | 37,849 |
 
-## 2026-12-16 — 0.8.1 `add()` fix, one ceiling and two increment caps raised (owner), Node v24.22.1
+## 2026-12-16 — 0.8.1 `add()` fix, one ceiling and three increment caps raised (owner), Node v24.22.1
 
 The perf A/B of 0.8.1 against v0.8.0 (`perf.mjs --compare-ref v0.8.0`) flagged `add() one key over a
 compiled 10K catalog`: +26 to +37 % on the minimum in three runs. The shared flatten cache of the
@@ -3903,7 +3903,7 @@ SSR change (#261) remembered every object `i18n.add()` got, for every instance, 
 remembered a catalog that was already flat too. `add()` now keeps its object to its instance, and an
 instance remembers only a catalog it had to flatten, as in 0.8.0. The SSR gain stays (`perf.mjs
 --ssr`: warm, sequential, about 37,000 req/s against 7,000 on v0.8.0). The fix adds bytes to the
-core, and the owner approved raising the four rows it put over their limits. `fw-svelte-root-create-only` is core-icu's own code (the same minified bytes): its +6 B is a different gzip of that code. The `fw-nuxt-client` baseline moves to the measured 15,697 B (36,819 B min). No other budget,
+core, and the owner approved raising the four rows it put over their limits. `fw-svelte-root-create-only` is core-icu's own code (2 B less minified, 11,331 B against 11,333 B): its +6 B is a different gzip of that code. The `fw-nuxt-client` baseline moves to the measured 15,697 B (36,819 B min). No other budget,
 ceiling or cap changed.
 
 | Row                          | Limit                 | Before | Measured |  After |

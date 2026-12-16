@@ -596,9 +596,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   /** Catalogs this instance has taken, by the object given: a catalog is reported once, not per entry. */
   const fc = new WeakMap<object, Catalog>();
   /**
-   * `a`: the catalog comes from `add()`. It is this instance's own, mostly made for the call, and
-   * read as given, as in 0.8.0: sharing it through FC cost each add() more than walking it
-   * (perf.mjs, the add() case), and an object edited between two add()s is read again.
+   * `a`: the catalog comes from `add()`, mostly made for the call. It bypasses the shared FC, as
+   * in 0.8.0: sharing it cost each add() more than walking it (perf.mjs, the add() case). This
+   * instance's own `fc` still remembers a catalog it had to flatten.
    */
   const fm = (l: string, m: CatalogInput, n: string, a?: unknown): Catalog => {
     let x = fc.get(m);
