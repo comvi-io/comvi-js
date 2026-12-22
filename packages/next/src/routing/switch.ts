@@ -8,7 +8,7 @@ import { allowed, pathWithoutLocale } from "./utils";
 declare const __DEV__: boolean;
 
 /** A page identity (the core's), named here so a declaration names no private package. */
-type Identity = {
+export type Identity = {
   readonly key: string;
   readonly captures: Readonly<Record<string, string | readonly string[]>>;
 };

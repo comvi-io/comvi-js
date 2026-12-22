@@ -227,7 +227,8 @@ export function useLocalizedRouter(): LocalizedRouter {
 
 const NO_STORE: LocaleParamsStore = {
   get: () => undefined,
-  set: () => {},
+  put: () => {},
+  drop: () => {},
   subscribe: () => () => {},
 };
 const none = () => undefined;
@@ -283,13 +284,12 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const current = useLocale();
   const store = useLocaleParamsStore() ?? NO_STORE;
   const dest = useRoutingDest();
-  const stored = useSyncExternalStore(store.subscribe, store.get, none);
-  const entry = useContext(GivenParams) || stored;
   // Values are for the page they were given on only.
-  const values =
-    entry && routing && entry.pathname === pathWithoutLocale(routing, pathname, current)
-      ? entry.value
-      : undefined;
+  const path = routing ? pathWithoutLocale(routing, pathname, current) : pathname;
+  const stored = useSyncExternalStore(store.subscribe, () => store.get(path), none);
+  const around = useContext(GivenParams);
+  const entry = around && around.pathname === path ? around : stored;
+  const values = entry && entry.value;
   // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after
   // hydration (the server has no hash, and `useSearchParams` would need a Suspense boundary).
   const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);

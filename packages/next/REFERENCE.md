@@ -964,17 +964,20 @@ export const getPost = cache(async (slug: string): Promise<Post | undefined> => 
 ```
 
 - A `value` of `null` or `undefined` keeps the slug on screen in every locale.
-- Keep `page.tsx` and `[...page]/page.tsx`. Without them Next.js leaves the slot's last content on
-  screen when a client navigation opens a page the slot has no file for. `<LocaleParams>` then drops
-  its values where the page's parameters are not the ones it was mounted with. It cannot do so on a
-  page whose parameter of the same name has the same value, nor where it mounts on the other page
-  after Back: the link has the post's slug there, or `param_unknown` is thrown in development.
+- Every page needs a file in the slot: its own, or `[...page]`, which answers for the pages without
+  one. `default.tsx` does not: when a client navigation opens a page the slot has no file for,
+  Next.js leaves the slot's last content on screen. `<LocaleParams>` drops its values there, but
+  after Back it can mount on that page, and then the link has the post's slug (`param_unknown` in
+  development). Next.js 16 does not build a `[...page]` that no page needs: leave it out where
+  every page has its own slot file.
 - If `app/[locale]` has a catch-all page, give the slot's file the same folder name:
-  `@switcher/[...slug]/page.tsx` beside `[...slug]/page.tsx`. Beside an optional one use
-  `@switcher/[[...slug]]/page.tsx` and leave out `@switcher/page.tsx`. Next.js does not serve two
-  catch-alls with different names; Next.js 15 reports it only when the app starts.
-- On Next.js 15.5 the `[...page]` file makes every URL under a locale match, so the 404 of an
-  unknown URL is `app/[locale]/not-found.tsx`, not the root one. On Next.js 16 it stays the root one.
+  `@switcher/[...slug]/page.tsx` beside `[...slug]/page.tsx`. Next.js does not serve two catch-alls
+  with different names; Next.js 15 reports it only when the app starts. Beside an optional one,
+  `[[...slug]]`, use `@switcher/[[...slug]]/page.tsx`, leave out `@switcher/page.tsx`, and give each
+  other page its own slot file: on Next.js 15 an optional catch-all does not answer for them.
+- On Next.js 15 the `[...page]` file makes every URL under a locale match, so the 404 of an unknown
+  URL is `app/[locale]/not-found.tsx`, and it needs JavaScript to appear (the status is 404 either
+  way). On Next.js 16 it stays the root one, in the HTML.
 - A static page stays static with the slot: a post listed in `generateStaticParams` is prerendered
   with its translated links.
 - Under Cache Components wrap the slot in the layout: `<Suspense>{switcher}</Suspense>`, and
@@ -986,7 +989,7 @@ export const getPost = cache(async (slug: string): Promise<Post | undefined> => 
   `blog/[slug]/comments`, keep the values.
 - A `<LocaleParams>` with `children` that stays mounted while its page changes, such as a client
   header that loads the values itself, needs `key={pathname}` (`usePathname()`): its values are for
-  the parameters it was mounted with.
+  the page it was mounted on.
 
 After hydration the values also reach a switcher outside `<LocaleParams>`. That is all it
 does without `children`: `<LocaleParams value={slugs} />` in the page renders nothing, and a
@@ -1009,7 +1012,8 @@ click records the locale. For the same reason a switcher built as
 first segment as a prefix). The values belong to the page
 that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
 with the same `value` (in a layout), and ignored on any other URL. A switcher uses the
-`<LocaleParams>` around it; outside one, the last mounted wins whole. Values that cannot
+nearest `<LocaleParams>` around it that has values. Outside, the innermost one with values wins
+whole and, of several beside each other, the last mounted. Values that cannot
 make a URL are reported where they are given: in development `<LocaleParams>` and
 `getAlternates()` throw (`param_unknown` for a name the page's key does not have, mapped page or
 not; `param_missing` for an empty string; `param_value` for `.` or `..`; `param_kind` for a list

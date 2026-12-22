@@ -39,12 +39,13 @@ const MAP: RoutingConfig = {
   pathnames: {
     "/blog/[slug]": { de: "/artikel/[slug]" },
     "/blog/[slug]/comments/[id]": { de: "/artikel/[slug]/kommentare/[id]" },
+    "/docs/[...path]": { de: "/doku/[...path]" },
     "/about": {},
   },
 };
 const de = (slug: string) => ({ de: { slug } });
-function Switch({ id = "in" }: { id?: string }) {
-  return <span data-testid={id}>{useSwitchLocalePath()("de")}</span>;
+function Switch({ id = "in", to = "de" }: { id?: string; to?: string }) {
+  return <span data-testid={id}>{useSwitchLocalePath()(to)}</span>;
 }
 const wrap = (children: React.ReactNode) => (
   <I18nProvider payload={payloadFor("en")} routing={MAP}>
@@ -167,6 +168,7 @@ describe("<LocaleParams value> around a switcher", () => {
       wrap(
         <>
           <Switch id="out" />
+          <Switch id="en" to="en" />
           <LocaleParams value={value}>
             <Switch />
           </LocaleParams>
@@ -176,8 +178,10 @@ describe("<LocaleParams value> around a switcher", () => {
     expect(shown("in")).toBe("/de/artikel/hello");
     rerender(tree(de("hallo")));
     expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo", "/de/artikel/hallo"]);
-    rerender(tree({ en: { slug: "hello" }, de: { slug: "hallo" } }));
+    expect(shown("en")).toBe("/blog/hello");
+    rerender(tree({ en: { slug: "hello-en" }, de: { slug: "hallo" } }));
     expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo", "/de/artikel/hallo"]);
+    expect(shown("en")).toBe("/blog/hello-en");
   });
 
   it("a kept one leaves the values the page on screen gave", () => {
@@ -260,6 +264,70 @@ describe("<LocaleParams value> around a switcher", () => {
       expect(shown("out")).toBe("/de/artikel/neu");
       unmount();
     }
+  });
+
+  it("a hard load and a client navigation agree: the page's values, not its layout's", () => {
+    act(() => nav.go("/blog/hello/comments/5"));
+    for (const strict of [false, true]) {
+      const tree = nested(de("hallo"), comment);
+      const { unmount } = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+      expect(shown("out")).toBe("/de/artikel/hallo/kommentare/fuenf");
+      unmount();
+    }
+  });
+
+  it("a layout refreshed with a new value does not take the page's place", () => {
+    act(() => nav.go("/blog/hello/comments/5"));
+    const { rerender, unmount } = render(nested(de("hallo"), comment));
+    rerender(nested({ en: { slug: "hello" }, de: { slug: "hallo" } }, comment));
+    expect(shown("out")).toBe("/de/artikel/hallo/kommentare/fuenf");
+    unmount();
+  });
+
+  it("one around the switcher without values leaves the outer one's, in the server HTML too", () => {
+    for (const value of [undefined, null, {}, { de: {} }]) {
+      const tree = wrap(
+        <LocaleParams value={de("hallo")}>
+          <LocaleParams value={value}>
+            <Switch />
+          </LocaleParams>
+        </LocaleParams>,
+      );
+      expect(renderToString(tree)).toContain("/de/artikel/hallo");
+      const { unmount } = render(tree);
+      expect(shown("in")).toBe("/de/artikel/hallo");
+      unmount();
+    }
+  });
+
+  it("`children` given as `undefined` is still around: no value, nothing given", () => {
+    render(
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de("hallo")} />
+          <LocaleParams value={null}>{undefined}</LocaleParams>
+        </>,
+      ),
+    );
+    expect(shown("out")).toBe("/de/artikel/hallo");
+  });
+
+  it("a list parameter: the same list is the same page", () => {
+    act(() => nav.go("/docs/a/b"));
+    const { unmount } = render(
+      wrap(
+        <LocaleParams value={{ de: { path: ["x", "y"] } }}>
+          <Switch />
+        </LocaleParams>,
+      ),
+    );
+    expect(shown("in")).toBe("/de/doku/x/y");
+    act(() => nav.go("/docs/a/c"));
+    expect(shown("in")).toBe("/de/doku/a/c");
+    act(() => nav.go("/docs/a/b"));
+    expect(shown("in")).toBe("/de/doku/x/y");
+    unmount();
   });
 
   it("`null` or `undefined` keeps the slug on screen", () => {

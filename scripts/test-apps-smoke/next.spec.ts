@@ -1786,6 +1786,7 @@ test("13h: <LocaleParams> around a switcher: the header's and the page's own hav
 
 test("13i: the slot's switcher across client navigations: another entry, pages without values, a refresh, Back into the layout, an entry that answers late, the switch", async ({
   page,
+  baseURL,
 }) => {
   const head = (l: string) => text(page, `head-${l}`);
   const title = (t: string) => expect(text(page, "entry-title")).toHaveText(t);
@@ -1815,7 +1816,9 @@ test("13i: the slot's switcher across client navigations: another entry, pages w
   await title("tag");
   await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
   // An entry whose data come after the visitor has gone on.
+  const late = (await cmsOf(baseURL!)).asked.late ?? 0;
   await text(page, "go-late").click();
+  await expect.poll(async () => (await cmsOf(baseURL!)).asked.late ?? 0).toBeGreaterThan(late);
   await text(page, "go-tag").click();
   await title("tag");
   await page.waitForTimeout(2500);

@@ -60,30 +60,55 @@ export function useRoutingDest(): RoutingDest | null {
 export interface LocaleParamsEntry {
   pathname: string;
   value: LocaleParamsValue<string>;
+  /** How many `<LocaleParams>` that give values it is inside. */
+  depth: number;
 }
 
 /**
- * Where `<LocaleParams>` (in a page) leaves its values for `useSwitchLocalePath` (often in a
- * layout, not under the page): one per routing provider. Nothing is set during a render, so
- * a server render and the hydrating render have none.
+ * Where every mounted `<LocaleParams>` keeps its own values for the switchers outside it: one
+ * per routing provider. The values of a path are those of the innermost instance that has some,
+ * of several the last mounted. An instance changes its own entry only, so the answer follows
+ * from what is mounted, not from the order React ran the effects in. Nothing is set during a
+ * render, so a server render and the hydrating render have none.
  */
 export interface LocaleParamsStore {
-  get: () => LocaleParamsEntry | undefined;
-  set: (entry: LocaleParamsEntry | undefined) => void;
+  get: (pathname: string) => LocaleParamsEntry | undefined;
+  /** An instance's values now (`null`: none). Its place is that of its first call. */
+  put: (instance: object, entry: LocaleParamsEntry | null) => void;
+  /** The instance is unmounted. */
+  drop: (instance: object) => void;
   subscribe: (listener: () => void) => () => void;
 }
 
 function createParamsStore(): LocaleParamsStore {
-  let entry: LocaleParamsEntry | undefined;
+  const entries = new Map<object, LocaleParamsEntry | null>();
   const listeners = new Set<() => void>();
+  const top = (pathname?: string) => {
+    let found: LocaleParamsEntry | undefined;
+    for (const e of entries.values())
+      if (e && (pathname === undefined || e.pathname === pathname))
+        if (!found || e.depth >= found.depth) found = e;
+    return found;
+  };
+  const changed = () => {
+    live = top();
+    for (const listener of listeners) listener();
+  };
   return {
-    get: () => entry,
-    set: (next) => {
-      entry = live = next;
+    get: top,
+    put: (instance, next) => {
+      entries.set(instance, next);
       // One entry per visit: the landing page's values never replace the departing page's,
       // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
-      if (next) given = [{ e: next, v: visit }, ...given.filter((g) => g.v !== visit)].slice(0, 2);
-      for (const listener of listeners) listener();
+      if (next)
+        given = [{ e: top(next.pathname)!, v: visit }, ...given.filter((g) => g.v !== visit)].slice(
+          0,
+          2,
+        );
+      changed();
+    },
+    drop: (instance) => {
+      if (entries.delete(instance)) changed();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -125,7 +150,7 @@ export type MapCookieRule = (
   cookie: string,
   previous: string,
   previousPath: string | undefined,
-  given: readonly LocaleParamsEntry[],
+  given: readonly Omit<LocaleParamsEntry, "depth">[],
   dest: RoutingDest | null | undefined,
 ) => boolean;
 let mapRule: MapCookieRule | undefined;
