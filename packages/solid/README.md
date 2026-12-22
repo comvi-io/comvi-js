@@ -45,7 +45,7 @@ npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
 It works with Solid 1, from 1.8, and not with Solid 2. In an app on `solid-js` 2, npm stops with
-`ERESOLVE`; do not pass `--force` or `--legacy-peer-deps`, because the app then fails to build
+`ERESOLVE` and pnpm only warns. Do not force the install: the app then fails to build
 (`"./web" is not exported` from `solid-js`). To move an app from Solid 2 to Solid 1, follow
 [Solid: Install](https://comvi.io/docs/i18n/solid#install).
 
