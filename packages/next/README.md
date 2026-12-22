@@ -340,9 +340,10 @@ In `src/app/[locale]/page.tsx`, import `Terms` from `./Terms` and return
 <p>Read the <a href="/terms">terms</a> <strong>in full</strong>.</p>
 ```
 
-With generated types, a prop or an entry of an inline `components` map is a type error when the
-message has no tag of that name. So is a tag you leave out when there is no `components`; with
-`components` it is not checked and renders as its text.
+With generated types, a prop that is neither a param nor a tag of the message is a type error, and
+so is an entry of an inline `components` map that names no tag of it. A tag you leave out is an
+error too when there is no `components`; with `components` it is not checked and renders as its
+text.
 
 `Terms` has no `"use client"`: here it renders on the server, and inside a Client Component the
 same code renders in the browser.

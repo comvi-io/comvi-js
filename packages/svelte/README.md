@@ -222,8 +222,9 @@ In `App.svelte`, import `Terms` from `./Terms.svelte` and put `<Terms />` in the
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
 
-With generated types, a snippet, a prop or an entry of an inline `components` map is a type error
-when the message has no tag of that name. A tag you leave out is not: it renders as its text.
+With generated types, a prop or a snippet that is neither a param nor a tag of the message is a
+type error, and so is an entry of an inline `components` map that names no tag of it. A tag you
+leave out is not: it renders as its text.
 
 ## Plurals
 
