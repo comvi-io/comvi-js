@@ -434,7 +434,8 @@ export const useLocale = (): string => {
 /**
  * `<T i18nKey ns? locale? markers? components? {...params}>`: typed by the generated
  * catalogs when declared. A tag param is required unless `components` is passed (it may
- * render the tag; which tags it covers is not checked).
+ * render the tag; a tag it leaves out is not checked, a name the message lacks errs where the
+ * map is written in place).
  * `markers={false}` keeps an in-context editor session from marking this message.
  */
 export type TComponent = [NsOf] extends [never]

@@ -31,6 +31,9 @@ declare module "@comvi/core" {
 }
 
 const i18n = createI18n({ locale: "en" });
+const shared = { link: "a", strong: "strong" };
+const other = { strong: "strong" };
+const open: Record<string, TagComponent> = {};
 export const app = (
   <I18nProvider i18n={i18n} loading={<i />}>
     <T i18nKey="greeting" name="Ann" />
@@ -51,6 +54,17 @@ export const app = (
     {/* @ts-expect-error without `components` a tag still needs its handler */}
     <T i18nKey="terms" />
     <T i18nKey="terms" components={{ link: { component: "a", props: { href: "/terms" } } }} />
+    {/* @ts-expect-error a typo in `components` (COMVI-334) */}
+    <T i18nKey="terms" components={{ lnk: "a" }} />
+    {/* @ts-expect-error a name the message lacks beside the right one */}
+    <T i18nKey="terms" components={{ link: "a", lnk: "a" }} />
+    {/* @ts-expect-error a message with no tags */}
+    <T i18nKey="greeting" name="Ann" components={{ link: "a" }} />
+    {/* A map kept in a variable may serve many messages: names this one lacks pass. */}
+    <T i18nKey="terms" components={shared} />
+    <T i18nKey="terms" components={other} />
+    <T i18nKey="title" components={shared} />
+    <T i18nKey="terms" components={open} />
     {/* @ts-expect-error a component entry is not a number */}
     <T i18nKey="terms" components={{ link: 1 }} />
     {/* @ts-expect-error a handler prop still has its type */}

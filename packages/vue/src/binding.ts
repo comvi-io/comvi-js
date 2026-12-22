@@ -230,7 +230,9 @@ export type TagComponent = string | object;
 /**
  * `<T i18nKey ns? locale? markers? {...params}>`: typed by the generated catalogs when
  * declared. A tag's handler is a prop or a slot of the tag's name, so with generated
- * catalogs a `Tag` param is optional here.
+ * catalogs a `Tag` param is optional here. A slot, or an entry of an inline `components` map,
+ * named after no tag of the message is a type error; a tag with neither is not (vue-tsc has no
+ * required slots).
  */
 export type TComponent = [NsOf] extends [never]
   ? (
@@ -243,7 +245,7 @@ export type TComponent = [NsOf] extends [never]
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => VNodeChild
   : // The typo guard of `t()` is in the shared core type: see TComponentFor.
-    TComponentFor<VNodeChild, 1, Readonly<Record<string, TagComponent>>>;
+    TComponentFor<VNodeChild, 1, Readonly<Record<string, TagComponent>>, TagSlotProps>;
 
 /** `<T>` bound to namespace NS (from `useI18n(ns)`): typed by that namespace's keys. */
 export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
@@ -256,7 +258,7 @@ export type BoundT<NS extends string = "default"> = [NsOf] extends [never]
         components?: Readonly<Record<string, TagComponent>>;
       } & UntypedParams<Readonly<Record<string, TagComponent>>>,
     ) => VNodeChild
-  : BoundTFor<NS, VNodeChild, 1, Readonly<Record<string, TagComponent>>>;
+  : BoundTFor<NS, VNodeChild, 1, Readonly<Record<string, TagComponent>>, TagSlotProps>;
 
 /** What `useI18n(ns)` returns. */
 export interface UseI18n<NS extends string = "default"> {

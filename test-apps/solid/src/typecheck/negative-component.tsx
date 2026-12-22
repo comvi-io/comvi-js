@@ -5,6 +5,8 @@
  */
 import { T, useI18n } from "@comvi/solid";
 
+const shared = { link: "a", lnk: "a" };
+
 export function NegativeT() {
   const AccountT = useI18n("account").T;
   return (
@@ -16,10 +18,10 @@ export function NegativeT() {
       <T i18nKey="rich_text.link_text" components={{ link: "a" }} />
       <T i18nKey="profile.heading" ns="account" name="Ann" />
       <AccountT i18nKey="profile.heading" name="Ann" />
-      {/* `components` is not keyed by the message's tags (one map may serve many messages): */}
-      {/* with it every tag param is optional and an entry may name a tag the message lacks. */}
+      {/* With `components` every tag param is optional, and a map kept in a variable may serve */}
+      {/* many messages: it may name a tag this one lacks. */}
       <T i18nKey="rich_text.link_text" components={{}} />
-      <T i18nKey="rich_text.link_text" components={{ link: "a", lnk: "a" }} />
+      <T i18nKey="rich_text.link_text" components={shared} />
 
       {/* @ts-expect-error a key the catalog lacks */}
       <T i18nKey="home.titel" />
@@ -45,6 +47,8 @@ export function NegativeT() {
       <T i18nKey="rich_text.link_text" link="a" />
       {/* @ts-expect-error an unknown tag handler beside the right one */}
       <T i18nKey="rich_text.link_text" link={() => "x"} lnk={() => "x"} />
+      {/* @ts-expect-error a components entry for a tag the message lacks */}
+      <T i18nKey="rich_text.link_text" components={{ link: "a", lnk: "a" }} />
       {/* @ts-expect-error a components entry that is no component */}
       <T i18nKey="rich_text.link_text" components={{ link: 1 }} />
     </>

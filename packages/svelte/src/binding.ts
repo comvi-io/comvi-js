@@ -99,7 +99,7 @@ type TagMap = Readonly<Record<string, TagComponent>>;
 type TParams = Record<string, Text | readonly Text[] | TagSnippet | TagMap>;
 
 /** The core's typed `<T>` signature: only its props are taken from it, never its call. */
-declare const _typed: TComponentFor<void, 1, TagMap>;
+declare const _typed: TComponentFor<void, 3, TagMap>;
 
 type Key<N extends NsOf> = KeysOf[N] | NotAKey;
 /**
