@@ -135,7 +135,7 @@ npx comvi pull   # the project's translations come back into src/locales
 | `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
 | `comvi check`                 | Compares local catalogs with the source language, offline.                                                                       |
 | `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
-| `comvi pull`                  | Downloads the project's translations into local JSON files.                                                                      |
+| `comvi pull`                  | Downloads the project's translations into local JSON files, keeping their key order and nesting.                                 |
 | `comvi push`                  | Uploads local JSON files to the project.                                                                                         |
 | `comvi translate`             | Pushes the local files first (unless `--no-push`), machine-translates the values the project is missing and writes them locally. |
 

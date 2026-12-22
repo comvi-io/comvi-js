@@ -91,12 +91,14 @@ describe("pull --dry-run", () => {
     expect(output.log).toContain(`  ${join(localesDir, "de.json")} (unchanged)`);
   });
 
-  it("says when nested keys would be written flat", async () => {
+  it("calls a nested file with the same content unchanged, and does not count it", async () => {
     await writeLocal("en.json", { greeting: "Hello", nav: { home: "Home" }, added: "New" });
 
     expect(await pull(["--dry-run"])).toBe(0);
 
-    expect(output.log).toContain(`  ${join(localesDir, "en.json")} (nested keys written flat)`);
+    expect(output.log).toContain("\n✓ [dry-run] Would write 1 file, 1 unchanged:");
+    expect(output.log).toContain(`  ${join(localesDir, "en.json")} (unchanged)`);
+    expect(output.log).toContain(`  ${join(localesDir, "de.json")} (new, 1 key)`);
   });
 
   it("does not fail on a local file it cannot parse", async () => {
@@ -136,6 +138,22 @@ describe("pull", () => {
       "nav.home": "Home",
       added: "New",
     });
+  });
+
+  it("changes one line of a nested file for one changed value, and leaves an equal file", async () => {
+    const en =
+      '{\n\t"added": "New",\n\t"greeting": "Hi",\n\t"nav": {\n\t\t"home": "Home"\n\t}\n}\n';
+    const de = '{ "greeting" : "Hallo" }';
+    await fs.mkdir(localesDir, { recursive: true });
+    await fs.writeFile(join(localesDir, "en.json"), en);
+    await fs.writeFile(join(localesDir, "de.json"), de);
+
+    expect(await pull([])).toBe(0);
+
+    expect(await fs.readFile(join(localesDir, "en.json"), "utf-8")).toBe(en.replace("Hi", "Hello"));
+    expect(await fs.readFile(join(localesDir, "de.json"), "utf-8")).toBe(de);
+    expect(output.log).toContain("  Files written: 1");
+    expect(output.log).toContain("  Files unchanged: 1");
   });
 
   it("does not warn when no local key is lost, nested or not", async () => {
