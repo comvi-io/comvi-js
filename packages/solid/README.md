@@ -44,10 +44,14 @@ It works on its own, from JSON files in your repository: no account and no servi
 npm install @comvi/solid # peer: solid-js ^1.8.0
 ```
 
+It works with Solid 1, from 1.8, and not with Solid 2. In an app on `solid-js` 2, npm stops with
+`ERESOLVE`; do not pass `--force` or `--legacy-peer-deps`, because the app then fails to build
+(`"./web" is not exported` from `solid-js`). To move an app from Solid 2 to Solid 1, follow
+[Solid: Install](https://comvi.io/docs/i18n/solid#install).
+
 ## Quick start
 
-The package needs Solid 1 (1.8 or later). Today's Vite template installs Solid 2, so start from
-the last Vite template on Solid 1:
+Today's Vite template installs Solid 2, so start from the last Vite template on Solid 1:
 
 ```bash
 npm create vite@9.3 my-app -- --template solid-ts
