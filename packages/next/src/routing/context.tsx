@@ -94,6 +94,12 @@ function createParamsStore(): LocaleParamsStore {
 
 const ParamsContext = createContext<LocaleParamsStore | null>(null);
 
+/**
+ * The values of the `<LocaleParams>` a switcher is rendered inside: known during the render, so
+ * a server render and the hydrating render have them.
+ */
+export const GivenParams = createContext<LocaleParamsEntry | null>(null);
+
 export interface RoutingProviderProps {
   routing: RoutingConfig;
   /** With domains: the server's table of destinations for the request's domain. */

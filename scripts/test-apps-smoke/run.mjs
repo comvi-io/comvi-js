@@ -1262,6 +1262,19 @@ const APPS = {
         status: 200,
         has: ["Допис hello"],
       },
+      // `<LocaleParams>` around the header's switcher (a parallel route in the layout)
+      {
+        name: "Cache Components: a layout's switcher has the translated slug, of a prerendered page",
+        path: "/guide/start",
+        status: 200,
+        has: ['href="/uk/guide/pochatok"'],
+      },
+      {
+        name: "Cache Components: a layout's switcher has the translated slug, of a page not prerendered",
+        path: "/uk/guide/vykladka",
+        status: 200,
+        has: ['href="/en/guide/deploy"'],
+      },
       {
         name: 'Cache Components: the server useI18n(), useLocale() and <T>, a namespace on demand, a "use cache" function with its own getI18n(), one file on both sides',
         path: "/uk/sc",
@@ -3043,6 +3056,8 @@ async function checkOptInGroup(name, dir, env) {
   try {
     for (const entry of ["src", "next.config.ts", "tsconfig.json", "next-env.d.ts", "package.json"])
       fs.cpSync(path.join(dir, entry), path.join(copy, entry), { recursive: true });
+    // the pages that use `<LocaleParams>`, the other opt-in
+    fs.rmSync(path.join(copy, "src", "app", "[locale]", "guide"), { recursive: true });
     const layout = path.join(copy, "src", "app", "[locale]", "layout.tsx");
     const text = fs.readFileSync(layout, "utf8");
     if (

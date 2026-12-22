@@ -1,0 +1,227 @@
+/**
+ * COMVI-282: `<LocaleParams value>` around a switcher. The values are there during the render: in
+ * the server HTML and in the hydrating render. They are for the pages that have the parameters it was
+ * mounted with: Next keeps a parallel route's old content on screen, and refreshes it, on a page
+ * without a file for the slot. `usePathname` here is REACTIVE (subscribed), as Next's is.
+ */
+import React, { StrictMode, useSyncExternalStore } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { payloadFor } from "./helpers/payload";
+
+import { RoutedProvider as I18nProvider } from "../src/routing/Boundary";
+import { useSwitchLocalePath } from "../src/navigation";
+import { LocaleParams } from "../src/navigationExtras";
+import type { RoutingConfig } from "../src/routing/types";
+
+const nav = vi.hoisted(() => {
+  let pathname = "/blog/hello";
+  const listeners = new Set<() => void>();
+  return {
+    get: () => pathname,
+    go: (p: string) => {
+      pathname = p;
+      for (const l of listeners) l();
+    },
+    subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+  };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => useSyncExternalStore(nav.subscribe, nav.get, nav.get),
+  useRouter: () => ({}),
+}));
+
+const MAP: RoutingConfig = {
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  pathnames: {
+    "/blog/[slug]": { de: "/artikel/[slug]" },
+    "/blog/[slug]/comments/[id]": { de: "/artikel/[slug]/kommentare/[id]" },
+    "/about": {},
+  },
+};
+const de = (slug: string) => ({ de: { slug } });
+function Switch({ id = "in" }: { id?: string }) {
+  return <span data-testid={id}>{useSwitchLocalePath()("de")}</span>;
+}
+const wrap = (children: React.ReactNode) => (
+  <I18nProvider payload={payloadFor("en")} routing={MAP}>
+    {children}
+  </I18nProvider>
+);
+const shown = (id: string) => screen.getByTestId(id).textContent;
+
+describe("<LocaleParams value> around a switcher", () => {
+  afterEach(() => {
+    act(() => nav.go("/blog/hello"));
+    vi.restoreAllMocks();
+  });
+
+  it("the server HTML has the translated slug, and it hydrates without a mismatch", async () => {
+    const tree = wrap(
+      <LocaleParams value={de("hallo")}>
+        <Switch />
+      </LocaleParams>,
+    );
+    const html = renderToString(tree);
+    expect(html).toContain("/de/artikel/hallo");
+    const error = vi.spyOn(console, "error");
+    const recovered = vi.fn();
+    const box = document.body.appendChild(document.createElement("div"));
+    box.innerHTML = html;
+    const root = hydrateRoot(box, tree, { onRecoverableError: recovered });
+    await act(async () => {});
+    expect(box.textContent).toBe("/de/artikel/hallo");
+    expect(recovered).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    act(() => root.unmount());
+    box.remove();
+  });
+
+  it("a switcher outside it gets the values after hydration, as without children", () => {
+    const tree = wrap(
+      <>
+        <Switch id="out" />
+        <LocaleParams value={de("hallo")}>
+          <Switch />
+        </LocaleParams>
+      </>,
+    );
+    expect(renderToString(tree)).toMatch(/"out"[^>]*>\/de\/artikel\/hello</);
+    render(<StrictMode>{tree}</StrictMode>);
+    expect(shown("out")).toBe("/de/artikel/hallo");
+    expect(shown("in")).toBe("/de/artikel/hallo");
+  });
+
+  it("kept on another page: its values are not used there, new ones of a refresh included; back, they are", () => {
+    const tree = (slug: string) =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de(slug)}>
+            <Switch />
+          </LocaleParams>
+        </>,
+      );
+    const { rerender } = render(tree("hallo"));
+    act(() => nav.go("/blog/other"));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/other", "/de/artikel/other"]);
+    // router.refresh() renders the kept slot again, with its own page's new data
+    rerender(tree("hallo-2"));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/other", "/de/artikel/other"]);
+    // a page without that parameter: no development error for values that are not its own
+    act(() => nav.go("/about"));
+    expect([shown("in"), shown("out")]).toEqual(["/de/about", "/de/about"]);
+    act(() => nav.go("/blog/hello"));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo-2", "/de/artikel/hallo-2"]);
+  });
+
+  it("away and back with the same value: a switcher outside has the values again", () => {
+    render(
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de("hallo")}>
+            <Switch />
+          </LocaleParams>
+        </>,
+      ),
+    );
+    act(() => nav.go("/blog/other"));
+    expect(shown("out")).toBe("/de/artikel/other");
+    act(() => nav.go("/blog/hello"));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo", "/de/artikel/hallo"]);
+  });
+
+  it("in a layout of the page's segment: the pages under it keep the values, whichever came first", () => {
+    for (const urls of [
+      ["/blog/hello", "/blog/hello/comments/5"],
+      ["/blog/hello/comments/5", "/blog/hello"],
+    ]) {
+      act(() => nav.go(urls[0]!));
+      const { unmount } = render(
+        wrap(
+          <>
+            <Switch id="out" />
+            <LocaleParams value={de("hallo")}>
+              <Switch />
+            </LocaleParams>
+          </>,
+        ),
+      );
+      for (const url of urls) {
+        act(() => nav.go(url));
+        const want = url
+          .replace("/blog/hello", "/de/artikel/hallo")
+          .replace("comments", "kommentare");
+        expect([shown("in"), shown("out")]).toEqual([want, want]);
+      }
+      unmount();
+    }
+  });
+
+  it("values that come later, and a locale added to them, reach the switchers", () => {
+    const tree = (value: Record<string, { slug: string }> | undefined) =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={value}>
+            <Switch />
+          </LocaleParams>
+        </>,
+      );
+    const { rerender } = render(tree(undefined));
+    expect(shown("in")).toBe("/de/artikel/hello");
+    rerender(tree(de("hallo")));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo", "/de/artikel/hallo"]);
+    rerender(tree({ en: { slug: "hello" }, de: { slug: "hallo" } }));
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/hallo", "/de/artikel/hallo"]);
+  });
+
+  it("a kept one leaves the values the page on screen gave", () => {
+    const tree = (page: React.ReactNode) =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de("hallo")}>
+            <Switch />
+          </LocaleParams>
+          {page}
+        </>,
+      );
+    const { rerender } = render(tree(null));
+    act(() => nav.go("/blog/other"));
+    rerender(tree(<LocaleParams value={de("andere")} />));
+    // The kept one's own switcher has no values of its own here: the page's reach it.
+    expect([shown("in"), shown("out")]).toEqual(["/de/artikel/andere", "/de/artikel/andere"]);
+  });
+
+  it("`null` or `undefined` keeps the slug on screen", () => {
+    for (const value of [null, undefined]) {
+      const { unmount } = render(
+        wrap(
+          <LocaleParams value={value}>
+            <Switch />
+          </LocaleParams>,
+        ),
+      );
+      expect(shown("in")).toBe("/de/artikel/hello");
+      unmount();
+    }
+  });
+
+  it("development: a name the page does not have is an error where it is given", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      render(
+        wrap(
+          <LocaleParams value={{ de: { slgu: "x" } }}>
+            <Switch />
+          </LocaleParams>,
+        ),
+      ),
+    ).toThrow(/slgu/);
+  });
+});

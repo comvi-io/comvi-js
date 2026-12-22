@@ -41,6 +41,11 @@ export const routing = defineRouting({
     "/outside": false,
     "/p/only": { de: false, fr: "/p/seulement" },
     "/p/post/[slug]": { de: "/p/beitrag/[slug]" },
+    // COMVI-282: a header's switcher in a parallel route, inside `<LocaleParams>`.
+    "/e": {},
+    "/e/entry/[slug]": { de: "/e/eintrag/[slug]" },
+    "/e/tag/[slug]": { de: "/e/stichwort/[slug]" },
+    "/e/plain": {},
     // The client's cookie rule (a navigation between two locales of one page is a switch): a
     // page without a German URL whose slug the page translates, and a page switched off in the
     // default locale (a visitor-dependent 404 under `redirectOn: "all"`, never publicly cached).

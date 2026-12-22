@@ -1745,3 +1745,96 @@ test("the first render at /en/admin (as-needed) under a History API wrapper inst
     true,
   );
 });
+
+// ---------------------------------------------------------------------------------------------
+// COMVI-282: `<LocaleParams value>` around a switcher on `/e/entry/[slug]` (`hello` / `hallo` /
+// `bonjour`): the header's switcher is the parallel route `@switcher` of a layout, the page has
+// its own. Both have the translated slug in the server HTML. The slot's `[...page]` file is the
+// switcher of `/e/plain` and `/e/tag/[slug]`.
+// ---------------------------------------------------------------------------------------------
+
+const hrefOf = (html: string, id: string) => {
+  const tag = new RegExp(`<a\\b[^>]*data-testid="${id}"[^>]*>`).exec(markup(html))?.[0] ?? "";
+  return /\shref="([^"]*)"/.exec(tag)?.[1];
+};
+const cmsOf = async (baseURL: string): Promise<{ asked: Record<string, number> }> =>
+  (await fetch(new URL("/api/entries", baseURL))).json();
+
+test("13h: <LocaleParams> around a switcher: the header's and the page's own have the translated slug in the server HTML, with one request per page", async ({
+  baseURL,
+}) => {
+  for (const [url, slug, en, de] of [
+    ["/e/entry/hello", "hello", "/e/entry/hello", "/de/e/eintrag/hallo"],
+    ["/de/e/eintrag/welt", "welt", "/en/e/entry/world", "/de/e/eintrag/welt"],
+  ] as const) {
+    const before = (await cmsOf(baseURL!)).asked[slug] ?? 0;
+    const { text: html } = await rawGet(baseURL!, url, KINDS.document);
+    for (const id of ["head", "body"])
+      expect([url, id, hrefOf(html, `${id}-en`), hrefOf(html, `${id}-de`)]).toEqual([
+        url,
+        id,
+        en,
+        de,
+      ]);
+    expect(((await cmsOf(baseURL!)).asked[slug] ?? 0) - before).toBe(1);
+  }
+  // An unknown entry is still the page's 404.
+  expect((await fetch(new URL("/e/entry/none", baseURL))).status).toBeLessThan(500);
+});
+
+test("13i: the slot's switcher across client navigations: another entry, pages without values, a refresh, Back into the layout, an entry that answers late, the switch", async ({
+  page,
+}) => {
+  const head = (l: string) => text(page, `head-${l}`);
+  const title = (t: string) => expect(text(page, "entry-title")).toHaveText(t);
+  await page.goto("/e/entry/hello");
+  await hydrated(page);
+  await expect(head("de")).toHaveAttribute("href", "/de/e/eintrag/hallo");
+  await text(page, "go-world").click();
+  await title("world");
+  await expect(head("de")).toHaveAttribute("href", "/de/e/eintrag/welt");
+  await text(page, "go-plain").click();
+  await title("plain");
+  await expect(head("de")).toHaveAttribute("href", "/de/e/plain");
+  await page.goBack();
+  await title("world");
+  await expect(head("de")).toHaveAttribute("href", "/de/e/eintrag/welt");
+  // A page with a parameter of the same name, refreshed, then left and opened again with Back:
+  // the layout and its slot mount anew there.
+  await text(page, "go-tag").click();
+  await title("tag");
+  await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
+  await text(page, "refresh").click();
+  await page.waitForTimeout(500);
+  await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
+  await text(page, "go-away").click();
+  await expect(page).toHaveURL(/\/p\/about$/);
+  await page.goBack();
+  await title("tag");
+  await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
+  // An entry whose data come after the visitor has gone on.
+  await text(page, "go-late").click();
+  await text(page, "go-tag").click();
+  await title("tag");
+  await page.waitForTimeout(2500);
+  await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
+  // The section's home page, the same two ways.
+  await text(page, "go-home").click();
+  await title("home");
+  await expect(head("de")).toHaveAttribute("href", "/de/e");
+  await text(page, "go-world").click();
+  await title("world");
+  await text(page, "go-home").click();
+  await title("home");
+  await text(page, "go-away").click();
+  await expect(page).toHaveURL(/\/p\/about$/);
+  await page.goBack();
+  await title("home");
+  await expect(head("de")).toHaveAttribute("href", "/de/e");
+  await page.goto("/e/entry/hello");
+  await hydrated(page);
+  await head("de").click();
+  await expect(page).toHaveURL(/\/de\/e\/eintrag\/hallo$/);
+  await title("hallo");
+  await expect(head("en")).toHaveAttribute("href", "/en/e/entry/hello");
+});

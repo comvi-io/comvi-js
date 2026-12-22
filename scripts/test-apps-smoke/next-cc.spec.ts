@@ -203,3 +203,15 @@ test("the first render at /en/sc (as-needed) under a History API wrapper install
     true,
   );
 });
+
+test("<LocaleParams> around a layout's switcher: the translated slug after hydration, without a console error; the switch opens the page", async ({
+  page,
+}) => {
+  await page.goto("/guide/start");
+  await expect(page.locator("html[data-hydrated]")).toHaveCount(1);
+  await expect(visible(page, "guide-uk")).toHaveAttribute("href", "/uk/guide/pochatok");
+  await visible(page, "guide-uk").click();
+  await expect(page).toHaveURL(/\/uk\/guide\/pochatok$/);
+  await expect(visible(page, "guide")).toHaveText("pochatok");
+  await expect(visible(page, "guide-en")).toHaveAttribute("href", "/en/guide/start");
+});
