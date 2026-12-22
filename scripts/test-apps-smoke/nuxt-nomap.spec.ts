@@ -33,6 +33,13 @@ test("M2: in a browser: the layout's switch after hydration, the switch lands, a
   await expect(page.getByTestId("switch-uk")).toHaveAttribute("href", "/uk/post/other");
 });
 
+test("M3: `definePageMeta({ localeParams })` without a map: the layout's switch in the server HTML", async () => {
+  const { html } = await enter("/entry/hello");
+  expect(html).toMatch(
+    /data-testid="switch-de"[^>]*href="\/de\/entry\/hallo"|href="\/de\/entry\/hallo"[^>]*data-testid="switch-de"/,
+  );
+});
+
 test("D1 (5.12): no code of comvi.domains or comvi.alternateLinks in the client or server build", () => {
   expectNoD1Code(process.env.E2E_APP_DIR!);
 });

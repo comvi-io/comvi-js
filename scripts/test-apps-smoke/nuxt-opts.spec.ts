@@ -23,6 +23,14 @@ test("O2: the definePageMeta page in the browser: a switch keeps its path", asyn
   await expect(page.getByTestId("switch-uk")).toHaveAttribute("href", "/uk/meta-page");
 });
 
+test("O2b: `definePageMeta({ localeParams })` on a route rendered in the browser only: the function runs on the first load", async ({
+  page,
+}) => {
+  await page.goto("/entry/world");
+  await expect(page.getByTestId("entry-title")).toBeVisible();
+  await expect(page.getByTestId("switch-uk")).toHaveAttribute("href", "/uk/entry/svit");
+});
+
 const MOCK = process.env.E2E_MOCK_URL!;
 const mock = (route: string, body?: unknown) =>
   fetch(

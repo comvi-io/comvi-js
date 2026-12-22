@@ -18,7 +18,8 @@ import { splitPathAndSuffix } from "./utils/locale-path";
 import { slugOf } from "#build/comvi.pathnames";
 import { useRouting } from "./utils/routing";
 import type { LocaleOnApp } from "./utils/locale";
-import { hasPrefixes } from "./_vendor/locale-routing";
+import { hasPrefixes, type LocaleParams } from "./_vendor/locale-routing";
+import type { RouteLocationNormalized } from "vue-router";
 import { isExternalTarget } from "./utils/locale-path";
 import { useSwitchPath } from "./composables/useSwitchLocalePath";
 import { routing as baked } from "#build/comvi.routing";
@@ -213,5 +214,25 @@ declare module "#app" {
   interface NuxtApp {
     /** The app's i18n instance (`@comvi/vue`'s); outside a component, it holds nothing. */
     $i18n: VueI18n;
+  }
+  interface PageMeta {
+    /**
+     * The page's parameter values per locale, decoded (`{ de: { slug: "hallo" } }`), or a promise
+     * of them: `useSwitchLocalePath()`, `<NuxtLinkLocale locale>` and `useLocaleHead()` use them
+     * on this page, wherever they are rendered. It runs before the page renders (as `validate`,
+     * before the page's own middleware), so the server HTML has them; a composable works in it.
+     * `null` or `undefined` keeps the values on screen. A nested page without its own inherits
+     * its parent's.
+     *
+     * @example
+     * ```ts
+     * definePageMeta({
+     *   localeParams: async (route) => (await usePost(String(route.params.slug))).data.value?.slugs,
+     * })
+     * ```
+     */
+    localeParams?: (
+      route: RouteLocationNormalized,
+    ) => LocaleParams | null | undefined | Promise<LocaleParams | null | undefined>;
   }
 }

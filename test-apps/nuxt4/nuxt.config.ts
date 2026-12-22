@@ -127,7 +127,13 @@ export default defineNuxtConfig({
         "/cached": { swr: 60 },
         "/uk/cached": { isr: 60 },
         // comvi-e2e (the `*-opts` stands): one route rendered in the browser only
-        ...(OPTS ? { "/plurals": { ssr: false }, "/de/plurals": { ssr: false } } : {}),
+        ...(OPTS
+          ? {
+              "/plurals": { ssr: false },
+              "/de/plurals": { ssr: false },
+              "/entry/world": { ssr: false },
+            }
+          : {}),
       },
   vite: {
     plugins: [tailwindVitePlugin],
@@ -190,6 +196,8 @@ export default defineNuxtConfig({
             "/blog/[slug]": { de: "/artikel/[slug]", fr: "/artikel/[slug]" },
             "/internal": false,
             "/post/[slug]": { de: "/beitrag/[slug]" },
+            // COMVI-12: values from `definePageMeta({ localeParams })`.
+            "/entry/[slug]": { de: "/eintrag/[slug]" },
             // A nested layout with its index page, translated (review R2d B1).
             "/ops": { de: "/betrieb" },
             "/ops/logs": { de: "/betrieb/protokolle" },
@@ -211,6 +219,8 @@ export default defineNuxtConfig({
             "/internal": false,
             "/promo": { de: false, uk: "/akciya" },
             "/post/[slug]": { de: "/beitrag/[slug]" },
+            // COMVI-12: values from `definePageMeta({ localeParams })`.
+            "/entry/[slug]": { de: "/eintrag/[slug]" },
             // Fix S7: a section with a nested layout, out of i18n whole.
             "/ops": false,
             "/ops/logs": false,

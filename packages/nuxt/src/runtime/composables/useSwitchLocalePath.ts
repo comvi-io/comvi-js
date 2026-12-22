@@ -1,6 +1,6 @@
 import { useRoute, useRouter } from "#app";
 import { splitPathAndSuffix, setQueryParamInSuffix, switchPath } from "../utils/locale-path";
-import { isMapped, routeNameIn, routeUrl } from "#build/comvi.pathnames";
+import { isMapped, routeUrl } from "#build/comvi.pathnames";
 import { useLocale } from "../utils/locale";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { useRouting } from "../utils/routing";
@@ -76,9 +76,7 @@ export function useSwitchPath() {
     const sw = locale !== current.value;
     const values = currentParams(at);
     // A page off the map: its values merged over its params, through the router.
-    const off = isMapped(at)
-      ? undefined
-      : offMapPath(router, at, locale, values, settings, (n, l) => routeNameIn(n, l, settings));
+    const off = isMapped(at) ? undefined : offMapPath(router, at, locale, values, settings);
     const localizedPath =
       off === undefined
         ? routeUrl(at, pathname, locale, settings, sw, values)

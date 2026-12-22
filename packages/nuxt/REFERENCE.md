@@ -657,12 +657,67 @@ of it left out of the list (or listed with locale paths) stops the build (`false
 `localePrefix: "never"` a locale cannot be `false` (`unprefixed_false`): one URL serves every
 locale.
 
-### Translated parameter values: `useLocaleParams`
+### Translated parameter values: `definePageMeta({ localeParams })`
 
-A page whose params differ by locale (a slug from a CMS) names them with `useLocaleParams()`; the
-language switch, a `<NuxtLinkLocale locale>` link to the page and hreflang use them. Any page
+A page whose params differ by locale (a slug from a CMS) names them in `localeParams`, a function
+of the route in `definePageMeta()`. Comvi calls it before the page renders, so every language
+switch (in the page, a layout or `app.vue`), `<NuxtLinkLocale locale>` to the page and hreflang
+have the translated URL in the server HTML, streamed and prerendered pages included. Any page
 works, in an app with or without `pathnames`: off the map the locale's values replace the route's
 params by name and the router builds the URL.
+
+The page and the function read one entry, so give them one composable: `useAsyncData()` with a key
+asks once, and `getCachedData` hands the page what the function has loaded (its third argument
+needs Nuxt 3.17 or later).
+
+```ts title="app/composables/usePost.ts" check=skip:nuxt-auto-imports
+export const usePost = (slug: string) =>
+  useAsyncData(`post:${slug}`, () => $fetch(`/api/posts/${slug}`), {
+    // The first call of a key asks; the next ones read its answer. `refresh()` asks again.
+    getCachedData: (key, nuxtApp, ctx) =>
+      !ctx?.cause || ctx.cause === "initial"
+        ? (nuxtApp.payload.data[key] ?? nuxtApp.static.data[key])
+        : undefined,
+  });
+```
+
+```vue title="app/pages/posts/[slug].vue" check=skip:nuxt-auto-imports
+<script setup lang="ts">
+definePageMeta({
+  // { en: { slug: "hello" }, de: { slug: "hallo" }, uk: { slug: "pryvit" } }
+  localeParams: async (route) => (await usePost(String(route.params.slug))).data.value?.slugs,
+});
+const { data: post } = await usePost(String(useRoute().params.slug));
+</script>
+
+<template>
+  <h1>{{ post?.title }}</h1>
+</template>
+```
+
+The switch itself is the usual `useSwitchLocalePath()`, anywhere in the app. The function:
+
+- runs on the server for a page rendered there, and in the browser on a navigation to the page.
+  Hydration, a change of the query or the hash alone, and a prerendered or cached page's payload
+  reuse its values;
+- can return the values or a promise of them; `null` or `undefined` keeps the slug on screen;
+- runs before the page's own route middleware, so an entry behind a login needs its check in the
+  API; the navigation waits for it, so its time adds to the time to the first byte;
+- can use Nuxt's composables, like a route middleware. It is moved out of the page's
+  `<script setup>`, so it cannot use the variables of the setup;
+- if it throws, the error is logged and the page renders without the values. In development a value
+  the page cannot use fails the navigation with the `param_*` errors below.
+
+The values are the ones of the navigation: after `refresh()` with changed slugs the switch follows
+at the next navigation to the page. With the `getCachedData` above, a page opened again in the same
+tab shows its first answer until `refresh()`.
+
+The values of `localeParams` win over `useLocaleParams()` on that page, and a nested page's
+`localeParams` replaces its parent's.
+
+#### `useLocaleParams()`: values a component knows
+
+For values only a component has, call `useLocaleParams()` in its setup:
 
 ```vue title="app/pages/blog/[slug].vue"
 <script setup lang="ts">
@@ -688,7 +743,8 @@ that page does not have is ignored (give a layout a getter). On the server they 
 request.
 Limit: a switch rendered before the page's `<script setup>` runs (one in `app.vue` or a
 layout) has the slug on screen in the server HTML, and the translated slug once the page has
-hydrated. A switch inside the page, and hreflang, have it in the server HTML.
+hydrated; `definePageMeta({ localeParams })` has it in both. A switch inside the page, and
+hreflang, have it in the server HTML either way.
 
 ### `localePrefix: "never"`
 

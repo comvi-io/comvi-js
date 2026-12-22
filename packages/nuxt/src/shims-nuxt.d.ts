@@ -57,6 +57,7 @@ declare module "#app" {
     hook(name: string, callback: (...args: unknown[]) => unknown): void;
     $i18n: import("@comvi/vue").VueI18n;
     isHydrating?: boolean;
+    runWithContext<T>(fn: () => T): T;
     [key: string]: unknown;
   }
 
@@ -82,6 +83,8 @@ declare module "#app" {
     name: string,
     options?: Record<string, unknown>,
   ): import("vue").Ref<T | null | undefined>;
+  /** The payload Nuxt extracted for a prerendered (or cached) page; `null` for any other. */
+  export function loadPayload(url: string): Promise<Record<string, unknown> | null>;
   export function useNuxtApp(): NuxtApp;
   export function useRequestHeaders(names?: string[]): Record<string, string | undefined>;
   export function navigateTo(
