@@ -146,9 +146,12 @@ function random(seed: number) {
   };
 }
 
+const BATCHES = Array.from({ length: 15 }, (_, i) => 1 + i * 10);
+
 describe.each([false, true])("strict mode %s", (strict) => {
-  it("every switcher follows the rule after every step", () => {
-    for (let seed = 1; seed <= 150; seed++) {
+  // In small batches: one test of all of them is slow on a busy machine
+  it.each(BATCHES)("every switcher follows the rule after every step: seeds from %i", (first) => {
+    for (let seed = first; seed < first + 10; seed++) {
       const pick = random(seed);
       const state = new Map<Id, Mounted>();
       let url = URLS[0]!;
