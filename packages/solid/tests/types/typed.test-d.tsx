@@ -13,6 +13,7 @@ import {
   type Tag,
   type NsArg,
   type TagComponent,
+  type TComponent,
   type UseI18n,
   type I18nProviderProps,
 } from "./lib";
@@ -173,3 +174,14 @@ export const sameChildren: Same<I18nProviderProps["children"], JSX.Element | und
 export const sameLoading: Same<I18nProviderProps["loading"], JSX.Element | undefined> = true;
 export const sameProvider: Same<ReturnType<typeof I18nProvider>, JSX.Element> = true;
 export const sameAlias: Same<ReturnType<typeof createComponent>, JSX.Element> = true;
+
+// A wrapper generic over the key cannot pass a `components` map on: which tags the message has is
+// not known there. One generic over nothing can, and so can a wrapper typed as `<T>` itself.
+export const Rich = <K extends "terms" | "title">(p: { k: K; map: typeof open }) => (
+  // @ts-expect-error the map of a generic key
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichTerms = (p: { k: "terms" | "title"; map: typeof open }) => (
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichT: TComponent = (p) => <T {...p} />;

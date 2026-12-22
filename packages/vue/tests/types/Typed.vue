@@ -87,6 +87,8 @@ const tag = "link" as string;
   <T i18n-key="terms" :components="open" />
   <!-- A slot whose name is known at run time only is not checked, nor is a missing one. -->
   <T i18n-key="terms"><template #[tag]>x</template></T>
+  <!-- Vue takes a listener on any component. -->
+  <T i18n-key="terms" @vue:mounted="() => {}" @click="() => {}" />
   <T i18n-key="terms" />
   <!-- @vue-expect-error a key of another namespace -->
   <T i18n-key="cart.title" :count="1" />

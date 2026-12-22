@@ -339,12 +339,14 @@ type TagMap<P, C> = [C] extends [never]
 /**
  * What a `<T>` returns: `Out`, and for a binding whose tags render through slots (`SP`: what a
  * slot receives; Vue) the slots the message has, in the member vue-tsc reads them from. It is
- * a type only. A key typo leaves the slots open.
+ * a type only. `props` is there because vue-tsc then looks a listener (`@vue:mounted`) up in it
+ * too, and errs on every listener when it is missing. A key typo leaves the slots open.
  */
 type OutWithSlots<P, Out, SP> = [SP] extends [never]
   ? Out
   : Out & {
       __ctx?: {
+        props?: any;
         slots: [P] extends [never]
           ? {}
           : [P] extends [NotAKey]

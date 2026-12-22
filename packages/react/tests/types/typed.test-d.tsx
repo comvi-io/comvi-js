@@ -14,6 +14,7 @@ import {
   type Tag,
   type NsArg,
   type TagComponent,
+  type TComponent,
   type UseI18n,
 } from "./lib";
 // @ts-expect-error -- not a public name: no prop or option takes it (release review R)
@@ -188,3 +189,14 @@ export const sameBound: Equal<UseI18n<"shop">["T"], BoundTFor<"shop", ReactNode,
 /** `true` only when A and B are the same type (not merely assignable either way). */
 type Same<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
+
+// A wrapper generic over the key cannot pass a `components` map on: which tags the message has is
+// not known there. One generic over nothing can, and so can a wrapper typed as `<T>` itself.
+export const Rich = <K extends "terms" | "title">(p: { k: K; map: typeof open }) => (
+  // @ts-expect-error the map of a generic key
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichTerms = (p: { k: "terms" | "title"; map: typeof open }) => (
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichT: TComponent = (p) => <T {...p} />;
