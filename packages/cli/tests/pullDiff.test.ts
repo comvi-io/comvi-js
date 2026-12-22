@@ -101,6 +101,19 @@ describe("pull --dry-run", () => {
     expect(output.log).toContain(`  ${join(localesDir, "de.json")} (new, 1 key)`);
   });
 
+  it("with --empty-dir, does not list an unchanged file as removed", async () => {
+    await writeLocal("de.json", { greeting: "Hallo" });
+    await writeLocal("fr.json", { greeting: "Bonjour" });
+    await writeLocal("en.json", { greeting: "Hi" });
+
+    expect(await pull(["--empty-dir", "--dry-run"])).toBe(0);
+
+    expect(output.log).toContain("\n🗑️  [dry-run] Would remove 1 file:");
+    expect(output.log).toContain(`  ${join(localesDir, "en.json")}`);
+    expect(output.log).not.toContain(`  ${join(localesDir, "de.json")}`);
+    expect(output.log).toContain(`  ${join(localesDir, "de.json")} (unchanged)`);
+  });
+
   it("does not fail on a local file it cannot parse", async () => {
     await fs.mkdir(localesDir, { recursive: true });
     await fs.writeFile(join(localesDir, "en.json"), "{ not json");

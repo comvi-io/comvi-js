@@ -171,6 +171,32 @@ describe("mergeMissing", () => {
     });
   });
 
+  it.each([
+    [
+      "a string in the deepest group blocks the key",
+      { a: { z: "Z" }, "a.b": { c: "C" } },
+      "a.b.c.d",
+      { a: { z: "Z", b: { c: { d: "Neu" } } }, "a.b": { c: "C" } },
+    ],
+    [
+      "a group in the deepest group has the key's name",
+      { nav: { home: "H" }, "nav.menu": { open: { x: "X" } } },
+      "nav.menu.open",
+      { nav: { home: "H", menu: { open: "Neu" } }, "nav.menu": { open: { x: "X" } } },
+    ],
+  ])("%s → the next group with room gets it", async (_why, before, key, expected) => {
+    await write("common/en.json", { [key]: "New" });
+    await write("common/de.json", before);
+
+    const report = await merge({
+      source: { common: { [key]: "New" } },
+      targets: { de: { common: { [key]: "Neu" } } },
+    });
+
+    expect(await read("common/de.json")).toEqual(expected);
+    expect(report.files[0]).toMatchObject({ filled: [key], collisions: [], missing: [] });
+  });
+
   it("gives a new file the shape of the source file", async () => {
     await write("common/en.json", { nav: { home: "Home" } });
     await write("admin/en.json", { "panel.title": "Panel" });

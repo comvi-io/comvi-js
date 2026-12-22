@@ -147,18 +147,23 @@ export function createPullCommand(): Command {
         };
 
         if (options.dryRun) {
+          const diffs = await sync.diffPull(translations, { defaultNamespace });
+          const unchanged = diffs
+            .filter(({ status }) => status === "unchanged")
+            .map(({ filePath }) => filePath);
           if (emptyDir) {
-            const removable = await sync.previewClear(scope);
+            const removable = await sync.previewClear({
+              ...scope,
+              keep: [...(scope.keep ?? []), ...unchanged],
+            });
             console.log(`\n🗑️  [dry-run] Would remove ${counted(removable.length, "file")}:`);
             for (const file of removable) {
               console.log(`  ${file}`);
             }
           }
-          const diffs = await sync.diffPull(translations, { defaultNamespace });
-          const unchanged = diffs.filter(({ status }) => status === "unchanged").length;
           console.log(
-            `\n✓ [dry-run] Would write ${counted(diffs.length - unchanged, "file")}` +
-              `${unchanged > 0 ? `, ${unchanged} unchanged` : ""}:`,
+            `\n✓ [dry-run] Would write ${counted(diffs.length - unchanged.length, "file")}` +
+              `${unchanged.length > 0 ? `, ${unchanged.length} unchanged` : ""}:`,
           );
           for (const diff of diffs) {
             console.log(`  ${diff.filePath} (${describeFileDiff(diff)})`);

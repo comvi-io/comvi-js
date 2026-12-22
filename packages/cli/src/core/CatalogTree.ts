@@ -130,47 +130,59 @@ export function mirrorCatalog(root: Group, catalog: Record<string, string>): voi
   };
   visit(root, "");
 
-  for (const key of added) addKey(root, key, catalog[key]!, nested);
+  const moved: Moved = new Map();
+  for (const key of added) addKey(root, key, catalog[key]!, nested, moved);
+  if (moved.size > 0) insertMoved(root, moved);
 }
+
+/** The strings of each group a string replaced, by the name of that group. */
+type Moved = Map<string, Array<[string, Entry]>>;
 
 /**
  * A key that cannot nest, because a string is on its path or a group is where it goes, is
  * written dotted in the deepest group with room for it.
  */
-function addKey(root: Group, key: string, value: string, nested: boolean): void {
+function addKey(root: Group, key: string, value: string, nested: boolean, moved: Moved): void {
   const places = placesFor(root, key);
   const { group, rest } = places[0]!;
-  if ((nested || group !== root) && !group.has(rest.split(".", 1)[0]!)) {
+  if (nested && !group.has(rest.split(".", 1)[0]!)) {
     setNested(group, rest, value);
     return;
   }
   const free = places.find((place) => !place.group.has(place.rest));
   if (free) setLeaf(free.group, free.rest, value);
-  else replaceGroup(root, key, value);
+  else replaceGroup(root, key, value, moved);
 }
 
-/** Put a string where `holder` has a group; the group's keys follow it, dotted. */
-function replaceGroup(holder: Group, prop: string, value: string): void {
-  const moved: Array<[string, Entry]> = [];
-  const collect = (group: Group, prefix: string) => {
-    for (const [name, entry] of group) {
-      if (isGroup(entry.value)) collect(entry.value, `${prefix}${name}.`);
-      else moved.push([prefix + name, entry]);
+/**
+ * Put a string where `root` has a group. The group's strings go to `moved`, under their dotted
+ * names, for `insertMoved` to place after it.
+ */
+function replaceGroup(root: Group, prop: string, value: string, moved: Moved): void {
+  const entry = root.get(prop)!;
+  const group = entry.value as Group;
+  const strings: Array<[string, Entry]> = [];
+  setValue(entry, value);
+  moved.set(prop, strings);
+
+  const collect = (from: Group, prefix: string) => {
+    for (const [name, child] of from) {
+      const key = prefix + name;
+      if (isGroup(child.value)) collect(child.value, `${key}.`);
+      // `{ "a": { "b": … }, "a.b": { … } }`: that group gives way in the same manner.
+      else if (root.has(key)) replaceGroup(root, key, child.value as string, moved);
+      else strings.push([key, { ...child, name: JSON.stringify(key) }]);
     }
   };
-  collect(holder.get(prop)!.value as Group, `${prop}.`);
-  // `{ "a": { "b": … }, "a.b": { … } }`: that group gives way in the same manner.
-  const blocked = new Map(moved.filter(([key]) => holder.has(key)));
+  collect(group, `${prop}.`);
+}
 
-  const entries = [...holder];
-  holder.clear();
-  for (const [name, entry] of entries) {
-    holder.set(name, entry);
-    if (name !== prop) continue;
-    setValue(entry, value);
-    for (const [key, leaf] of moved) {
-      if (!blocked.has(key)) holder.set(key, { ...leaf, name: JSON.stringify(key) });
-    }
+/** One pass for every replaced group: a `Map` has no insertion in the middle. */
+function insertMoved(root: Group, moved: Moved): void {
+  const entries = [...root];
+  root.clear();
+  for (const [prop, entry] of entries) {
+    root.set(prop, entry);
+    for (const [key, string] of moved.get(prop) ?? []) root.set(key, string);
   }
-  for (const [key, leaf] of blocked) replaceGroup(holder, key, leaf.value as string);
 }

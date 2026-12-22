@@ -36,6 +36,12 @@ function read(relativePath: string): Promise<string> {
   return fs.readFile(join(dir, relativePath), "utf-8");
 }
 
+/** What a rewrite changes even when the bytes are equal: the inode and the modification time. */
+async function identity(relativePath: string): Promise<{ ino: bigint; mtimeNs: bigint }> {
+  const { ino, mtimeNs } = await fs.stat(join(dir, relativePath), { bigint: true });
+  return { ino, mtimeNs };
+}
+
 /** The response of the platform: locale → flat catalog of the namespace `common`. */
 function response(catalogs: Record<string, Record<string, string>>) {
   return {
@@ -158,6 +164,12 @@ describe("pull drops the keys the platform does not have", () => {
     );
 
     expect(after).toBe(json({ a: "A", nav: { home: "Home" } }));
+  });
+
+  it("keeps a group that was empty before", async () => {
+    const after = await pullOver(json({ a: "A", later: {}, gone: "x" }), { a: "A2" });
+
+    expect(after).toBe(json({ a: "A2", later: {} }));
   });
 
   it("an empty catalog → an empty object", async () => {
@@ -285,20 +297,68 @@ describe("pull of equal content", () => {
     expect(result).toMatchObject({ filesWritten: 0, filesUnchanged: 1 });
   });
 
-  it("through a clear, which removes the file first → the bytes stay", async () => {
-    const text = '{ "nav": { "home": "Home" }, "a": "A" }';
-    await write("common/en.json", text);
-    await write("common/de.json", json({ nav: { home: "Alt" }, a: "A" }));
-    vi.spyOn(process, "cwd").mockReturnValue(dirname(dir));
+  it("→ the file is not rewritten", async () => {
+    await write("common/en.json", json({ a: "A" }));
+    const before = await identity("common/en.json");
 
-    const result = await sync.replaceTranslations(
-      response({ en: { a: "A", "nav.home": "Home" }, de: { a: "A", "nav.home": "Start" } }),
-      {},
-    );
+    await pull({ en: { a: "A" }, de: { a: "A-de" } });
 
-    expect(await read("common/en.json")).toBe(text);
-    expect(await read("common/de.json")).toBe(json({ nav: { home: "Start" }, a: "A" }));
-    expect(result).toMatchObject({ filesWritten: 1, filesUnchanged: 1 });
+    expect(await identity("common/en.json")).toEqual(before);
+  });
+
+  describe("with a clear", () => {
+    const TEXT = '{ "nav": { "home": "Home" }, "a": "A" }';
+    const CATALOGS = { en: { a: "A", "nav.home": "Home" }, de: { a: "A", "nav.home": "Start" } };
+
+    beforeEach(async () => {
+      // A clear refuses a directory outside the working directory.
+      vi.spyOn(process, "cwd").mockReturnValue(dirname(dir));
+      await write("common/en.json", TEXT);
+      await write("common/de.json", json({ nav: { home: "Alt" }, a: "A" }));
+      await write("common/fr.json", json({ a: "A" }));
+    });
+
+    it("→ the file is neither removed nor rewritten, the others are", async () => {
+      const before = await identity("common/en.json");
+
+      const result = await sync.replaceTranslations(response(CATALOGS), {});
+
+      expect(await identity("common/en.json")).toEqual(before);
+      expect(await read("common/en.json")).toBe(TEXT);
+      expect(await read("common/de.json")).toBe(json({ nav: { home: "Start" }, a: "A" }));
+      await expect(read("common/fr.json")).rejects.toMatchObject({ code: "ENOENT" });
+      expect(result).toMatchObject({ filesWritten: 1, filesUnchanged: 1 });
+    });
+
+    it("that fails to write → the rollback does not rewrite the file", async () => {
+      const before = await identity("common/en.json");
+      const rename = fs.rename.bind(fs);
+      let failed = false;
+      vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+        if (!failed) {
+          failed = true;
+          throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        }
+        return rename(from, to);
+      });
+
+      await expect(sync.replaceTranslations(response(CATALOGS), {})).rejects.toThrow("ENOSPC");
+
+      expect(await identity("common/en.json")).toEqual(before);
+      expect(await read("common/de.json")).toBe(json({ nav: { home: "Alt" }, a: "A" }));
+      expect(await read("common/fr.json")).toBe(json({ a: "A" }));
+    });
+
+    it("that reaches the file under another path → the file stays", async () => {
+      // As on a case-insensitive disk, where Common/ and common/ are one directory.
+      await fs.rm(join(dir, "common/en.json"));
+      await write("shared/en.json", TEXT);
+      await fs.symlink(join(dir, "shared/en.json"), join(dir, "common/en.json"));
+
+      await sync.replaceTranslations(response(CATALOGS), {});
+
+      expect(await read("common/en.json")).toBe(TEXT);
+    });
   });
 });
 
@@ -367,4 +427,27 @@ describe("pull over a file it cannot read as a catalog", () => {
 
     expect(after).toBe('{\n  "nav.home": "Home",\n  "a": "A"\n}\n');
   });
+
+  it("beside a nested source file → still flat", async () => {
+    await write("common/en.json", json({ nav: { home: "Home" } }));
+    await write("common/de.json", "{ nope");
+
+    await pull({ de: { "nav.home": "Start" } }, "en");
+
+    expect(await read("common/de.json")).toBe(json({ "nav.home": "Start" }));
+  });
+
+  // Root reads any file, so the permission cannot make it unreadable there.
+  it.skipIf(process.getuid?.() === 0)(
+    "without read permission, beside a nested source file → still flat",
+    async () => {
+      await write("common/en.json", json({ nav: { home: "Home" } }));
+      await write("common/de.json", json({ nav: { home: "Alt" } }));
+      await fs.chmod(join(dir, "common/de.json"), 0o000);
+
+      await pull({ de: { "nav.home": "Start" } }, "en");
+
+      expect(await read("common/de.json")).toBe(json({ "nav.home": "Start" }));
+    },
+  );
 });

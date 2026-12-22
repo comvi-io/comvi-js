@@ -271,21 +271,21 @@ function indexLeaves(root: Group, filePath: string): Map<string, Entry> {
 }
 
 /**
- * Nest `key` along its dots, in the deepest group that is a prefix of it. An empty leaf on
- * the way gives way to an object; a non-empty leaf on the way, or an object where the value
- * goes, is a collision and nothing is changed.
+ * Nest `key` along its dots, in the deepest group with room that is a prefix of it. An empty
+ * leaf on the way gives way to an object; a non-empty leaf on the way, or an object where the
+ * value goes, leaves no room. When no group has room it is a collision and nothing is changed.
  */
 function placeNested(root: Group, key: string, value: string, leaves: Map<string, Entry>): boolean {
-  const { group, rest } = placesFor(root, key)[0]!;
-  const segment = rest.split(".", 1)[0]!;
-  const blocker = group.get(segment);
-  if (blocker) {
-    if (!isMissing(blocker.value)) return false;
+  for (const { group, rest } of placesFor(root, key)) {
+    const segment = rest.split(".", 1)[0]!;
+    const blocker = group.get(segment);
+    if (blocker && !isMissing(blocker.value)) continue;
     // The empty leaf is no longer a key of the file.
-    leaves.delete(key.slice(0, key.length - rest.length) + segment);
+    if (blocker) leaves.delete(key.slice(0, key.length - rest.length) + segment);
+    setNested(group, rest, value);
+    return true;
   }
-  setNested(group, rest, value);
-  return true;
+  return false;
 }
 
 async function sourcePath(options: MergeOptions, namespace: string): Promise<string> {

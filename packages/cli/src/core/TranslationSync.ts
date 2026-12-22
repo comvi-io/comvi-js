@@ -44,7 +44,10 @@ export interface ClearScope {
   locales?: string[];
   namespaces?: string[];
   defaultNamespace?: string;
-  /** Files never removed (absolute): a 0.7 root file the pull did not write. */
+  /**
+   * Files never removed (absolute): a 0.7 root file the pull did not write, a file that
+   * already holds its catalog.
+   */
   keep?: string[];
 }
 
@@ -54,13 +57,6 @@ interface PlannedWrite {
   namespace: string;
   filePath: string;
   catalog: Record<string, string>;
-}
-
-/** The text a planned file gets. */
-interface PlannedText {
-  text: string;
-  /** The file already holds the catalog: `text` is its own, byte for byte. */
-  unchanged: boolean;
 }
 
 /** What a pull would do to one file, key by key. */
@@ -107,21 +103,15 @@ export class TranslationSync {
     // the CLI refuses leaves nothing behind.
     await this.assertPlanContained(planned, options.defaultNamespace);
     const texts = await this.planTexts(planned, data, options);
-    if (!options.alongside?.length) return this.writePlanned(planned, texts, false);
+    if (!options.alongside?.length) return this.writePlanned(planned, texts);
     return this.transact(planned, texts, undefined, options.alongside);
   }
 
   private async writePlanned(
     planned: PlannedWrite[],
-    texts: Map<string, PlannedText>,
-    cleared: boolean,
+    texts: Map<string, string>,
   ): Promise<PullResult> {
-    let filesUnchanged = 0;
-    for (const { filePath } of planned) {
-      const { text, unchanged } = texts.get(filePath)!;
-      if (unchanged) filesUnchanged++;
-      // A clear has removed an unchanged file too: it is put back.
-      if (unchanged && !cleared) continue;
+    for (const [filePath, text] of texts) {
       await this.ensureDirectory(dirname(filePath));
       await atomicWriteFile(filePath, text);
     }
@@ -129,8 +119,8 @@ export class TranslationSync {
     return {
       locales: [...new Set(planned.map(({ locale }) => locale))],
       namespaces: [...new Set(planned.map(({ namespace }) => namespace))],
-      filesWritten: planned.length - filesUnchanged,
-      filesUnchanged,
+      filesWritten: texts.size,
+      filesUnchanged: planned.length - texts.size,
     };
   }
 
@@ -140,7 +130,8 @@ export class TranslationSync {
    * partway (ENOSPC, a permission change) used to leave the old catalog
    * deleted and only a prefix of the new one on disk. Every file the clear
    * removes or a write replaces is read into memory first; on any failure the
-   * files this call created are removed and the snapshot is written back.
+   * files this call created are removed and the snapshot is written back. A file
+   * that already holds its catalog is not cleared.
    */
   async replaceTranslations(
     data: TranslationsResponse,
@@ -151,24 +142,23 @@ export class TranslationSync {
     await this.assertPlanContained(planned, options.defaultNamespace);
     // Read before the clear removes the files.
     const texts = await this.planTexts(planned, data, options);
-    return this.transact(planned, texts, scope ?? {}, options.alongside ?? []);
+    const unchanged = planned.map(({ filePath }) => filePath).filter((file) => !texts.has(file));
+    const clear = { ...scope, keep: [...(scope?.keep ?? []), ...unchanged] };
+    return this.transact(planned, texts, clear, options.alongside ?? []);
   }
 
   /**
-   * Writes `planned` (after clearing `clear`, when given) and then `alongside`, as one
+   * Writes `texts` (after clearing `clear`, when given) and then `alongside`, as one
    * operation: every file it would remove or replace is read into memory first, and on
    * any failure the files it created are removed and the snapshot is written back.
    */
   private async transact(
     planned: PlannedWrite[],
-    texts: Map<string, PlannedText>,
+    texts: Map<string, string>,
     clear: ClearScope | undefined,
     alongside: ReadonlyArray<{ filePath: string; content: string }>,
   ): Promise<PullResult> {
-    const targets = [
-      ...planned.map(({ filePath }) => filePath),
-      ...alongside.map(({ filePath }) => filePath),
-    ];
+    const targets = [...texts.keys(), ...alongside.map(({ filePath }) => filePath)];
     const snapshot = new Map<string, Buffer>();
     const touched = new Set([...(clear ? await this.previewClear(clear) : []), ...targets]);
     for (const filePath of touched) {
@@ -183,7 +173,7 @@ export class TranslationSync {
 
     try {
       if (clear) await this.clearDirectory(clear);
-      const result = await this.writePlanned(planned, texts, clear !== undefined);
+      const result = await this.writePlanned(planned, texts);
       for (const { filePath, content } of alongside) {
         await fs.mkdir(dirname(filePath), { recursive: true });
         await atomicWriteFile(filePath, content);
@@ -402,7 +392,7 @@ export class TranslationSync {
   }
 
   /**
-   * The text of each file. A file changes only where it differs from its catalog: it keeps
+   * The text of each file to write; a file that already holds its catalog has none. A file changes only where it differs from its catalog: it keeps
    * its layout, key order and nesting. A new or empty (`{}`) one takes them from the source
    * locale's file for its namespace; without one it is flat, in response order. So is one
    * that replaces a file the CLI cannot read as a catalog.
@@ -411,13 +401,13 @@ export class TranslationSync {
     planned: PlannedWrite[],
     data: TranslationsResponse,
     options: WriteTranslationsOptions,
-  ): Promise<Map<string, PlannedText>> {
+  ): Promise<Map<string, string>> {
     const sourceLocale =
       options.sourceLocale === undefined
         ? undefined
         : (findLocale(options.sourceLocale, data.locales) ?? options.sourceLocale);
     const sourceTexts = new Map<string, string | null>();
-    const texts = new Map<string, PlannedText>();
+    const texts = new Map<string, string>();
 
     for (const { namespace, filePath, catalog } of planned) {
       if (sourceLocale !== undefined && !sourceTexts.has(namespace)) {
@@ -435,10 +425,7 @@ export class TranslationSync {
       const sourceText = sourceTexts.get(namespace) ?? null;
       const ownText = await readTextOrNull(filePath);
       const own = ownText === null ? undefined : readCatalog(ownText, filePath);
-      if (own && sameCatalog(own, catalog)) {
-        texts.set(filePath, { text: ownText!, unchanged: true });
-        continue;
-      }
+      if (own && sameCatalog(own, catalog)) continue;
 
       const isNew = own
         ? Object.keys(own).length === 0
@@ -448,7 +435,7 @@ export class TranslationSync {
       const tree = parseTree(shape);
       mirrorCatalog(tree, catalog);
       const style = resolveJsonStyle(detectJsonStyle(ownText), detectJsonStyle(sourceText));
-      texts.set(filePath, { text: stringifyTree(tree, style), unchanged: false });
+      texts.set(filePath, stringifyTree(tree, style));
     }
     return texts;
   }
@@ -650,13 +637,20 @@ export class TranslationSync {
     }
 
     const files = await this.findTranslationFiles(scope.defaultNamespace ?? DEFAULT_NAMESPACE);
+    // By real path: a symlink, or another spelling on a case-insensitive disk, is the same file.
+    const kept = new Set(await Promise.all((scope.keep ?? []).map(realPathOfExistingPrefix)));
+    const real = new Map<string, string>();
+    if (kept.size > 0) {
+      for (const { filePath } of files)
+        real.set(filePath, await realPathOfExistingPrefix(filePath));
+    }
 
     return files
       .filter(
         ({ locale, namespace, filePath }) =>
           (scope.locales === undefined || scope.locales.includes(locale)) &&
           (scope.namespaces === undefined || scope.namespaces.includes(namespace)) &&
-          !scope.keep?.includes(resolve(filePath)),
+          !kept.has(real.get(filePath) ?? filePath),
       )
       .map(({ filePath }) => filePath)
       .sort();
