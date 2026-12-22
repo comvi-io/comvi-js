@@ -198,6 +198,70 @@ describe("<LocaleParams value> around a switcher", () => {
     expect([shown("in"), shown("out")]).toEqual(["/de/artikel/andere", "/de/artikel/andere"]);
   });
 
+  /** A layout of the segment around a switcher, and a page under it. */
+  const nested = (value: Record<string, { slug: string }> | undefined, page: React.ReactNode) =>
+    wrap(
+      <>
+        <Switch id="out" />
+        <LocaleParams value={value}>
+          <Switch />
+          {page}
+        </LocaleParams>
+      </>,
+    );
+  const comment = <LocaleParams value={{ de: { slug: "hallo", id: "fuenf" } }} />;
+
+  it("a page mounted later gives the switchers outside its values, a kept layout does not take them back", () => {
+    const { rerender } = render(nested(de("hallo"), null));
+    act(() => {
+      nav.go("/blog/hello/comments/5");
+      rerender(nested(de("hallo"), comment));
+    });
+    expect(shown("in")).toBe("/de/artikel/hallo/kommentare/5");
+    expect(shown("out")).toBe("/de/artikel/hallo/kommentare/fuenf");
+    // The page goes: the layout's values are the switchers' again.
+    act(() => {
+      nav.go("/blog/hello");
+      rerender(nested(de("hallo"), null));
+    });
+    expect(shown("out")).toBe("/de/artikel/hallo");
+  });
+
+  it("without a value it leaves the page's own, inside and outside", () => {
+    act(() => nav.go("/blog/hello/comments/5"));
+    const { rerender, unmount } = render(nested(undefined, comment));
+    const want = "/de/artikel/hallo/kommentare/fuenf";
+    expect([shown("in"), shown("out")]).toEqual([want, want]);
+    rerender(nested(de("hallo"), comment));
+    expect(shown("in")).toBe("/de/artikel/hallo/kommentare/5");
+    unmount();
+  });
+
+  it("the older of two goes, or loses its value: the newer one's values stay", () => {
+    const two = (older: React.ReactNode) =>
+      wrap(
+        <>
+          <Switch id="out" />
+          {older}
+          <LocaleParams key="new" value={de("neu")}>
+            x
+          </LocaleParams>
+        </>,
+      );
+    const old = (value?: Record<string, { slug: string }>) => (
+      <LocaleParams key="old" value={value}>
+        y
+      </LocaleParams>
+    );
+    for (const later of [null, old(undefined)]) {
+      const { rerender, unmount } = render(two(old(de("alt"))));
+      expect(shown("out")).toBe("/de/artikel/neu");
+      rerender(two(later));
+      expect(shown("out")).toBe("/de/artikel/neu");
+      unmount();
+    }
+  });
+
   it("`null` or `undefined` keeps the slug on screen", () => {
     for (const value of [null, undefined]) {
       const { unmount } = render(

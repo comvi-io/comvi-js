@@ -1778,8 +1778,10 @@ test("13h: <LocaleParams> around a switcher: the header's and the page's own hav
       ]);
     expect(((await cmsOf(baseURL!)).asked[slug] ?? 0) - before).toBe(1);
   }
-  // An unknown entry is still the page's 404.
-  expect((await fetch(new URL("/e/entry/none", baseURL))).status).toBeLessThan(500);
+  // An unknown entry: the slot renders with the slug on screen (the status is the page's, which
+  // streams behind `loading.tsx`).
+  const { text: html } = await rawGet(baseURL!, "/e/entry/none", KINDS.document);
+  expect(hrefOf(html, "head-de")).toBe("/de/e/eintrag/none");
 });
 
 test("13i: the slot's switcher across client navigations: another entry, pages without values, a refresh, Back into the layout, an entry that answers late, the switch", async ({

@@ -966,8 +966,13 @@ export const getPost = cache(async (slug: string): Promise<Post | undefined> => 
 - A `value` of `null` or `undefined` keeps the slug on screen in every locale.
 - Keep `page.tsx` and `[...page]/page.tsx`. Without them Next.js leaves the slot's last content on
   screen when a client navigation opens a page the slot has no file for. `<LocaleParams>` then drops
-  its values where the page's parameters are not the ones it was mounted with, but after Back it can
-  mount on the other page and give it the post's slug.
+  its values where the page's parameters are not the ones it was mounted with. It cannot do so on a
+  page whose parameter of the same name has the same value, nor where it mounts on the other page
+  after Back: the link has the post's slug there, or `param_unknown` is thrown in development.
+- If `app/[locale]` has a catch-all page, give the slot's file the same folder name:
+  `@switcher/[...slug]/page.tsx` beside `[...slug]/page.tsx`. Beside an optional one use
+  `@switcher/[[...slug]]/page.tsx` and leave out `@switcher/page.tsx`. Next.js does not serve two
+  catch-alls with different names; Next.js 15 reports it only when the app starts.
 - On Next.js 15.5 the `[...page]` file makes every URL under a locale match, so the 404 of an
   unknown URL is `app/[locale]/not-found.tsx`, not the root one. On Next.js 16 it stays the root one.
 - A static page stays static with the slot: a post listed in `generateStaticParams` is prerendered
@@ -979,6 +984,9 @@ export const getPost = cache(async (slug: string): Promise<Post | undefined> => 
 - If the header belongs to the posts only, `blog/[slug]/layout.tsx` gets the `params` too: put
   `<LocaleParams>` around the header there, without a slot. The pages below it, such as
   `blog/[slug]/comments`, keep the values.
+- A `<LocaleParams>` with `children` that stays mounted while its page changes, such as a client
+  header that loads the values itself, needs `key={pathname}` (`usePathname()`): its values are for
+  the parameters it was mounted with.
 
 After hydration the values also reach a switcher outside `<LocaleParams>`. That is all it
 does without `children`: `<LocaleParams value={slugs} />` in the page renders nothing, and a

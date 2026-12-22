@@ -33,12 +33,13 @@ const none: LocaleParamsValue = {};
  * Put it around what contains a switcher: the values are there during the render, so the server
  * HTML has the translated URLs, streamed or not. For a header in a layout, which Next renders
  * without the page's params, render the switcher in a parallel route (`@switcher`) with a file
- * for the page, and a `page` and a `[...page]` file for the others. After hydration the values reach the
- * switchers outside it too; without `children` that is all it does, and it renders nothing.
+ * for the page, and a `page` and a `[...page]` file for the others (where the app has a catch-all
+ * page there, the slot's has the same folder name). After hydration the values reach the switchers
+ * outside it too; without `children` that is all it does, and it renders nothing.
  *
  * With `children` the values are for the pages that have the parameters it was mounted with (a
  * layout of `/blog/[slug]` keeps it on `/blog/[slug]/comments`), and `value` can be `null` or
- * `undefined`. Without `children` they are for the page they are given on: a new `value` is for
+ * `undefined`. One that stays mounted while its page changes needs `key={pathname}`. Without `children` they are for the page they are given on: a new `value` is for
  * the page on screen then, and the same `value` on a new URL is dropped. Of two on one page a
  * switcher uses the one around it, and one outside both the last mounted, whole.
  *
@@ -94,26 +95,35 @@ export function LocaleParams({
         (name) => JSON.stringify(mountedWith?.[name]) === JSON.stringify(captures?.[name]),
       ),
     );
+  /** With `children`, a missing `value` gives nothing: the page's own values, if any, are used. */
+  const some = here && (!around || !!value);
   // Development: the values are checked against the page's key where they are given (a
   // missing, empty, `.`/`..` or wrongly shaped value, a name the key does not have). Production
   // checks nothing: the switch writes a best-effort URL with the values given.
   if (__DEV__ && page && here) unusableLocales(page.compiled, page.ref, page.rest, given, false);
   const entry = useMemo<LocaleParamsEntry | null>(
-    () => (here ? { pathname: path, value: JSON.parse(json) as LocaleParamsValue } : null),
-    [here, path, json],
+    () => (some ? { pathname: path, value: JSON.parse(json) as LocaleParamsValue } : null),
+    [some, path, json],
   );
   // Bound when the values are given. Without `children` a new pathname with the same values (a
-  // layout or template kept mounted) drops them: they never reach another URL.
+  // layout or template kept mounted) drops them: they never reach another URL. With `children`
+  // they follow to the pages they are for, unless another `<LocaleParams>` has given its own.
   const bound = useRef<{ json: string; path: string; entry?: LocaleParamsEntry }>(undefined);
   useEffect(() => {
     if (!store) return;
     const was = bound.current;
-    if (entry && (!was || was.json !== json || (around && was.entry !== entry))) {
+    const stored = store.get();
+    if (
+      entry &&
+      (!was ||
+        was.json !== json ||
+        (around && was.entry !== entry && (!stored || stored === was.entry)))
+    ) {
       store.set(entry);
       bound.current = { json, path, entry };
     } else if (was && (!entry || was.path !== path)) {
-      if (was.entry && store.get() === was.entry) store.set(undefined);
-      bound.current = entry ? { json, path } : undefined;
+      if (was.entry && stored === was.entry) store.set(undefined);
+      bound.current = { json, path };
     }
   }, [store, path, json, entry, around]);
   useEffect(
