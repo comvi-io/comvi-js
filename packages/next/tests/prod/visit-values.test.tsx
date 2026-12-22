@@ -96,3 +96,31 @@ it("the switch the departing page names still records: /en/blog/hello (uk: pryvi
   expect(cookie()).toBe("uk");
   view.unmount();
 });
+
+it("two on the page: a new value for the outer one leaves the visit the values the switcher shows", () => {
+  document.cookie = "comvi_locale=de; Path=/";
+  const two = (de: string) => (
+    <>
+      <MapCookieRule />
+      <I18nProvider payload={payloadFor("en")} routing={NO_DE}>
+        <LocaleParams value={{ uk: { slug: de } }}>
+          <LocaleParams value={{ uk: { slug: "pryvit" } }}>x</LocaleParams>
+        </LocaleParams>
+      </I18nProvider>
+    </>
+  );
+  window.history.replaceState(null, "", "/en/blog/hello");
+  const view = render(two("alt"));
+  view.rerender(two("neu"));
+  window.history.pushState(null, "", "/uk/blog/pryvit");
+  view.rerender(
+    <>
+      <MapCookieRule />
+      <I18nProvider payload={payloadFor("uk")} routing={NO_DE}>
+        <p>page</p>
+      </I18nProvider>
+    </>,
+  );
+  expect(cookie()).toBe("uk");
+  view.unmount();
+});

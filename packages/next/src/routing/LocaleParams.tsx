@@ -17,6 +17,7 @@ import {
   useRoutingConfig,
   useRoutingDest,
   type LocaleParamsEntry,
+  type ParamsInstance,
 } from "./context";
 import { pathWithoutLocale } from "./utils";
 import { currentPage, unusableLocales, type Identity } from "./switch";
@@ -35,12 +36,16 @@ export interface LocaleParamsProps {
 
 const none: LocaleParamsValue = {};
 
-/** A page's parameter: its value and the key's path down to it (`/blog/[slug]`). */
-function paramAt(ref: Identity | undefined, name: string): string | undefined {
+/** The page's path down to a parameter, with its value: `/blog/[slug]` on `hello`. */
+function downTo(ref: Identity | undefined, name: string): string | undefined {
   if (!ref) return undefined;
-  const parts = ref.key.split("/");
-  const at = parts.findIndex((part) => part.replace(/[[\].]/g, "") === name);
-  return JSON.stringify([parts.slice(0, at + 1), ref.captures[name]]);
+  const path: unknown[] = [];
+  for (const part of ref.key.split("/")) {
+    const param = /^\[+(?:\.{3})?([^\].]+)\]+$/.exec(part)?.[1];
+    path.push(part, param && ref.captures[param]);
+    if (param === name) return JSON.stringify(path);
+  }
+  return undefined;
 }
 
 /**
@@ -60,7 +65,8 @@ function paramAt(ref: Identity | undefined, name: string): string | undefined {
  * for the page on screen then, and the same `value` on a new URL is dropped.
  *
  * Of several, a switcher uses the nearest one around it that has values. A switcher outside uses
- * the innermost one with values and, of several beside each other, the last mounted, whole.
+ * the innermost one with values and, of several beside each other, the last mounted (without
+ * `children`: the last given a new `value`), whole.
  *
  * @example
  * ```tsx
@@ -92,17 +98,18 @@ export function LocaleParams(props: {
   const locale = useLocale();
   const dest = useRoutingDest();
   const outer = useContext(GivenParams);
-  const given = props.value ?? none;
-  const json = JSON.stringify(given);
+  const json = JSON.stringify(props.value ?? none);
+  // Without the parameters that are `undefined`: those give nothing
+  const given = useMemo(() => JSON.parse(json) as LocaleParamsValue, [json]);
   // The page the values belong to, without the locale prefix (the `as-needed` strip of
   // `/en/…` is the same page).
   const path = routing ? pathWithoutLocale(routing, pathname, locale) : pathname;
   // The prop, not its value: `{condition ? <Header /> : undefined}` is around nothing for now.
+  // From a Server Component that is no prop at all: `null` gives nothing either way.
   const around = "children" in props;
-  const page =
-    routing && (around || __DEV__)
-      ? currentPage(routing, pathname, locale, dest ? dest.unprefixed : undefined)
-      : undefined;
+  const page = routing
+    ? currentPage(routing, pathname, locale, dest ? dest.unprefixed : undefined)
+    : undefined;
   const ref = page?.ref;
   const [mountedOn] = useState(ref);
   const names = Object.values(given).flatMap((params) => Object.keys(params ?? {}));
@@ -110,33 +117,35 @@ export function LocaleParams(props: {
    * Whether it has values for the page on screen. With `children`: some, and the parameters they
    * name are those of the page it was mounted on. (Without: the effect.)
    */
-  const gives =
-    !around ||
-    (names.length > 0 && names.every((name) => paramAt(mountedOn, name) === paramAt(ref, name)));
+  const gives = around
+    ? names.length > 0 && names.every((name) => downTo(mountedOn, name) === downTo(ref, name))
+    : !!props.value;
   // Development: the values are checked against the page's key where they are given (a
   // missing, empty, `.`/`..` or wrongly shaped value, a name the key does not have). Production
   // checks nothing: the switch writes a best-effort URL with the values given.
   if (__DEV__ && page && gives) unusableLocales(page.compiled, page.ref, page.rest, given, false);
   const depth = outer ? outer.depth + 1 : 0;
   const entry = useMemo<LocaleParamsEntry | null>(
-    () => (gives ? { pathname: path, value: JSON.parse(json) as LocaleParamsValue, depth } : null),
-    [gives, path, json, depth],
+    () => (gives ? { pathname: path, value: given, depth } : null),
+    [gives, path, given, depth],
   );
   // Without `children` the values are bound to the page they were given on: a new pathname with
   // the same values (a layout or template kept mounted) drops them, for good.
   const bound = useRef<{ json: string; path: string; left?: boolean }>(undefined);
-  const [instance] = useState<object>(() => ({}));
+  const [instance] = useState<ParamsInstance>(() => ({}));
   useEffect(() => {
     if (!store) return;
     const was = bound.current;
-    const same = !around && was && was.json === json;
-    const left = same && (was.left || was.path !== path);
+    const same = was && was.json === json;
+    const left = !around && same && (was.left || was.path !== path);
     bound.current = { json, path, left };
-    store.put(instance, left ? null : entry);
+    // Without `children` a new value comes last, as if mounted again
+    store.put(instance, left ? null : entry, !around && !!was && !same);
   }, [store, instance, path, json, entry, around]);
   useEffect(
     () => () => {
       if (store) store.drop(instance);
+      bound.current = undefined;
     },
     [store, instance],
   );

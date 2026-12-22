@@ -40,6 +40,12 @@ const MAP: RoutingConfig = {
     "/blog/[slug]": { de: "/artikel/[slug]" },
     "/blog/[slug]/comments/[id]": { de: "/artikel/[slug]/kommentare/[id]" },
     "/docs/[...path]": { de: "/doku/[...path]" },
+    "/tag/[tag]": {},
+    "/tag/archive/[tag]": {},
+    "/shop/[section]/[item]": {},
+    "/shop/[section]/[item]/reviews": {},
+    "/list/a/[[...list]]": {},
+    "/list/b/[[...list]]": {},
     "/about": {},
   },
 };
@@ -285,7 +291,7 @@ describe("<LocaleParams value> around a switcher", () => {
   });
 
   it("one around the switcher without values leaves the outer one's, in the server HTML too", () => {
-    for (const value of [undefined, null, {}, { de: {} }]) {
+    for (const value of [undefined, null, {}, { de: {} }, { de: { slug: undefined } }]) {
       const tree = wrap(
         <LocaleParams value={de("hallo")}>
           <LocaleParams value={value}>
@@ -311,6 +317,111 @@ describe("<LocaleParams value> around a switcher", () => {
       ),
     );
     expect(shown("out")).toBe("/de/artikel/hallo");
+  });
+
+  it("`null` without `children`, what a Server Component's `{undefined}` arrives as, gives nothing", () => {
+    // React's client drops a prop that is `undefined`
+    const props = { value: null } as unknown as { value: { de: { slug: string } } };
+    render(
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de("hallo")} />
+          <LocaleParams {...props} />
+        </>,
+      ),
+    );
+    expect(shown("out")).toBe("/de/artikel/hallo");
+  });
+
+  it("hidden and shown again (`<Activity>`), it keeps its place", () => {
+    const tree = (alt: React.ReactNode, mode: "visible" | "hidden") =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <React.Activity mode={mode}>{alt}</React.Activity>
+          <LocaleParams value={de("neu")}>y</LocaleParams>
+        </>,
+      );
+    for (const alt of [
+      <LocaleParams value={de("alt")}>x</LocaleParams>,
+      <LocaleParams value={de("alt")} />,
+    ]) {
+      const { rerender, unmount } = render(tree(alt, "visible"));
+      for (const mode of ["visible", "hidden", "visible"] as const) {
+        rerender(tree(alt, mode));
+        expect(shown("out")).toBe("/de/artikel/neu");
+      }
+      unmount();
+    }
+  });
+
+  it("without `children`, left behind and hidden: shown again it gives its values, as before", () => {
+    const tree = (mode: "visible" | "hidden") =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <React.Activity mode={mode}>
+            <LocaleParams value={de("hallo")} />
+          </React.Activity>
+        </>,
+      );
+    const { rerender } = render(tree("visible"));
+    act(() => nav.go("/blog/other"));
+    rerender(tree("hidden"));
+    act(() => nav.go("/blog/hello"));
+    expect(shown("out")).toBe("/de/artikel/hello");
+    rerender(tree("visible"));
+    expect(shown("out")).toBe("/de/artikel/hallo");
+  });
+
+  it("without `children`: a new value takes the switchers, as before", () => {
+    const tree = (a: string) =>
+      wrap(
+        <>
+          <Switch id="out" />
+          <LocaleParams value={de(a)} />
+          <LocaleParams value={de("neu")} />
+        </>,
+      );
+    const { rerender } = render(tree("alt"));
+    expect(shown("out")).toBe("/de/artikel/neu");
+    rerender(tree("aktuell"));
+    expect(shown("out")).toBe("/de/artikel/aktuell");
+  });
+
+  it("without `children`, left behind: a layout that gets values later does not bring them back", () => {
+    const seite = <LocaleParams value={de("seite")} />;
+    const { rerender } = render(nested(undefined, seite));
+    expect(shown("out")).toBe("/de/artikel/seite");
+    act(() => nav.go("/blog/hello/comments/5"));
+    rerender(nested(de("hallo"), seite));
+    expect(shown("out")).toBe("/de/artikel/hallo/kommentare/5");
+  });
+
+  it("the same parameter on another page, or under another section, is another page's", () => {
+    const at = (from: string, to: string, value: Record<string, string | string[]>) => {
+      act(() => nav.go(from));
+      const { unmount } = render(
+        wrap(
+          <LocaleParams value={{ de: value }}>
+            <Switch />
+          </LocaleParams>,
+        ),
+      );
+      act(() => nav.go(to));
+      const url = shown("in");
+      unmount();
+      return url;
+    };
+    expect(at("/tag/hello", "/tag/archive/hello", { tag: "hallo" })).toBe("/de/tag/archive/hello");
+    expect(at("/shop/books/item", "/shop/games/item", { item: "ding" })).toBe(
+      "/de/shop/games/item",
+    );
+    expect(at("/shop/books/item", "/shop/books/item/reviews", { item: "ding" })).toBe(
+      "/de/shop/books/ding/reviews",
+    );
+    expect(at("/list/a", "/list/b", { list: ["eins"] })).toBe("/de/list/b");
   });
 
   it("a list parameter: the same list is the same page", () => {

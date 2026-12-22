@@ -579,8 +579,9 @@ navigation to another locale's page record that locale only where the middleware
 with no URL in the cookie's locale keeps the cookie). Without it, every client navigation that
 lands on another locale's prefixed URL records that locale. It ships only when the app imports it
 (with webpack, importing either opt-in of `@comvi/next/navigation/extras` ships both), and takes
-effect only while it is mounted: render it once under the routed `<I18nProvider>`, next to
-`{props.children}` in the `[locale]` layout:
+effect only while it is mounted: render it once under the routed `<I18nProvider>` in the `[locale]` layout,
+before the header and `{props.children}` (it reads the values of the page being left before the next
+page's `<LocaleParams>` gives its own):
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
 import { MapCookieRule } from "@comvi/next/navigation/extras";
@@ -1009,11 +1010,11 @@ click records the locale. For the same reason a switcher built as
 `<Link href={usePathname()} locale>` hands a page whose path starts with a locale code
 (`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) over as written;
 `useSwitchLocalePath()` reads the page itself (and gives `""` where the middleware would read its
-first segment as a prefix). The values belong to the page
-that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
-with the same `value` (in a layout), and ignored on any other URL. A switcher uses the
-nearest `<LocaleParams>` around it that has values. Outside, the innermost one with values wins
-whole and, of several beside each other, the last mounted. Values that cannot
+first segment as a prefix). Without `children`, the values belong to
+the page that gave them: they are dropped when it goes, or when the URL changes while it stays
+mounted with the same `value` (in a layout). A switcher uses the nearest `<LocaleParams>` around it
+that has values. Outside, the innermost one with values wins whole and, of several beside each
+other, the last mounted (without `children`, the last given a new `value`). Values that cannot
 make a URL are reported where they are given: in development `<LocaleParams>` and
 `getAlternates()` throw (`param_unknown` for a name the page's key does not have, mapped page or
 not; `param_missing` for an empty string; `param_value` for `.` or `..`; `param_kind` for a list

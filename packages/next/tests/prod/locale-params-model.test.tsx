@@ -6,7 +6,7 @@
  * - With `children`: for the pages under the `[slug]` it was mounted with.
  * - Without: for the page the value was given on, until it is left.
  * - A switcher uses the nearest one around it with values; one outside the innermost with values,
- *   of several beside each other the last mounted.
+ *   of several beside each other the last mounted, or (without `children`) given a new value.
  */
 import React, { StrictMode, useSyncExternalStore } from "react";
 import { act, render, screen } from "@testing-library/react";
@@ -184,6 +184,7 @@ describe.each([false, true])("strict mode %s", (strict) => {
         } else {
           m.value = PLAIN.includes(id) || pick(4) ? `v${++count}` : undefined;
           m.on = url;
+          if (PLAIN.includes(id)) m.order = ++count;
           log.push(`value ${id} ${m.value}`);
         }
         view.rerender(mode(tree(state)));

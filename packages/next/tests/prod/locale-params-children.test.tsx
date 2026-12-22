@@ -64,3 +64,15 @@ it("a kept one drops its values on another page and has them again on its own", 
   act(() => nav.go("/blog/hello"));
   expect(shown("in")).toBe("/de/artikel/hallo");
 });
+
+it("one that gets `children` later has the values of the page it was mounted on", () => {
+  const { rerender } = render(wrap(<LocaleParams value={de("hallo")} />));
+  rerender(
+    wrap(
+      <LocaleParams value={de("hallo")}>
+        <Switch />
+      </LocaleParams>,
+    ),
+  );
+  expect(shown("in")).toBe("/de/artikel/hallo");
+});

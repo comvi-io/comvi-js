@@ -64,30 +64,40 @@ export interface LocaleParamsEntry {
   depth: number;
 }
 
+/** A `<LocaleParams>`: its place among the others, kept while React hides it (`<Activity>`). */
+export interface ParamsInstance {
+  place?: number;
+}
+let places = 0;
+
 /**
  * Where every mounted `<LocaleParams>` keeps its own values for the switchers outside it: one
  * per routing provider. The values of a path are those of the innermost instance that has some,
- * of several the last mounted. An instance changes its own entry only, so the answer follows
+ * of several the last that came. An instance changes its own entry only, so the answer follows
  * from what is mounted, not from the order React ran the effects in. Nothing is set during a
  * render, so a server render and the hydrating render have none.
  */
 export interface LocaleParamsStore {
   get: (pathname: string) => LocaleParamsEntry | undefined;
-  /** An instance's values now (`null`: none). Its place is that of its first call. */
-  put: (instance: object, entry: LocaleParamsEntry | null) => void;
+  /** An instance's values now (`null`: none). It keeps its place, unless it `comes` again. */
+  put: (instance: ParamsInstance, entry: LocaleParamsEntry | null, comes: boolean) => void;
   /** The instance is unmounted. */
-  drop: (instance: object) => void;
+  drop: (instance: ParamsInstance) => void;
   subscribe: (listener: () => void) => () => void;
 }
 
 function createParamsStore(): LocaleParamsStore {
-  const entries = new Map<object, LocaleParamsEntry | null>();
+  const entries = new Map<ParamsInstance, LocaleParamsEntry | null>();
   const listeners = new Set<() => void>();
   const top = (pathname?: string) => {
     let found: LocaleParamsEntry | undefined;
-    for (const e of entries.values())
+    let place = 0;
+    for (const [instance, e] of entries)
       if (e && (pathname === undefined || e.pathname === pathname))
-        if (!found || e.depth >= found.depth) found = e;
+        if (!found || (e.depth - found.depth || instance.place! - place) > 0) {
+          found = e;
+          place = instance.place!;
+        }
     return found;
   };
   const changed = () => {
@@ -96,7 +106,8 @@ function createParamsStore(): LocaleParamsStore {
   };
   return {
     get: top,
-    put: (instance, next) => {
+    put: (instance, next, comes) => {
+      if (comes || !instance.place) instance.place = ++places;
       entries.set(instance, next);
       // One entry per visit: the landing page's values never replace the departing page's,
       // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
