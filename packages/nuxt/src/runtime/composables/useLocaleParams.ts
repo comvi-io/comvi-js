@@ -102,7 +102,7 @@ export function checkOffMap(
  * For a page's own values use `definePageMeta({ localeParams })` instead: it is resolved before
  * anything renders, so a switch in `app.vue` or a layout has the translated slug in the server
  * HTML. Values given here arrive with the component's setup: a switch rendered before it has
- * the slug on screen in the server HTML until hydration. Where a page gives both, its meta wins.
+ * the slug on screen in the server HTML until hydration. Values of the meta replace these as a whole.
  *
  * @example
  * ```vue

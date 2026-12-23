@@ -221,8 +221,8 @@ declare module "#app" {
      * of them: `useSwitchLocalePath()`, `<NuxtLinkLocale locale>` and `useLocaleHead()` use them
      * on this page, wherever they are rendered. It runs before the page renders (as `validate`,
      * before the page's own middleware), so the server HTML has them; a composable works in it.
-     * `null` or `undefined` keeps the values on screen. A nested page without its own inherits
-     * its parent's.
+     * With `null` or `undefined` the values of an active `useLocaleParams()` apply, and without
+     * one the values on screen stay. A nested page without its own inherits its parent's.
      *
      * @example
      * ```ts

@@ -270,6 +270,116 @@ describe.each([
     expect(ended.at(-1)).toBe("b");
   });
 
+  describe("a navigation that fails after the function: its effects end with it", () => {
+    let ended: string[];
+    const give = (to: RouteLocationNormalized) => {
+      onScopeDispose(() => ended.push(String(to.params.slug)));
+      return de("x");
+    };
+    beforeEach(() => void (ended = []));
+
+    it("in the page's own middleware; the page on screen keeps its own", async () => {
+      const router = stand(give);
+      const seen = vi.fn();
+      router.onError(seen);
+      router.beforeEach((to) => {
+        if (to.params.slug === "bad") throw new Error("guard");
+      });
+      await router.push("/post/a");
+      await expect(router.push("/post/bad")).rejects.toThrow("guard");
+      expect(ended).toEqual(["bad"]);
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(router.currentRoute.value.path).toBe("/post/a");
+      await router.push("/about");
+      expect(ended).toEqual(["bad", "a"]);
+    });
+
+    it("in the page it redirected to", async () => {
+      const router = stand(give);
+      router.onError(() => {});
+      router.beforeEach((to) => {
+        if (to.params.slug === "moved") return "/about?bad";
+        if (to.fullPath === "/about?bad") throw new Error("guard");
+      });
+      await expect(router.push("/post/moved")).rejects.toThrow("guard");
+      expect(ended).toEqual(["moved"]);
+    });
+
+    it.each([
+      ["the page on screen", "/about"],
+      ["a page whose guard aborts", "/closed"],
+    ])("redirected to %s", async (_case, target) => {
+      const router = stand(give, [{ path: "/closed", component: Stub }]);
+      router.beforeEach((to) => {
+        if (to.params.slug === "private") return target;
+        if (to.path === "/closed") return false;
+      });
+      await router.push("/post/a");
+      await router.push("/about");
+      ended = [];
+      await router.push("/post/private");
+      expect(router.currentRoute.value.path).toBe("/about");
+      expect(ended).toEqual(["private"]);
+    });
+
+    it("Back to a page whose guard throws", async () => {
+      let closed = false;
+      const router = stand(give);
+      const failed = new Promise((r) => router.onError(r));
+      router.beforeEach((to) => {
+        if (closed && to.params.slug) throw new Error("guard");
+      });
+      await router.push("/post/a");
+      await router.push("/about");
+      ended = [];
+      closed = true;
+      router.back();
+      await failed;
+      expect(ended).toEqual(["a"]);
+    });
+
+    it("an older navigation's late error leaves the effects of the newer one, which waits", async () => {
+      const slow = deferred<Values>();
+      const older = deferred<void>();
+      const router = stand((to: RouteLocationNormalized) => (give(to), slow.promise));
+      router.onError(() => {});
+      router.beforeEach((to) => (to.path === "/about" ? older.promise : undefined));
+      const failing = router.push("/about");
+      await settle();
+      const going = router.push("/post/a");
+      await settle();
+      older.reject(new Error("guard"));
+      await expect(failing).rejects.toThrow("guard");
+      expect(ended).toEqual([]);
+      slow.resolve(de("a-de"));
+      await going;
+      expect(read(router)).toEqual(de("a-de"));
+      expect(ended).toEqual([]);
+    });
+
+    it("a page that landed listens no more, and another navigation's error leaves its effects", async () => {
+      const router = stand(give);
+      const listening = new Set<unknown>();
+      const onError = router.onError;
+      router.onError = (handler) => {
+        const off = onError(handler);
+        listening.add(handler);
+        return () => (listening.delete(handler), off());
+      };
+      router.beforeEach((to) => {
+        if (to.path === "/about") throw new Error("guard");
+      });
+      await router.push("/");
+      const before = listening.size;
+      await router.push("/post/a");
+      // vue-router reports an error of `scrollBehavior` for the page on screen.
+      expect(listening.size).toBe(before);
+      onError(() => {});
+      await expect(router.push("/about")).rejects.toThrow("guard");
+      expect(ended).toEqual([]);
+    });
+  });
+
   it("unnamed pages under one parent: each asks its parent's function", async () => {
     const give = vi.fn((to: RouteLocationNormalized) => de(to.path.split("/").pop()!));
     const router = stand(give, [

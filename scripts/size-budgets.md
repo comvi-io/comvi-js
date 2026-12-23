@@ -3918,8 +3918,9 @@ ceiling or cap changed.
 `definePageMeta({ localeParams })` adds a route middleware that the module registers in every app, and
 no row measured it. The new row `fw-nuxt-client-params` is the `fw-nuxt-client` graph plus that
 file. Measured under Node v24.22.1. The owner approved 17,015 B, 5 % over
-a trial measure of 16,204 B; the fixture's import order gives 5 B more. No other budget, ceiling or cap changed.
+a trial measure of 16,204 B; the fixture's import order and the cleanup after a failed
+navigation give 48 B more. No other budget, ceiling or cap changed.
 
 | Row                     | Min / min+gz    | Budget = ceiling |
 | ----------------------- | --------------- | ---------------- |
-| `fw-nuxt-client-params` | 38,245 / 16,209 | 17,015           |
+| `fw-nuxt-client-params` | 38,321 / 16,252 | 17,015           |

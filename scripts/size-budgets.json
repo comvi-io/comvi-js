@@ -685,11 +685,11 @@
       "gzipBudgetBytes": 17015,
       "ceilingBytes": 17015,
       "baseline": {
-        "minBytes": 38245,
-        "gzipBytes": 16209,
+        "minBytes": 38321,
+        "gzipBytes": 16252,
         "measuredAt": "2026-12-23"
       },
-      "note": "The fw-nuxt-client graph plus the route middleware of `definePageMeta({ localeParams })`, which the module registers in every app: what an app without a map ships. fw-nuxt-client stays as the graph without it. First measure (2026-12-23, Node v24.22.1): 16,209 B; budget = ceiling = 17,015, approved by the owner 23.12.2026 (5 % over a trial measure of 16,204 B); size-budgets.md 2026-12-23."
+      "note": "The fw-nuxt-client graph plus the route middleware of `definePageMeta({ localeParams })`, which the module registers in every app: what an app without a map ships. fw-nuxt-client stays as the graph without it. First measure (2026-12-23, Node v24.22.1): 16,252 B; budget = ceiling = 17,015, approved by the owner 23.12.2026 (5 % over a trial measure of 16,204 B); size-budgets.md 2026-12-23."
     },
     {
       "name": "fw-nuxt-client-map",

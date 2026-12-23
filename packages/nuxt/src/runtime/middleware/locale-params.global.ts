@@ -2,7 +2,7 @@ import { effectScope } from "vue";
 import { defineNuxtRouteMiddleware, loadPayload, useNuxtApp, useRouter } from "#app";
 import type { LocaleParams } from "../_vendor/locale-routing";
 import { checkOffMap } from "../composables/useLocaleParams";
-import { endedBy, isOver } from "../utils/target";
+import { endedBy, isOver, navOf } from "../utils/target";
 import { routing as baked } from "#build/comvi.routing";
 
 /** `null`: the function ran and gave nothing. */
@@ -74,16 +74,24 @@ export default defineNuxtRouteMiddleware(async (to: NuxtRouteLike, from?: NuxtRo
   /** Nuxt shows an Error of an SPA's first load only: hydration can be superseded like the rest. */
   const end = () =>
     endedBy({ isHydrating: nuxtApp.isHydrating && !nuxtApp.payload.serverRendered }, to, from);
-  /** What the function's composables subscribe (`useAsyncData`): until the next page is there. */
+  /** What the function's composables subscribe (`useAsyncData`): until the next landing. */
   const scope = effectScope(true);
   let release: (() => void) | undefined;
   if (!import.meta.server) {
-    const off = useRouter().afterEach((landed, _from, failure) => {
+    const router = useRouter();
+    const stop = () => {
+      offEach();
+      offError();
+      scope.stop();
+    };
+    const offEach = router.afterEach((landed, _from, failure) => {
       if (release && over()) release();
-      if (landed === to ? failure : !failure) {
-        off();
-        scope.stop();
-      }
+      if (failure ? navOf(landed) === navOf(to) : landed !== to) stop();
+      else if (!failure) offError();
+    });
+    // The router runs no `afterEach` for a navigation that throws, itself or in its redirect.
+    const offError = router.onError((_error, failed) => {
+      if (navOf(failed) === navOf(to)) stop();
     });
   }
   // The wait is not middleware work: with Nuxt's flag on, a `navigateTo()` from a click would
@@ -118,7 +126,7 @@ export default defineNuxtRouteMiddleware(async (to: NuxtRouteLike, from?: NuxtRo
         (await wait(nuxtApp.runWithContext(() => scope.run(() => give(to))) as Promise<Values>)) ??
         null;
   } catch (error) {
-    // The page still renders: the switch keeps the slug on screen, as without the function.
+    // The page still renders: the switch has what it has without the function.
     if (!over()) console.error("[@comvi/nuxt] `localeParams` of the page failed:", error);
   }
   if (over()) return end();

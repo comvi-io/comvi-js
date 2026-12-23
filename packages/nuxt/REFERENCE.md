@@ -700,7 +700,8 @@ The switch itself is the usual `useSwitchLocalePath()`, anywhere in the app. The
 - runs on the server for a page rendered there, and in the browser on a navigation to the page.
   Hydration, a change of the query or the hash alone, and a prerendered or cached page's payload
   reuse its values;
-- can return the values or a promise of them; `null` or `undefined` keeps the slug on screen;
+- can return the values or a promise of them; with `null` or `undefined` the values of an active
+  `useLocaleParams()` apply, and without one the slug on screen stays;
 - runs before the page's own route middleware, so an entry behind a login needs its check in the
   API; the navigation waits for it, so its time adds to the time to the first byte;
 - can use Nuxt's composables, like a route middleware. It is moved out of the page's
@@ -712,8 +713,8 @@ The values are the ones of the navigation: after `refresh()` with changed slugs 
 at the next navigation to the page. With the `getCachedData` above, a page opened again in the same
 tab shows its first answer until `refresh()`.
 
-The values of `localeParams` win over `useLocaleParams()` on that page, and a nested page's
-`localeParams` replaces its parent's.
+Where `localeParams` gives values, they replace those of `useLocaleParams()` on that page as a whole,
+with no merge per locale. A nested page's `localeParams` replaces its parent's.
 
 #### `useLocaleParams()`: values a component knows
 
