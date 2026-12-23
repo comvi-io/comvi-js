@@ -34,29 +34,33 @@ export const mapCookieRule: Rule = (
     previousPath === undefined
       ? undefined
       : currentPage(routing, previousPath, previous, unprefixed);
-  const entry = from && given.find((e) => e.pathname === from.rest);
-  // Only the values the core accepts, never a throw in this effect (development: a locale whose
-  // value is unusable has no switch URL on the page being left, so a landing in it is no switch;
-  // production checks nothing and uses every value, as its switch does).
-  const usable =
-    entry && compiled && from.ref
-      ? usableValues(compiled, from.ref, entry.value as LocaleValues)
-      : undefined;
-  const values = usable && usable.values;
-  return recordsLocale(
-    compiled,
-    routing,
-    page.ref,
-    locale,
-    cookie,
-    from && from.ref && !(usable && usable.bad.has(locale))
-      ? {
-          ref: values ? localizedRef(compiled!, from.ref, values, locale) : from.ref,
-          locale: previous,
-        }
-      : undefined,
-    dest ? dest.destOf : undefined,
-  );
+  const records = (entry?: (typeof given)[number]) => {
+    // Only the values the core accepts, never a throw in this effect (development: a locale whose
+    // value is unusable has no switch URL on the page being left, so a landing in it is no switch;
+    // production checks nothing and uses every value, as its switch does).
+    const usable =
+      entry && compiled && from!.ref
+        ? usableValues(compiled, from!.ref, entry.value as LocaleValues)
+        : undefined;
+    const values = usable && usable.values;
+    return recordsLocale(
+      compiled,
+      routing,
+      page.ref,
+      locale,
+      cookie,
+      from && from.ref && !(usable && usable.bad.has(locale))
+        ? {
+            ref: values ? localizedRef(compiled!, from.ref, values, locale) : from.ref,
+            locale: previous,
+          }
+        : undefined,
+      dest ? dest.destOf : undefined,
+    );
+  };
+  // Values that came or went during the visit: a switch to any of them is one.
+  const entries = given.filter((e) => from && e.pathname === from.rest);
+  return entries.length ? entries.some(records) : records();
 };
 
 /** Tracks the path of every navigation (a same-locale one included). */

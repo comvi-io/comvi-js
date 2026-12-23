@@ -124,3 +124,77 @@ it("two on the page: a new value for the outer one leaves the visit the values t
   expect(cookie()).toBe("uk");
   view.unmount();
 });
+
+/**
+ * On `/en/blog/hello`, cookie `de`: the page shows `before`, then `after` without a navigation,
+ * and the visitor goes to `to` (a plain link). The change can be the click's own (a menu that
+ * closes): what the page gave before it is still a switch.
+ */
+function afterChange(before: React.ReactNode, after: React.ReactNode, to: string) {
+  resetCommittedLocale();
+  document.cookie = "comvi_locale=de; Path=/";
+  const on = (locale: string, children: React.ReactNode) => (
+    <>
+      <MapCookieRule />
+      <I18nProvider payload={payloadFor(locale)} routing={NO_DE}>
+        {children}
+      </I18nProvider>
+    </>
+  );
+  window.history.replaceState(null, "", "/en/blog/hello");
+  const view = render(on("en", before));
+  view.rerender(on("en", after));
+  window.history.pushState(null, "", to);
+  view.rerender(on("uk", <p>page</p>));
+  const recorded = cookie();
+  view.unmount();
+  return recorded;
+}
+const outer = (children: React.ReactNode) => (
+  <LocaleParams value={{ uk: { slug: "alt" } }}>{children}</LocaleParams>
+);
+const inner = (value: LocaleParamsValue | null) => <LocaleParams value={value}>x</LocaleParams>;
+const pryvit = { uk: { slug: "pryvit" } };
+
+it.each([
+  ["unmounted", outer("x")],
+  ["given `null`", outer(inner(null))],
+])(
+  "the inner of two is %s: the switch is to the outer one's values, or was to its own",
+  (_n, after) => {
+    expect(afterChange(outer(inner(pryvit)), after, "/uk/blog/alt")).toBe("uk");
+    expect(afterChange(outer(inner(pryvit)), after, "/uk/blog/pryvit")).toBe("uk");
+    expect(afterChange(outer(inner(pryvit)), after, "/uk/blog/hello")).toBe("de");
+  },
+);
+
+it.each([
+  ["unmounted", <p key="p">page</p>],
+  ["given `null`", inner(null)],
+])("the only one is %s: the switch is to the slug on screen, or was to its values", (_n, after) => {
+  expect(afterChange(inner(pryvit), after, "/uk/blog/hello")).toBe("uk");
+  expect(afterChange(inner(pryvit), after, "/uk/blog/pryvit")).toBe("uk");
+  expect(afterChange(inner(pryvit), after, "/uk/blog/other")).toBe("de");
+});
+
+it("an instance that never had values, in another provider, changes nothing", () => {
+  const second = (children: React.ReactNode) => (
+    <I18nProvider payload={payloadFor("en")} routing={NO_DE}>
+      {children}
+    </I18nProvider>
+  );
+  const before = (
+    <>
+      {inner(pryvit)}
+      {second("x")}
+    </>
+  );
+  const after = (
+    <>
+      {inner(pryvit)}
+      {second(inner(null))}
+    </>
+  );
+  expect(afterChange(before, after, "/uk/blog/pryvit")).toBe("uk");
+  expect(afterChange(before, after, "/uk/blog/hello")).toBe("de");
+});

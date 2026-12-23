@@ -100,6 +100,13 @@ function createParamsStore(): LocaleParamsStore {
         }
     return found;
   };
+  // Values went from the page still on screen (a navigation has moved the URL before React
+  // cleans the departing page up): a switch goes to what is left now. What went stays too,
+  // until new values are given: the click on a switch may be what removed it (a menu that closes).
+  const gone = (e: LocaleParamsEntry | null | undefined) => {
+    if (e && pagePath() === seen.cur)
+      given = [{ e: top(e.pathname) || { ...e, value: {} }, v: visit }, ...given];
+  };
   const changed = () => {
     live = top();
     for (const listener of listeners) listener();
@@ -108,18 +115,20 @@ function createParamsStore(): LocaleParamsStore {
     get: top,
     put: (instance, next, comes) => {
       if (comes || !instance.place) instance.place = ++places;
+      const was = entries.get(instance);
       entries.set(instance, next);
-      // One entry per visit: the landing page's values never replace the departing page's,
-      // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
+      // By visit: the landing page's values never replace the departing page's, even for the
+      // same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
       if (next)
-        given = [{ e: top(next.pathname)!, v: visit }, ...given.filter((g) => g.v !== visit)].slice(
-          0,
-          2,
-        );
+        given = [{ e: top(next.pathname)!, v: visit }, ...given.filter((g) => g.v === visit - 1)];
+      else gone(was);
       changed();
     },
     drop: (instance) => {
-      if (entries.delete(instance)) changed();
+      const was = entries.get(instance);
+      if (!entries.delete(instance)) return;
+      gone(was);
+      changed();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -248,6 +257,15 @@ function cookieValue(routing: Routing): string | undefined {
   return undefined;
 }
 
+/** The path in the address bar, the deployment base path off; `undefined` outside it. */
+function pagePath(): string | undefined {
+  const base = basePath();
+  const full = location.pathname;
+  return base === "" || full === base || full.startsWith(`${base}/`)
+    ? full.slice(base.length) || "/"
+    : undefined;
+}
+
 /** The routing's custom prefixes, typed as the core reads them. */
 const prefixesOf = (routing: Routing) => routing.localePrefixes;
 
@@ -267,8 +285,8 @@ let tracked = false;
 /** The visits so far: one more on every landed navigation to another path (`trackPath`). */
 let visit = 0;
 /**
- * The latest values `<LocaleParams>` gave, with the path each is for and the visit it was given
- * on (newest first, at most two).
+ * The values the switchers of this visit's page and of the one before had from
+ * `<LocaleParams>` (none: `{}`), with the path each is for and its visit, newest first.
  */
 let given: { e: LocaleParamsEntry; v: number }[] = [];
 /** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
@@ -369,8 +387,9 @@ export function trackPath(path: string): void {
     visit++;
     // Values still held when a navigation lands were given on this visit too (the same page
     // under another URL, `/blog/hello` → `/en/blog/hello`, keeps `<LocaleParams>` mounted with
-    // the same values): the page this visit shows gave them, unless it replaces or drops them.
-    if (live) given = [{ e: live, v: visit }, ...given].slice(0, 2);
+    // the same values): the page this visit shows gave them, unless it gives new ones.
+    given = given.filter((g) => g.v === visit - 1);
+    if (live) given = [{ e: live, v: visit }, ...given];
   }
 }
 
@@ -438,11 +457,8 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
   // plain Node ESM, and `next/navigation` does not resolve there. The deployment base path is
   // taken off before the prefix is read.
   useEffect(() => {
-    const base = basePath();
-    const full = location.pathname;
-    const inBase = base === "" || full === base || full.startsWith(`${base}/`);
-    if (!inBase) return;
-    const pathname = full.slice(base.length) || "/";
+    const pathname = pagePath();
+    if (!pathname) return;
     // The cookie is read only where the map's rule decides: a landed switch with a map.
     const decides = mapRule && committed !== undefined && committed !== locale;
     if (!tracked && pathname !== seen.cur) seen = { prev: seen.cur, cur: pathname };
@@ -462,7 +478,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     popped = undefined;
     committed = locale;
     if (record) writeLocaleCookie(value, record);
-    canonicalReplace(value, destination, base, pathname);
+    canonicalReplace(value, destination, basePath(), pathname);
   }, [locale, value, destination]);
   return (
     <RoutingContext.Provider value={value}>

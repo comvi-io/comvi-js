@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { test as base, expect, type APIRequest, type Page } from "@playwright/test";
+import { test as base, expect, type APIRequest, type Page, type Request } from "@playwright/test";
 import { expectCanonicalFirstLoad } from "./next-canonical.helpers";
 
 /**
@@ -1760,6 +1760,14 @@ const hrefOf = (html: string, id: string) => {
 const cmsOf = async (baseURL: string): Promise<{ asked: Record<string, number> }> =>
   (await fetch(new URL("/api/entries", baseURL))).json();
 
+/** Next's request for a navigation, not one of its prefetches. */
+const isNavigationRsc = (request: Request) => {
+  const headers = request.headers();
+  return (
+    !!headers.rsc && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"]
+  );
+};
+
 test("13h: <LocaleParams> around a switcher: the header's and the page's own have the translated slug in the server HTML, with one request per page", async ({
   baseURL,
 }) => {
@@ -1807,8 +1815,9 @@ test("13i: the slot's switcher across client navigations: another entry, pages w
   await text(page, "go-tag").click();
   await title("tag");
   await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
+  await expect(text(page, "refresh")).toHaveAttribute("data-refreshed", "0");
   await text(page, "refresh").click();
-  await page.waitForTimeout(500);
+  await expect(text(page, "refresh")).toHaveAttribute("data-refreshed", "1");
   await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
   await text(page, "go-away").click();
   await expect(page).toHaveURL(/\/p\/about$/);
@@ -1817,11 +1826,19 @@ test("13i: the slot's switcher across client navigations: another entry, pages w
   await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
   // An entry whose data come after the visitor has gone on.
   const late = (await cmsOf(baseURL!)).asked.late ?? 0;
+  const answer = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith("/e/entry/late") && isNavigationRsc(r.request()),
+  );
   await text(page, "go-late").click();
   await expect.poll(async () => (await cmsOf(baseURL!)).asked.late ?? 0).toBeGreaterThan(late);
   await text(page, "go-tag").click();
   await title("tag");
-  await page.waitForTimeout(2500);
+  // The late page has arrived whole (`null`: no error). Nothing shows that the router dropped it:
+  // two frames give it the time, and the steps below read the same switcher again.
+  expect(await (await answer).finished()).toBeNull();
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   await expect(head("de")).toHaveAttribute("href", "/de/e/stichwort/red");
   // The section's home page, the same two ways.
   await text(page, "go-home").click();
