@@ -200,11 +200,7 @@ export function useLocaleUrl() {
             nameOf(path.name) === nameOf(route.name) &&
             JSON.stringify(("params" in path && path.params) || {}) ===
               JSON.stringify(route.params);
-      const off =
-        same &&
-        offMapPath(router, route, targetLocale, now.values, settings, (n, l) =>
-          routeNameIn(n, l, settings),
-        );
+      const off = same && offMapPath(router, route, targetLocale, now.values, settings);
       if (typeof off === "string") {
         if (!off) return "";
         // the target's own query and fragment

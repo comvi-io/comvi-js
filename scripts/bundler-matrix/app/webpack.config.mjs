@@ -2,7 +2,7 @@
 // BM_ENTRY / BM_OUT; mode comes from `--mode` so webpack applies its own
 // default resolve conditions and sideEffects handling — the point of the gate
 // is to observe stock consumer behavior, so nothing resolution-related is
-// overridden here.
+// overridden here. The one override is the output level of the Vue cases, below.
 //
 // The runner always builds with `--json <out>.stats.json` and reads
 // `modules[].identifier` from it (the tag-sentinel module-graph assertion), so
@@ -25,9 +25,21 @@ export default (env, argv) => {
   // `react-server`. Unset for every case that models a plain consumer.
   const conditions = process.env.BM_CONDITIONS ? process.env.BM_CONDITIONS.split(",") : [];
 
+  // webpack 5.114 minifies with a printer of its own, which turns `a != null ? a : a = b` into
+  // `a ?? a = b`: a SyntaxError. For a node target Vue's CommonJS build brings `@babel/parser`
+  // along, which has that line, so a Vue server bundle fails to load, with or without Comvi.
+  // ES2019 output has no `??` and keeps the same minifier. Only the Vue cases need it: the
+  // others run webpack's defaults. Remove it once a webpack release prints the line right.
+  const vueServer = path.basename(entry).startsWith("vue-");
+
   return {
     mode,
     entry,
+    ...(vueServer && {
+      optimization: {
+        minimizeOptions: { javascript: { ecma: 2019, compress: { passes: 2 } } },
+      },
+    }),
     target: "node18",
     devtool: false,
     ...(conditions.length > 0 && { resolve: { conditionNames: [...conditions, "..."] } }),

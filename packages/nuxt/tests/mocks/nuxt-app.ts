@@ -87,6 +87,18 @@ export function useNuxtApp() {
   return mockNuxtApp;
 }
 
+/** Nuxt's `loadPayload`: the payloads of prerendered or cached pages, by URL (`setMockPayload`). */
+let extracted: Record<string, unknown> = {};
+export const payloadLoads: string[] = [];
+export function setMockPayload(payloads: Record<string, unknown>) {
+  extracted = payloads;
+  payloadLoads.length = 0;
+}
+export async function loadPayload(url: string): Promise<unknown> {
+  payloadLoads.push(url);
+  return extracted[url] ?? null;
+}
+
 export function setMockI18n(i18n: any) {
   mockNuxtApp.$i18n = i18n;
 }

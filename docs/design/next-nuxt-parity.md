@@ -206,6 +206,8 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - Translated values: `useLocaleParams(value)` (Next: `<LocaleParams value>`); in Nuxt they
     belong to the calling component while it is active. A switch rendered before the page sets
     them (in `app.vue` or a layout) has the slug on screen in the server HTML until hydration.
+    `definePageMeta({ localeParams })` has no such limit: a global route middleware calls it
+    before the page renders, with the page's own data function.
     In Next a switch inside `<LocaleParams value>` has the translated slug in the server HTML;
     one in a layout is a parallel route with a file for the page, because a Next layout gets no
     params of the page and nothing renders between the two.

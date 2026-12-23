@@ -818,6 +818,20 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       path: resolve("./runtime/middleware/i18n.global"),
       global: true,
     });
+    // `definePageMeta({ localeParams })`: after the middleware above, which decides the locale
+    // and the redirects.
+    addRouteMiddleware({
+      name: "comvi-locale-params",
+      path: resolve("./runtime/middleware/locale-params.global"),
+      global: true,
+    });
+    // As `validate` and `middleware` of `definePageMeta`: a composable works after an `await`.
+    const transforms = nuxt.options.optimization?.asyncTransforms;
+    if (transforms)
+      transforms.objectDefinitions = {
+        ...transforms.objectDefinitions,
+        definePageMeta: [...(transforms.objectDefinitions?.definePageMeta ?? []), "localeParams"],
+      };
 
     nuxt.options.build.transpile.push(resolve("./runtime"));
     nuxt.options.build.transpile.push("@comvi/vue", "@comvi/core");

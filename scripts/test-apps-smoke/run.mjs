@@ -1093,6 +1093,8 @@ const optsStand = (from, major, pins, { overrides = {}, ...extra } = {}) => ({
       { path: "/uk", status: 200, has: ['lang="uk-UA"'] },
       { path: "/de/about", status: 200, has: ['http-equiv="refresh"', "/de/ueber-uns"] },
       { path: "/de/meta-page", status: 200, has: ['data-page="/meta-page"'] },
+      // `definePageMeta({ localeParams })`: the layout's switch in a prerendered page
+      { path: "/de/eintrag/hallo", status: 200, has: ['href="/uk/entry/pryvit"'] },
       { path: "/xx/nope", status: 404 },
     ],
   },

@@ -25,7 +25,7 @@ import {
   type PageRef,
 } from "../_vendor/locale-routing";
 import { isDocumentRequest, useLocaleCookie } from "../utils/cookie";
-import { navOf, owns, popped, switchTo, watchNavigations } from "../utils/target";
+import { endedBy, isOver, navOf, owns, popped, switchTo, watchNavigations } from "../utils/target";
 import { useCurrentParams } from "../composables/useLocaleParams";
 import { resolveAcceptLanguage } from "#build/comvi.detection";
 import { useRouting } from "../utils/routing";
@@ -65,20 +65,9 @@ export default defineNuxtRouteMiddleware(async (to, from?: NuxtRouteLike) => {
   // when this navigation's middleware end. Until then the rest would run over the newer
   // navigation: this middleware's own switch, cookie and redirect, and after it a page
   // middleware's `navigateTo()` (the router follows a cancelled navigation's redirect).
-  const over = () => (state._comviLatest ?? to) !== to;
-  // So a run that is over does nothing more and ends its navigation the way the router is about
-  // to: with what vue-router (4 and 5) takes for its own failure of type 8, "cancelled by a
-  // newer navigation" (an Error with that `type` that answers `in` for the router's private
-  // mark). Unlike `false` (aborted), the router then leaves the history where the newer
-  // navigation put it, for a push and for Back or Forward alike. Nuxt's router without pages
-  // drops a navigation for any Error. On the server and in an SPA's hydration Nuxt answers an
-  // Error with the error page: there the run only stops.
-  const end = () =>
-    import.meta.server || nuxtApp.isHydrating
-      ? undefined
-      : (new Proxy(Object.assign(new Error(), { type: 8, to, from }), {
-          has: (failure, key) => typeof key == "symbol" || key in failure,
-        }) as never);
+  const over = () => isOver(nuxtApp, to);
+  // So a run that is over does nothing more and ends its navigation (`endedBy`).
+  const end = () => endedBy(nuxtApp, to, from);
   if (over()) return end();
   // Back or Forward to this URL, not a redirect of it. An SPA's first navigation is a load.
   const traversal = pop && nav === to && !nuxtApp.isHydrating;

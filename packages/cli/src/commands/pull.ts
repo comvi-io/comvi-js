@@ -147,15 +147,24 @@ export function createPullCommand(): Command {
         };
 
         if (options.dryRun) {
+          const diffs = await sync.diffPull(translations, { defaultNamespace });
+          const unchanged = diffs
+            .filter(({ status }) => status === "unchanged")
+            .map(({ filePath }) => filePath);
           if (emptyDir) {
-            const removable = await sync.previewClear(scope);
+            const removable = await sync.previewClear({
+              ...scope,
+              keep: [...(scope.keep ?? []), ...unchanged],
+            });
             console.log(`\n🗑️  [dry-run] Would remove ${counted(removable.length, "file")}:`);
             for (const file of removable) {
               console.log(`  ${file}`);
             }
           }
-          const diffs = await sync.diffPull(translations, { defaultNamespace });
-          console.log(`\n✓ [dry-run] Would write ${counted(diffs.length, "file")}:`);
+          console.log(
+            `\n✓ [dry-run] Would write ${counted(diffs.length - unchanged.length, "file")}` +
+              `${unchanged.length > 0 ? `, ${unchanged.length} unchanged` : ""}:`,
+          );
           for (const diff of diffs) {
             console.log(`  ${diff.filePath} (${describeFileDiff(diff)})`);
             for (const key of diff.removed.slice(0, LISTED_KEYS)) {
@@ -213,6 +222,7 @@ export function createPullCommand(): Command {
         console.log(`  Locales: ${result.locales.join(", ")}`);
         console.log(`  Namespaces: ${result.namespaces.join(", ")}`);
         console.log(`  Files written: ${result.filesWritten}`);
+        if (result.filesUnchanged > 0) console.log(`  Files unchanged: ${result.filesUnchanged}`);
 
         await exitFlushed(0);
       } catch (error) {
@@ -268,18 +278,16 @@ function describeFileDiff(diff: PullFileDiff): string {
     case "unchanged":
       return "unchanged";
   }
-  const counts = [
+  return [
     diff.added.length > 0 ? `+${diff.added.length}` : "",
     diff.changed.length > 0 ? `~${diff.changed.length}` : "",
     diff.removed.length > 0 ? `−${diff.removed.length}` : "",
   ]
     .filter(Boolean)
     .join(" ");
-  const nested = diff.nested ? "nested keys written flat" : "";
-  return [counts, nested].filter(Boolean).join(", ");
 }
 
-/** A pull replaces files wholesale: say what local work it is about to lose. */
+/** A pull makes each file mirror the platform: say what local work it is about to lose. */
 function warnAboutLocalLosses(diffs: PullFileDiff[], deleted: string[]): void {
   const dropping = diffs.filter((diff) => diff.removed.length > 0);
   const total = dropping.reduce((sum, diff) => sum + diff.removed.length, 0);
