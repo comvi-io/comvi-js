@@ -143,6 +143,60 @@ describe("mergeMissing", () => {
     expect(await read("common/de.json")).toEqual({ "nav.about": "Über uns", "nav.home": "Start" });
   });
 
+  it("keeps the file's order of integer-like keys, which JSON.parse sorts", async () => {
+    await write("common/en.json", { "404": "Missing", "500": "Server", a: "A" });
+    await write("common/de.json", '{"500":"Server","404":"Fehlt"}');
+
+    await merge({
+      source: { common: { a: "A" } },
+      targets: { de: { common: { a: "A-de" } } },
+    });
+
+    expect(await fs.readFile(join(dir, "common/de.json"), "utf-8")).toBe(
+      '{\n  "500": "Server",\n  "404": "Fehlt",\n  "a": "A-de"\n}\n',
+    );
+  });
+
+  it("puts a new key in a group whose own name is dotted", async () => {
+    await write("common/en.json", { "nav.menu": { open: "Open", close: "Close" } });
+    await write("common/de.json", { "nav.menu": { open: "Öffnen" } });
+
+    await merge({
+      source: { common: { "nav.menu.open": "Open", "nav.menu.close": "Close" } },
+      targets: { de: { common: { "nav.menu.open": "Öffnen", "nav.menu.close": "Schließen" } } },
+    });
+
+    expect(await read("common/de.json")).toEqual({
+      "nav.menu": { open: "Öffnen", close: "Schließen" },
+    });
+  });
+
+  it.each([
+    [
+      "a string in the deepest group blocks the key",
+      { a: { z: "Z" }, "a.b": { c: "C" } },
+      "a.b.c.d",
+      { a: { z: "Z", b: { c: { d: "Neu" } } }, "a.b": { c: "C" } },
+    ],
+    [
+      "a group in the deepest group has the key's name",
+      { nav: { home: "H" }, "nav.menu": { open: { x: "X" } } },
+      "nav.menu.open",
+      { nav: { home: "H", menu: { open: "Neu" } }, "nav.menu": { open: { x: "X" } } },
+    ],
+  ])("%s → the next group with room gets it", async (_why, before, key, expected) => {
+    await write("common/en.json", { [key]: "New" });
+    await write("common/de.json", before);
+
+    const report = await merge({
+      source: { common: { [key]: "New" } },
+      targets: { de: { common: { [key]: "Neu" } } },
+    });
+
+    expect(await read("common/de.json")).toEqual(expected);
+    expect(report.files[0]).toMatchObject({ filled: [key], collisions: [], missing: [] });
+  });
+
   it("gives a new file the shape of the source file", async () => {
     await write("common/en.json", { nav: { home: "Home" } });
     await write("admin/en.json", { "panel.title": "Panel" });

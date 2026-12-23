@@ -48,13 +48,3 @@ export function resolveJsonStyle(...styles: JsonStyle[]): Required<JsonStyle> {
       DEFAULT_JSON_STYLE.finalNewline,
   };
 }
-
-export function stringifyJson(value: unknown, style: Required<JsonStyle>): string {
-  // Strings hold "\n" and "\t" only escaped, so these are line ends and indentation;
-  // tabs first, because JSON.stringify cuts an indent to ten characters.
-  const body = JSON.stringify(value, null, "\t").replace(
-    /\n(\t*)/g,
-    (_, tabs: string) => style.eol + style.indent.repeat(tabs.length),
-  );
-  return style.finalNewline ? body + style.eol : body;
-}

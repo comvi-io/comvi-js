@@ -3,18 +3,28 @@ import { dirname } from "node:path";
 import type { TranslationSync } from "./TranslationSync";
 import type { TranslationData } from "../types";
 import { atomicWriteFile } from "../utils/atomicWrite";
-import { dictionaryFrom, emptyDictionary, hasOwnKey } from "../utils/dictionary";
+import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
 import {
   detectJsonStyle,
   isCompleteJsonStyle,
   resolveJsonStyle,
-  stringifyJson,
   type JsonStyle,
 } from "../utils/jsonStyle";
+import {
+  isGroup,
+  isNested,
+  parseTree,
+  placesFor,
+  setNested,
+  setValue,
+  stringifyTree,
+  type Entry,
+  type Group,
+} from "./CatalogTree";
 
 /**
- * The merge writer of `comvi translate`. Unlike a pull, which replaces each
- * file with the platform's catalog, it only fills gaps:
+ * The merge writer of `comvi translate`. Unlike a pull, which makes
+ * each file hold the platform's catalog, it only fills gaps:
  *
  * - Only keys of the local source catalog are written, and only where the
  *   local target is missing: absent, `null` or `""`. A whitespace-only value
@@ -71,14 +81,6 @@ export interface MergeReport {
   files: MergeFileReport[];
   /** Files that could not be read, judged or written; left as they were. */
   errors: Array<{ locale: string; namespace: string; filePath?: string; message: string }>;
-}
-
-type Catalog = Record<string, unknown>;
-
-interface Leaf {
-  holder: Catalog;
-  prop: string;
-  value: string | null;
 }
 
 /**
@@ -168,13 +170,10 @@ async function mergeFile(
   };
 
   const text = await readIfExists(filePath);
-  const root = text === null ? emptyDictionary<unknown>() : parseCatalog(text, filePath);
+  const root = text === null ? (new Map() as Group) : parseCatalog(text, filePath);
   const leaves = indexLeaves(root, filePath);
   // A new or empty file takes the shape of the source file.
-  const nested =
-    Object.keys(root).length === 0
-      ? await sourceIsNested(options, namespace)
-      : Object.values(root).some(isPlainObject);
+  const nested = root.size === 0 ? await sourceIsNested(options, namespace) : isNested(root);
 
   for (const key of Object.keys(sourceCatalog)) {
     const value = remote && hasOwnKey(remote, key) ? remote[key] : undefined;
@@ -183,13 +182,13 @@ async function mergeFile(
     const leaf = leaves.get(key);
     if (leaf) {
       if (isMissing(leaf.value)) {
-        leaf.holder[leaf.prop] = value;
+        setValue(leaf, value);
         result.filled.push(key);
       } else if (leaf.value !== value) {
         result.differ.push(key);
       }
     } else if (!nested) {
-      root[key] = value;
+      root.set(key, { name: JSON.stringify(key), value, text: JSON.stringify(value) });
       result.filled.push(key);
     } else if (placeNested(root, key, value, leaves)) {
       result.filled.push(key);
@@ -212,7 +211,7 @@ async function mergeFile(
       own,
       isCompleteJsonStyle(own) ? {} : await sourceStyle(options, namespace),
     );
-    await atomicWriteFile(filePath, stringifyJson(root, style));
+    await atomicWriteFile(filePath, stringifyTree(root, style));
     result.created = text === null;
   }
 
@@ -220,7 +219,7 @@ async function mergeFile(
 }
 
 /** The same "missing" as the platform's: absent, `null` or `""`. */
-function isMissing(value: string | null): boolean {
+function isMissing(value: Entry["value"]): boolean {
   return value === null || value === "";
 }
 
@@ -233,45 +232,37 @@ async function readIfExists(filePath: string): Promise<string | null> {
   }
 }
 
-/**
- * Every object becomes a null-prototype map, so a key named `__proto__` is
- * data on read and on write.
- */
-function parseCatalog(text: string, filePath: string): Catalog {
+function parseCatalog(text: string, filePath: string): Group {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text, (_key, value: unknown) =>
-      isPlainObject(value) ? dictionaryFrom(value) : value,
-    );
+    parsed = JSON.parse(text);
   } catch (error) {
     throw new Error(`Invalid JSON in ${filePath}: ${(error as Error).message}`);
   }
-  if (!isPlainObject(parsed)) {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`Invalid translation file ${filePath}: expected a JSON object`);
   }
-  return parsed;
+  return parseTree(text);
 }
 
-/** Each dotted key of the file and where its value sits. */
-function indexLeaves(root: Catalog, filePath: string): Map<string, Leaf> {
-  const leaves = new Map<string, Leaf>();
-  const visit = (node: Catalog, prefix: string) => {
-    for (const prop of Object.keys(node)) {
-      const value = node[prop];
-      const key = prefix ? `${prefix}.${prop}` : prop;
-      if (typeof value === "string" || value === null) {
-        if (leaves.has(key)) {
-          throw new Error(
-            `Duplicate translation key in ${filePath}: "${key}" is defined both as a flat key and through nesting`,
-          );
-        }
-        leaves.set(key, { holder: node, prop, value });
-      } else if (isPlainObject(value)) {
-        visit(value, key);
-      } else {
+/** Each dotted key of the file and the entry that holds its value. */
+function indexLeaves(root: Group, filePath: string): Map<string, Entry> {
+  const leaves = new Map<string, Entry>();
+  const visit = (group: Group, prefix: string) => {
+    for (const [prop, entry] of group) {
+      const key = prefix + prop;
+      if (isGroup(entry.value)) {
+        visit(entry.value, `${key}.`);
+      } else if (entry.value === undefined) {
         throw new Error(
           `Invalid translation value in ${filePath}: key "${key}" is not a string or a nested object`,
         );
+      } else if (leaves.has(key)) {
+        throw new Error(
+          `Duplicate translation key in ${filePath}: "${key}" is defined both as a flat key and through nesting`,
+        );
+      } else {
+        leaves.set(key, entry);
       }
     }
   };
@@ -280,43 +271,21 @@ function indexLeaves(root: Catalog, filePath: string): Map<string, Leaf> {
 }
 
 /**
- * Nest `key` along its dots. An empty leaf on the way gives way to an
- * object; a non-empty leaf on the way, or an object where the value goes, is
- * a collision and nothing is changed.
+ * Nest `key` along its dots, in the deepest group with room that is a prefix of it. An empty
+ * leaf on the way gives way to an object; a non-empty leaf on the way, or an object where the
+ * value goes, leaves no room. When no group has room it is a collision and nothing is changed.
  */
-function placeNested(
-  root: Catalog,
-  key: string,
-  value: string,
-  leaves: Map<string, Leaf>,
-): boolean {
-  const segments = key.split(".");
-  const last = segments.pop()!;
-
-  let node = root;
-  let depth = 0;
-  for (; depth < segments.length; depth++) {
-    const child = hasOwnKey(node, segments[depth]) ? node[segments[depth]] : undefined;
-    if (!isPlainObject(child)) break;
-    node = child;
+function placeNested(root: Group, key: string, value: string, leaves: Map<string, Entry>): boolean {
+  for (const { group, rest } of placesFor(root, key)) {
+    const segment = rest.split(".", 1)[0]!;
+    const blocker = group.get(segment);
+    if (blocker && !isMissing(blocker.value)) continue;
+    // The empty leaf is no longer a key of the file.
+    if (blocker) leaves.delete(key.slice(0, key.length - rest.length) + segment);
+    setNested(group, rest, value);
+    return true;
   }
-  if (depth < segments.length) {
-    const blocker = hasOwnKey(node, segments[depth]) ? node[segments[depth]] : undefined;
-    if (typeof blocker === "string" && blocker !== "") return false;
-  } else if (hasOwnKey(node, last)) {
-    // Not a leaf (those are indexed), so an object holding other keys.
-    return false;
-  }
-
-  for (; depth < segments.length; depth++) {
-    // An empty leaf gives way to the object: it is no longer a key of the file.
-    leaves.delete(segments.slice(0, depth + 1).join("."));
-    const child = emptyDictionary<unknown>();
-    node[segments[depth]] = child;
-    node = child;
-  }
-  node[last] = value;
-  return true;
+  return false;
 }
 
 async function sourcePath(options: MergeOptions, namespace: string): Promise<string> {
@@ -335,10 +304,5 @@ async function sourceStyle(options: MergeOptions, namespace: string): Promise<Js
 async function sourceIsNested(options: MergeOptions, namespace: string): Promise<boolean> {
   const path = await sourcePath(options, namespace);
   const text = await readIfExists(path);
-  return text !== null && Object.values(parseCatalog(text, path)).some(isPlainObject);
-}
-
-/** Every object here came out of `JSON.parse`, so an object that is not an array is a map. */
-function isPlainObject(value: unknown): value is Catalog {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return text !== null && isNested(parseCatalog(text, path));
 }
