@@ -101,33 +101,31 @@ function createParamsStore(): LocaleParamsStore {
     return found;
   };
   // Values went from the page still on screen (a navigation has moved the URL before React
-  // cleans the departing page up): a switch goes to what is left now. What went stays too,
+  // cleans the departing page up): with none left a switch keeps the slug. What went stays too,
   // until new values are given: the click on a switch may be what removed it (a menu that closes).
-  const gone = (e: LocaleParamsEntry | null | undefined) => {
-    if (e && pagePath() === seen.cur)
-      given = [{ e: top(e.pathname) || { ...e, value: {} }, v: visit }, ...given];
+  const gone = (instance: ParamsInstance) => {
+    const e = held.get(instance);
+    held.delete(instance);
+    if (e && !top(e.pathname) && pagePath() === seen.cur)
+      given = [...given, { e: { ...e, value: {} }, v: visit }];
   };
   const changed = () => {
-    live = top();
     for (const listener of listeners) listener();
   };
   return {
     get: top,
     put: (instance, next, comes) => {
       if (comes || !instance.place) instance.place = ++places;
-      const was = entries.get(instance);
       entries.set(instance, next);
-      // By visit: the landing page's values never replace the departing page's, even for the
-      // same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
-      if (next)
-        given = [{ e: top(next.pathname)!, v: visit }, ...given.filter((g) => g.v === visit - 1)];
-      else gone(was);
+      if (next) {
+        held.set(instance, next);
+        noteHeld();
+      } else gone(instance);
       changed();
     },
     drop: (instance) => {
-      const was = entries.get(instance);
       if (!entries.delete(instance)) return;
-      gone(was);
+      gone(instance);
       changed();
     },
     subscribe: (listener) => {
@@ -285,12 +283,23 @@ let tracked = false;
 /** The visits so far: one more on every landed navigation to another path (`trackPath`). */
 let visit = 0;
 /**
- * The values the switchers of this visit's page and of the one before had from
- * `<LocaleParams>` (none: `{}`), with the path each is for and its visit, newest first.
+ * The values the switchers of this visit's page and of the one before had from any
+ * `<LocaleParams>` (none: `{}`), with the path each is for and its visit.
  */
 let given: { e: LocaleParamsEntry; v: number }[] = [];
-/** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
-let live: LocaleParamsEntry | undefined;
+/** The values every `<LocaleParams>` holds now (bound to its page until it drops them). */
+const held = new Map<ParamsInstance, LocaleParamsEntry>();
+/**
+ * This visit's values are those held now, of every instance: a switcher inside one uses its
+ * values, not the innermost ones. (One without `children` that is not the innermost counts too,
+ * though no switcher uses it: such a landing is in the locale of its URL, so recording it is
+ * right enough.) By visit: the landing page's never replace the departing page's, even for the
+ * same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
+ */
+function noteHeld(): void {
+  given = given.filter((g) => g.v === visit - 1);
+  for (const e of held.values()) given.push({ e, v: visit });
+}
 
 /** The URL the last back or forward (`popstate`) landed on, until a landing reads it. */
 let popped: string | undefined;
@@ -388,8 +397,7 @@ export function trackPath(path: string): void {
     // Values still held when a navigation lands were given on this visit too (the same page
     // under another URL, `/blog/hello` → `/en/blog/hello`, keeps `<LocaleParams>` mounted with
     // the same values): the page this visit shows gave them, unless it gives new ones.
-    given = given.filter((g) => g.v === visit - 1);
-    if (live) given = [{ e: live, v: visit }, ...given];
+    noteHeld();
   }
 }
 
@@ -400,7 +408,7 @@ export function resetCommittedLocale(): void {
   tracked = false;
   visit = 0;
   given = [];
-  live = undefined;
+  held.clear();
   canonical = undefined;
   settled = undefined;
   popped = undefined;

@@ -177,12 +177,58 @@ it.each([
   expect(afterChange(inner(pryvit), after, "/uk/blog/other")).toBe("de");
 });
 
+/** Another provider on the page, with its own `<LocaleParams>`. */
+const second = (children: React.ReactNode) => (
+  <I18nProvider payload={payloadFor("en")} routing={NO_DE}>
+    {children}
+  </I18nProvider>
+);
+
+it.each([
+  ["around one another", outer(inner(pryvit))],
+  [
+    "of two providers",
+    <>
+      {inner(pryvit)}
+      {second(inner({ uk: { slug: "alt" } }))}
+    </>,
+  ],
+])("two on the page, %s: a switch to the values of each one is a switch", (_n, page) => {
+  // A switcher inside the outer one uses its values, one outside both the inner one's
+  for (const [slug, cookie] of [
+    ["alt", "uk"],
+    ["pryvit", "uk"],
+    ["hello", "de"],
+    ["other", "de"],
+  ])
+    expect([slug, afterChange(page, page, `/uk/blog/${slug}`)]).toEqual([slug, cookie]);
+});
+
+it.each(["alt", "pryvit"])(
+  "two on the page that stay mounted under another URL of it: a switch to /uk/blog/%s records uk",
+  (slug) => {
+    document.cookie = "comvi_locale=de; Path=/";
+    window.history.replaceState(null, "", "/blog/hello");
+    const at = (locale: string, children: React.ReactNode) => (
+      <>
+        <MapCookieRule />
+        <I18nProvider payload={payloadFor(locale)} routing={NO_DE}>
+          {children}
+        </I18nProvider>
+      </>
+    );
+    const both = outer(inner(pryvit));
+    const view = render(at("en", both));
+    window.history.pushState(null, "", "/en/blog/hello");
+    view.rerender(at("en", both));
+    window.history.pushState(null, "", `/uk/blog/${slug}`);
+    view.rerender(at("uk", <p>page</p>));
+    expect(cookie()).toBe("uk");
+    view.unmount();
+  },
+);
+
 it("an instance that never had values, in another provider, changes nothing", () => {
-  const second = (children: React.ReactNode) => (
-    <I18nProvider payload={payloadFor("en")} routing={NO_DE}>
-      {children}
-    </I18nProvider>
-  );
   const before = (
     <>
       {inner(pryvit)}
