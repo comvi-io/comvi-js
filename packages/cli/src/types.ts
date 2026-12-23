@@ -185,6 +185,8 @@ export interface PullResult {
   locales: string[];
   namespaces: string[];
   filesWritten: number;
+  /** Files that already hold the platform's catalog, left byte for byte as they are. */
+  filesUnchanged: number;
 }
 
 /** Prospective counts for a push: what a run WOULD create, update or delete,
