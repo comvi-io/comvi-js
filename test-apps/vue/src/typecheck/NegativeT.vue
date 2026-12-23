@@ -22,16 +22,19 @@ const AccountT = useI18n("account").T;
   <T i18n-key="profile.heading" ns="account" name="Ann" />
   <AccountT i18n-key="profile.heading" name="Ann" />
   <!--
-    A tag param of `<T>` is optional (a slot of the tag's name may render it, and slots are not
-    typed by the message), and `components` is not keyed by the message's tags: these compile.
+    A tag param of `<T>` is optional: a slot of the tag's name may render it, and vue-tsc does
+    not report a slot that is not there. These compile.
   -->
   <T i18n-key="rich_text.link_text" />
-  <T i18n-key="rich_text.link_text"
-    ><template #lnk="{ children }">{{ children }}</template></T
-  >
   <T i18n-key="rich_text.link_text" :components="{}" />
-  <T i18n-key="rich_text.link_text" :components="{ link: 'a', lnk: 'a' }" />
 
+  <T i18n-key="rich_text.link_text"
+    ><!-- @vue-expect-error a slot name typo --><template #lnk="{ children }">{{
+      children
+    }}</template></T
+  >
+  <!-- @vue-expect-error a components entry for a tag the message lacks -->
+  <T i18n-key="rich_text.link_text" :components="{ link: 'a', lnk: 'a' }" />
   <!-- @vue-expect-error a key the catalog lacks -->
   <T i18n-key="home.titel" />
   <!-- @vue-expect-error a key of another namespace -->

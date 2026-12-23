@@ -13,6 +13,7 @@ import {
   type Tag,
   type NsArg,
   type TagComponent,
+  type TComponent,
   type UseI18n,
   type I18nProviderProps,
 } from "./lib";
@@ -31,6 +32,9 @@ declare module "@comvi/core" {
 }
 
 const i18n = createI18n({ locale: "en" });
+const shared = { link: "a", strong: "strong" };
+const other = { strong: "strong" };
+const open: Record<string, TagComponent> = {};
 export const app = (
   <I18nProvider i18n={i18n} loading={<i />}>
     <T i18nKey="greeting" name="Ann" />
@@ -51,6 +55,17 @@ export const app = (
     {/* @ts-expect-error without `components` a tag still needs its handler */}
     <T i18nKey="terms" />
     <T i18nKey="terms" components={{ link: { component: "a", props: { href: "/terms" } } }} />
+    {/* @ts-expect-error a typo in `components` (COMVI-334) */}
+    <T i18nKey="terms" components={{ lnk: "a" }} />
+    {/* @ts-expect-error a name the message lacks beside the right one */}
+    <T i18nKey="terms" components={{ link: "a", lnk: "a" }} />
+    {/* @ts-expect-error a message with no tags */}
+    <T i18nKey="greeting" name="Ann" components={{ link: "a" }} />
+    {/* A map kept in a variable may serve many messages: names this one lacks pass. */}
+    <T i18nKey="terms" components={shared} />
+    <T i18nKey="terms" components={other} />
+    <T i18nKey="title" components={shared} />
+    <T i18nKey="terms" components={open} />
     {/* @ts-expect-error a component entry is not a number */}
     <T i18nKey="terms" components={{ link: 1 }} />
     {/* @ts-expect-error a handler prop still has its type */}
@@ -159,3 +174,14 @@ export const sameChildren: Same<I18nProviderProps["children"], JSX.Element | und
 export const sameLoading: Same<I18nProviderProps["loading"], JSX.Element | undefined> = true;
 export const sameProvider: Same<ReturnType<typeof I18nProvider>, JSX.Element> = true;
 export const sameAlias: Same<ReturnType<typeof createComponent>, JSX.Element> = true;
+
+// A wrapper generic over the key cannot pass a `components` map on: which tags the message has is
+// not known there. One generic over nothing can, and so can a wrapper typed as `<T>` itself.
+export const Rich = <K extends "terms" | "title">(p: { k: K; map: typeof open }) => (
+  // @ts-expect-error the map of a generic key
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichTerms = (p: { k: "terms" | "title"; map: typeof open }) => (
+  <T i18nKey={p.k} components={p.map} />
+);
+export const RichT: TComponent = (p) => <T {...p} />;

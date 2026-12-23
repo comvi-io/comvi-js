@@ -30,3 +30,17 @@
 <main.T i18nKey="terms">
   {#snippet link(children)}{children.toFixed()}{/snippet}<!-- error: an inferred snippet's children is text -->
 </main.T>
+<T i18nKey="terms">
+  {#snippet lnk(children: string)}{children}{/snippet}<!-- error: a snippet name typo -->
+</T>
+<main.T i18nKey="terms">
+  {#snippet lnk()}x{/snippet}<!-- error: the same on the bound one -->
+</main.T>
+<T i18nKey="title">
+  {#snippet link()}x{/snippet}<!-- error: a message with no tags -->
+</T>
+<T i18nKey="terms" components={{ lnk: "a" }} /><!-- error: a typo in `components` -->
+<T i18nKey="terms" components={{ link: "a", lnk: "a" }} /><!-- error: a name the message lacks -->
+<main.T i18nKey="terms" components={{ lnk: "a" }} /><!-- error: the same on the bound one -->
+<T i18nKey="greeting" name="Ann" components={{ link: "a" }} /><!-- error: a message with no tags -->
+<T i18nKey="terms" class="x" /><!-- error: a param the message lacks -->

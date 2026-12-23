@@ -222,6 +222,10 @@ In `App.svelte`, import `Terms` from `./Terms.svelte` and put `<Terms />` in the
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
 
+With generated types, a prop or a snippet that is neither a param nor a tag of the message is a
+type error, and so is an entry of an inline `components` map that names no tag of it. A tag you
+leave out is not: it renders as its text.
+
 ## Plurals
 
 A message can choose its wording by a number. Add one more message, `cart`, to each catalog:

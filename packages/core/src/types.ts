@@ -312,10 +312,48 @@ type PropsOf<P, S> = [P] extends [never]
  * prop renders a tag, so a missing handler stays a type error); `S = 0` never.
  */
 type ComponentProps<P, S, C> = [S] extends [2]
-  ? ({ components: C } & PropsOf<P, 1>) | ({ components?: undefined } & PropsOf<P, 0>)
+  ? ({ components: TagMap<P, C> } & PropsOf<P, 1>) | ({ components?: undefined } & PropsOf<P, 0>)
   : [S] extends [1]
-    ? { components?: C } & PropsOf<P, S> & Record<string, unknown>
-    : { components?: C } & PropsOf<P, S>;
+    ? { components?: TagMap<P, C> } & PropsOf<P, S> & Record<string, unknown>
+    : { components?: TagMap<P, C> } & PropsOf<P, S>;
+
+declare const noTags: unique symbol;
+
+/**
+ * The `components` map of a message: an entry per tag it has, none required. A name the message
+ * lacks errs where the map is written in place (a typo would render the tag as plain text); a
+ * map kept in a variable may serve many messages, so its other names pass: `object` is what
+ * stops tsc from asking such a map for at least one name of this message. A key typo stays
+ * loose: only the key errs.
+ */
+type TagMap<P, C> = [C] extends [never]
+  ? C
+  : [P] extends [never]
+    ? { readonly [noTags]?: never } & object
+    : [P] extends [NotAKey]
+      ? C
+      : Tag extends P[keyof P]
+        ? { readonly [K in keyof P as Tag extends P[K] ? K : never]?: C[keyof C] } & object
+        : { readonly [noTags]?: never } & object;
+
+/**
+ * What a `<T>` returns: `Out`, and for a binding whose tags render through slots (`SP`: what a
+ * slot receives; Vue) the slots the message has, in the member vue-tsc reads them from. It is
+ * a type only. `props` is there because vue-tsc then looks a listener (`@vue:mounted`) up in it
+ * too, and errs on every listener when it is missing. A key typo leaves the slots open.
+ */
+type OutWithSlots<P, Out, SP> = [SP] extends [never]
+  ? Out
+  : Out & {
+      __ctx?: {
+        props?: any;
+        slots: [P] extends [never]
+          ? {}
+          : [P] extends [NotAKey]
+            ? Record<string, (props: SP) => unknown>
+            : { [K in keyof P as Tag extends P[K] ? K : never]?: (props: SP) => unknown };
+      };
+    };
 
 /**
  * A binding's typed `<T i18nKey ns? locale? markers? components? {...params}>`, rendering
@@ -326,7 +364,7 @@ type ComponentProps<P, S, C> = [S] extends [2]
  * intersect every key's params — minutes of tsc on a 5k catalog, for a typo AND for a valid
  * key. Gated by `check:types-bench` and `check:types-ide` (JSX).
  */
-export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
+export type TComponentFor<Out, S = 0, C = never, SP = never> = DefaultReadable extends true
   ? <K extends KeysOf[N] | NotAKey, N extends NsOf = "default" & NsOf>(
       props: {
         // A union-valued `ns` errs here, on the key (cheaper in a template than on `ns`).
@@ -335,7 +373,7 @@ export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
         locale?: string;
         markers?: boolean;
       } & ComponentProps<ParamsFor<N, K>, S, C>,
-    ) => Out
+    ) => OutWithSlots<ParamsFor<N, K>, Out, SP>
   : // No `default` declared: `ns` is required, and a bare `<T i18nKey>` errs naming what to do.
     <K extends KeysOf[N] | NotAKey, N extends NsOf = never>(
       props: {
@@ -346,7 +384,7 @@ export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
         locale?: string;
         markers?: boolean;
       } & ComponentProps<ParamsFor<N, K>, S, C>,
-    ) => Out;
+    ) => OutWithSlots<ParamsFor<N, K>, Out, SP>;
 
 /**
  * `<T>` bound to namespace NS (`useI18n(ns).T`): no `ns` prop, the same typo guard. For a union
@@ -354,7 +392,7 @@ export type TComponentFor<Out, S = 0, C = never> = DefaultReadable extends true
  * declared namespace (after the hook's own error) is `never`. `S` and `C` as in
  * {@link TComponentFor}.
  */
-export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [NsOf]
+export type BoundTFor<NS extends string, Out, S = 0, C = never, SP = never> = [NS] extends [NsOf]
   ? [NS] extends [U2I<NS>]
     ? <K extends KeysOf[NS & NsOf] | NotAKey>(
         props: { i18nKey: K; ns?: never; locale?: string; markers?: boolean } & ComponentProps<
@@ -362,7 +400,7 @@ export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [
           S,
           C
         >,
-      ) => Out
+      ) => OutWithSlots<ParamsFor<NS & NsOf, K>, Out, SP>
     : <K extends KeysOf[NS & NsOf] | NotAKey>(
         props: {
           i18nKey: [K] extends [KeysIn<NS> | NotAKey]
@@ -372,7 +410,7 @@ export type BoundTFor<NS extends string, Out, S = 0, C = never> = [NS] extends [
           locale?: string;
           markers?: boolean;
         } & ComponentProps<ParamsFor<NS & NsOf, K>, S, C>,
-      ) => Out
+      ) => OutWithSlots<ParamsFor<NS & NsOf, K>, Out, SP>
   : never;
 
 /** A param value a plain `{x}` prints as text (`String(value)`), or a list of them. */

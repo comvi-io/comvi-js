@@ -449,13 +449,14 @@ for (const [p, want] of [
   ["jsx20k", 0],
   ["jsxTypo20k", 5],
   // The Vue probes: the valid template compiles; five key typos ($t, t, two <T>, the bound
-  // <T>) err once each — on the key only — and the misspelled required param once.
+  // <T>) err once each — on the key only — and the misspelled required param once, as do a
+  // slot and a `components` entry named after no tag.
   ["vue5k", 0],
   ["vue20k", 0],
   ["vueBase5k", 0],
   ["vueBase20k", 0],
-  ["vueTypo5k", 6],
-  ["vueTypo20k", 6],
+  ["vueTypo5k", 8],
+  ["vueTypo20k", 8],
 ])
   if (!m[p].capped && m[p].errors !== want) {
     failed++;

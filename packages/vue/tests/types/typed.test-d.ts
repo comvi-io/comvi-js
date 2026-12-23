@@ -125,9 +125,15 @@ export function setup() {
 type Equal<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 type C = Readonly<Record<string, TagComponent>>;
-export const sameT: Equal<typeof T, TComponentFor<VNodeChild, 1, C>> = true;
-export const sameBound: Equal<UseI18n<"shop">["T"], BoundTFor<"shop", VNodeChild, 1, C>> = true;
-export const sameBoundDefault: Equal<UseI18n["T"], BoundTFor<"default", VNodeChild, 1, C>> = true;
+export const sameT: Equal<typeof T, TComponentFor<VNodeChild, 1, C, TagSlotProps>> = true;
+export const sameBound: Equal<
+  UseI18n<"shop">["T"],
+  BoundTFor<"shop", VNodeChild, 1, C, TagSlotProps>
+> = true;
+export const sameBoundDefault: Equal<
+  UseI18n["T"],
+  BoundTFor<"default", VNodeChild, 1, C, TagSlotProps>
+> = true;
 export const sameTr: Equal<UseI18n<"shop">["t"], TFor<"shop", VNodeArrayChildren>> = true;
 export const same$t: Equal<
   ComponentCustomProperties["$t"],

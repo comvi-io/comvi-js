@@ -224,6 +224,9 @@ In `App.vue`, import `Terms` from `./Terms.vue` and put `<Terms />` in the templ
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
 
+With generated types, a slot or an entry of an inline `:components` map is a type error when the
+message has no tag of that name. A tag you leave out is not: it renders as its text.
+
 ## Plurals
 
 A message can choose its wording by a number. Add one more message, `cart`, to each catalog:

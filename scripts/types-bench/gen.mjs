@@ -126,8 +126,8 @@ export const JSX_OPTIONS = {
 
 /**
  * The Vue binding's types over the real `vue` declarations (lot 4): `@comvi/vue` declares
- * exactly these — `T: TComponentFor<VNodeChild, 1, C>`, `useI18n(ns).T: BoundTFor<NS,
- * VNodeChild, 1, C>` (C: the `components` prop, lot 4b), `t: TFor<NS, VNodeArrayChildren>`
+ * exactly these — `T: TComponentFor<VNodeChild, 1, C, SP>`, `useI18n(ns).T: BoundTFor<NS,
+ * VNodeChild, 1, C, SP>` (C: the `components` prop, lot 4b; SP: what a tag's slot receives), `t: TFor<NS, VNodeArrayChildren>`
  * and `$t` on `ComponentCustomProperties` — asserted
  * IDENTICAL to these by packages/vue/tests/types/typed.test-d.ts (`pnpm --filter @comvi/vue
  * test:types`), so a binding type that drifts from the measured ones fails there. A `.vue`
@@ -146,8 +146,8 @@ export const VUE_TSC = path.join(
 export const VUE_LIB = `import type { VNodeArrayChildren, VNodeChild } from "vue";
 import type { BoundTFor, NsOf, TComponentFor, TFor } from "./lib";
 type C = Readonly<Record<string, string | object>>;
-export declare const T: TComponentFor<VNodeChild, 1, C>;
-export declare function useT<NS extends NsOf>(ns: NS): BoundTFor<NS, VNodeChild, 1, C>;
+export declare const T: TComponentFor<VNodeChild, 1, C, { children: string }>;
+export declare function useT<NS extends NsOf>(ns: NS): BoundTFor<NS, VNodeChild, 1, C, { children: string }>;
 export declare function useTr<NS extends string>(ns: NS): TFor<NS, VNodeArrayChildren>;
 declare module "vue" {
   interface ComponentCustomProperties {
@@ -170,14 +170,17 @@ const VUE_PROBES = {
     "<T i18n-key='s1.k7' :components=\"{ link: 'a' }\" />",
     "<S i18n-key='s1.k7' :components='{ link: {} }' />",
   ],
-  // Five key typos and one param typo (a misspelled required param: the newcomer's case,
-  // DX review) — the only six errors of the program.
+  // Five key typos, one param typo (a misspelled required param: the newcomer's case, DX
+  // review) and two tag name typos — the only eight errors of the program.
   vueTypo: [
     "<p>{{ t('s0.zzz') }}{{ $t('s0.zzz', { count: 1 }) }}</p>",
     "<T i18n-key='s0.zzz' />",
     "<T i18n-key='s0.zzz' :count='1' />",
     "<S i18n-key='s0.zzz' name='x' />",
     "<T i18n-key='s0.k1' nmae='x' />",
+    // A slot and a `components` entry named after no tag of the message (COMVI-334).
+    "<T i18n-key='s1.k7'><template #lnk='{ children }'>{{ children }}</template></T>",
+    "<S i18n-key='s1.k7' :components=\"{ lnk: 'a' }\" />",
   ],
   // The same program with no Comvi call in the template: the baseline of the Vue gates.
   vueBase: ["<p>x</p>"],

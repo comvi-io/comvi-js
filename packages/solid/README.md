@@ -236,6 +236,11 @@ In `App.tsx`, import `{ Terms }` from `./Terms` and put `<Terms />` in the retur
 Read the <a href="/terms">terms</a> <strong>in full</strong>.
 ```
 
+With generated types, a prop that is neither a param nor a tag of the message is a type error, and
+so is an entry of an inline `components` map that names no tag of it. A tag you leave out is an
+error too when there is no `components`; with `components` it is not checked and renders as its
+text.
+
 ## Plurals
 
 A message can choose its wording by a number. Add one more message, `cart`, to each catalog:
