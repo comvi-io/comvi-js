@@ -3,8 +3,9 @@
 import { useRouter, usePathname as useNextPathname } from "next/navigation.js";
 import { useLocale } from "@comvi/react";
 import { unprefixedLocales } from "@comvi/locale-routing";
-import { useCallback, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
+import { useCallback, useContext, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 import {
+  GivenParams,
   useLocaleParamsStore,
   useRoutingConfig,
   useRoutingDest,
@@ -226,7 +227,8 @@ export function useLocalizedRouter(): LocalizedRouter {
 
 const NO_STORE: LocaleParamsStore = {
   get: () => undefined,
-  set: () => {},
+  put: () => {},
+  drop: () => {},
   subscribe: () => () => {},
 };
 const none = () => undefined;
@@ -260,15 +262,14 @@ function subscribeLocation(listener: () => void): () => void {
  * the signature of `@nuxtjs/i18n`'s): `switchLocalePath("de")`. Another locale gets its
  * prefixed URL (a named switch, which the middleware records and redirects to the public
  * one); the current locale its public URL. The page's translated parameter values come from
- * `<LocaleParams value>` in the page. `""` where the page has no URL in that locale (it is
+ * `<LocaleParams value>`. `""` where the page has no URL in that locale (it is
  * `false` there, or the page is outside i18n): `<Link href={…} locale={…}>` renders it as the
  * inert link, or leave the item out.
  *
  * The current URL's query and hash are kept (as `@nuxtjs/i18n` keeps them).
  *
- * Limits: the values, the query and the hash arrive after hydration (a switcher rendered on
- * the server, e.g. in a layout, has the untranslated value and no query in the HTML until
- * hydration); a change of the query alone (a `router.push("?x=1")`) shows at once where the
+ * Limits: a switcher rendered inside `<LocaleParams>` has the values in the server HTML, one
+ * outside it gets them after hydration; the query and the hash arrive after hydration; a change of the query alone (a `router.push("?x=1")`) shows at once where the
  * browser has the Navigation API, and elsewhere at the switcher's next render.
  *
  * @example
@@ -283,12 +284,12 @@ export function useSwitchLocalePath(): (locale: string) => string {
   const current = useLocale();
   const store = useLocaleParamsStore() ?? NO_STORE;
   const dest = useRoutingDest();
-  const entry = useSyncExternalStore(store.subscribe, store.get, none);
   // Values are for the page they were given on only.
-  const values =
-    entry && routing && entry.pathname === pathWithoutLocale(routing, pathname, current)
-      ? entry.value
-      : undefined;
+  const path = routing ? pathWithoutLocale(routing, pathname, current) : pathname;
+  const stored = useSyncExternalStore(store.subscribe, () => store.get(path), none);
+  const around = useContext(GivenParams);
+  const entry = around && around.pathname === path ? around : stored;
+  const values = entry && entry.value;
   // The current query and hash, kept as Nuxt keeps them: read from the browser's URL after
   // hydration (the server has no hash, and `useSearchParams` would need a Suspense boundary).
   const suffix = useSyncExternalStore(subscribeLocation, readSuffix, noSuffix);

@@ -579,8 +579,9 @@ navigation to another locale's page record that locale only where the middleware
 with no URL in the cookie's locale keeps the cookie). Without it, every client navigation that
 lands on another locale's prefixed URL records that locale. It ships only when the app imports it
 (with webpack, importing either opt-in of `@comvi/next/navigation/extras` ships both), and takes
-effect only while it is mounted: render it once under the routed `<I18nProvider>`, next to
-`{props.children}` in the `[locale]` layout:
+effect only while it is mounted: render it once under the routed `<I18nProvider>` in the `[locale]` layout,
+before the header and `{props.children}` (it reads the values of the page being left before the next
+page's `<LocaleParams>` gives its own):
 
 ```tsx title="src/app/[locale]/RoutingOptIns.tsx" check=group=next-1
 import { MapCookieRule } from "@comvi/next/navigation/extras";
@@ -829,9 +830,10 @@ declare module "@comvi/next" {
 
 ### Translated slugs: `<LocaleParams>` and `useSwitchLocalePath()`
 
-A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`) renders
-`<LocaleParams value>` with its values; `useSwitchLocalePath()` gives a locale switcher the
-current page's URL in each locale with them, and `getAlternates()` takes the same map as `params`.
+A page whose parameter differs per locale (`/blog/hello` is `/de/artikel/hallo`) gives its values
+to `<LocaleParams value>`; `useSwitchLocalePath()` gives a locale switcher the current page's URL
+in each locale with them, and `getAlternates()` takes the same map as `params`. Put
+`<LocaleParams>` around the switcher: the server HTML then has the translated URLs.
 List every locale, the default included: a locale left out keeps the current page's value, so
 the English link of the German page would carry the German slug. The page must be a key of
 `pathnames` (`"/post/[slug]": {}` is enough when its URL is the same in every locale): the
@@ -843,6 +845,7 @@ import type { Metadata } from "next";
 import { getAlternates } from "@comvi/next";
 import { LocaleParams } from "@comvi/next/navigation/extras";
 import { routing } from "@/i18n/routing";
+import { LocaleSwitcher } from "../../LocaleSwitcher";
 
 // Every locale, the default included: a locale left out keeps the current page's value.
 const slugs = { en: { slug: "hello" }, de: { slug: "hallo" }, fr: { slug: "bonjour" } };
@@ -854,7 +857,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default function Page() {
-  return <LocaleParams value={slugs} />;
+  return (
+    <LocaleParams value={slugs}>
+      <LocaleSwitcher />
+    </LocaleParams>
+  );
 }
 ```
 
@@ -872,6 +879,123 @@ export function LocaleSwitcher() {
 }
 ```
 
+#### A switcher in the header
+
+A layout does not know the page's parameters: Next.js renders it without them and keeps it on
+screen when the page changes. A switcher in a layout's header is therefore a
+[parallel route](https://nextjs.org/docs/app/api-reference/file-conventions/parallel-routes), a
+slot that has a file for the page and gets its `params`:
+
+```text
+src/app/[locale]/
+  layout.tsx                      the header, with {switcher} in it
+  @switcher/default.tsx           the switcher without values (Next.js requires the file)
+  @switcher/page.tsx              the switcher of the home page
+  @switcher/[...page]/page.tsx    the switcher of every other page
+  @switcher/blog/[slug]/page.tsx  the switcher of a post, inside <LocaleParams>
+  blog/[slug]/page.tsx            the post
+```
+
+```tsx title="src/app/[locale]/layout.tsx" check=skip:needs-readme-server-file
+import type { ReactNode } from "react";
+import { I18nProvider } from "@comvi/next/navigation";
+import { getI18n } from "@/i18n/server";
+import { routing } from "@/i18n/routing";
+
+type Props = { children: ReactNode; switcher: ReactNode; params: Promise<{ locale: string }> };
+
+export default async function LocaleLayout({ children, switcher, params }: Props) {
+  const { locale } = await params;
+  const { i18n, dir } = await getI18n({ locale });
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <I18nProvider i18n={i18n} routing={routing}>
+          <header>{switcher}</header>
+          {children}
+        </I18nProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx title="src/app/[locale]/@switcher/default.tsx" check=group=next-c1
+import { LocaleSwitcher } from "../LocaleSwitcher";
+
+export default function Default() {
+  return <LocaleSwitcher />;
+}
+```
+
+```tsx title="src/app/[locale]/@switcher/page.tsx" check=group=next-c1
+export { default } from "./default";
+```
+
+```tsx title="src/app/[locale]/@switcher/[...page]/page.tsx" check=group=next-c1
+export { default } from "../default";
+```
+
+```tsx title="src/app/[locale]/@switcher/blog/[slug]/page.tsx" check=group=next-c1
+import { LocaleParams } from "@comvi/next/navigation/extras";
+import { getPost } from "@/lib/posts";
+import { LocaleSwitcher } from "../../../LocaleSwitcher";
+
+export default async function PostSwitcher({ params }: { params: Promise<{ slug: string }> }) {
+  const post = await getPost((await params).slug);
+  return (
+    <LocaleParams value={post?.slugs}>
+      <LocaleSwitcher />
+    </LocaleParams>
+  );
+}
+```
+
+```ts title="src/lib/posts.ts" check=group=next-c1
+import { cache } from "react";
+
+type Post = { title: string; slugs: Record<string, { slug: string }> };
+
+// `cache()`: the page, its metadata and the slot ask the CMS once per request. `slug` is the
+// route's param, which Next.js gives percent-encoded, as a URL needs it.
+export const getPost = cache(async (slug: string): Promise<Post | undefined> => {
+  const response = await fetch(`https://cms.example.com/posts/${slug}`);
+  return response.ok ? response.json() : undefined;
+});
+```
+
+- A `value` of `null` or `undefined` keeps the slug on screen in every locale.
+- Every page needs a file in the slot: its own, or `[...page]`, which answers for the pages without
+  one. `default.tsx` does not: when a client navigation opens a page the slot has no file for,
+  Next.js leaves the slot's last content on screen. `<LocaleParams>` drops its values there, but
+  after Back it can mount on that page, and then the link has the post's slug (`param_unknown` in
+  development). Next.js 16 does not build a `[...page]` that no page needs: leave it out where
+  every page has its own slot file.
+- If `app/[locale]` has a catch-all page, give the slot's file the same folder name:
+  `@switcher/[...slug]/page.tsx` beside `[...slug]/page.tsx`. Next.js does not serve two catch-alls
+  with different names; Next.js 15 reports it only when the app starts. Beside an optional one,
+  `[[...slug]]`, use `@switcher/[[...slug]]/page.tsx`, leave out `@switcher/page.tsx`, and give each
+  other page its own slot file: on Next.js 15 an optional catch-all does not answer for them.
+- On Next.js 15 the `[...page]` file makes every URL under a locale match, so the 404 of an unknown
+  URL is `app/[locale]/not-found.tsx`, and it needs JavaScript to appear (the status is 404 either
+  way). On Next.js 16 it stays the root one, in the HTML.
+- A static page stays static with the slot: a post listed in `generateStaticParams` is prerendered
+  with its translated links.
+- Under Cache Components wrap the slot in the layout: `<Suspense>{switcher}</Suspense>`, and
+  read the post in a `"use cache"` function. A prerendered page then has the links in its HTML. A
+  slot that waits for uncached data is streamed after the page's shell, and React shows it with
+  a script: a visitor without JavaScript does not see that switcher.
+- If the header belongs to the posts only, `blog/[slug]/layout.tsx` gets the `params` too: put
+  `<LocaleParams>` around the header there, without a slot. The pages below it, such as
+  `blog/[slug]/comments`, keep the values.
+- A `<LocaleParams>` with `children` that stays mounted while its page changes, such as a client
+  header that loads the values itself, needs `key={pathname}` (`usePathname()`): its values are for
+  the page it was mounted on.
+
+After hydration the values also reach a switcher outside `<LocaleParams>`. That is all it
+does without `children`: `<LocaleParams value={slugs} />` in the page renders nothing, and a
+switcher in the layout has the untranslated slug until hydration.
+
 `switchLocalePath(locale)` is the prefixed URL for another locale (the middleware records it and
 redirects to the public one) and the public URL for the current one; `""` where the page has no
 URL in that locale (or for a locale outside `locales`), which `<Link>` renders as the inert link. `""` means "no URL" everywhere:
@@ -886,10 +1010,11 @@ click records the locale. For the same reason a switcher built as
 `<Link href={usePathname()} locale>` hands a page whose path starts with a locale code
 (`/[section]/help` with `section` `de`: `usePathname()` is `/de/help`) over as written;
 `useSwitchLocalePath()` reads the page itself (and gives `""` where the middleware would read its
-first segment as a prefix). The values belong to the page
-that gave them: they are dropped when it goes, or when the URL changes while it stays mounted
-with the same `value` (in a layout), and ignored on any other URL. Render one per page: of two,
-the last mounted wins whole. Values that cannot
+first segment as a prefix). Without `children`, the values belong to
+the page that gave them: they are dropped when it goes, or when the URL changes while it stays
+mounted with the same `value` (in a layout). A switcher uses the nearest `<LocaleParams>` around it
+that has values. Outside, the innermost one with values wins whole and, of several beside each
+other, the last mounted (without `children`, the last given a new `value`). Values that cannot
 make a URL are reported where they are given: in development `<LocaleParams>` and
 `getAlternates()` throw (`param_unknown` for a name the page's key does not have, mapped page or
 not; `param_missing` for an empty string; `param_value` for `.` or `..`; `param_kind` for a list
@@ -923,10 +1048,10 @@ Limits:
   prefetch, a navigation's RSC request) records no cookie either, so under `redirectOn: "all"`
   a fetch of `/en/about` with a `de` cookie is two redirects, `/about` and `/de/über-uns`.
 - Next.js's own `trailingSlash` redirect is a separate hop before the middleware's.
-- `<LocaleParams>` hands its values over after hydration: in the server HTML every switcher,
-  in a layout or in the page, has the untranslated value (`/de/artikel/hello`), so a crawler or
-  a visitor without JavaScript following it reaches the German page under the English slug.
-  `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
+- A switcher outside `<LocaleParams>` gets the values after hydration: in the server HTML it has
+  the untranslated value (`/de/artikel/hello`), so a crawler or a visitor without JavaScript
+  following it reaches the German page under the English slug. A switcher inside has the
+  translated one. `getAlternates()` with `params` is right in the server HTML. `useSwitchLocalePath()` keeps the
   current URL's query and hash, read from the browser after
   hydration: the server HTML has neither. A change of the query alone, on the same path, shows
   at once where the browser has the Navigation API. Elsewhere it shows at the switcher's next

@@ -60,30 +60,73 @@ export function useRoutingDest(): RoutingDest | null {
 export interface LocaleParamsEntry {
   pathname: string;
   value: LocaleParamsValue<string>;
+  /** How many `<LocaleParams>` that give values it is inside. */
+  depth: number;
 }
 
+/** A `<LocaleParams>`: its place among the others, kept while React hides it (`<Activity>`). */
+export interface ParamsInstance {
+  place?: number;
+}
+let places = 0;
+
 /**
- * Where `<LocaleParams>` (in a page) leaves its values for `useSwitchLocalePath` (often in a
- * layout, not under the page): one per routing provider. Nothing is set during a render, so
- * a server render and the hydrating render have none.
+ * Where every mounted `<LocaleParams>` keeps its own values for the switchers outside it: one
+ * per routing provider. The values of a path are those of the innermost instance that has some,
+ * of several the last that came. An instance changes its own entry only, so the answer follows
+ * from what is mounted, not from the order React ran the effects in. Nothing is set during a
+ * render, so a server render and the hydrating render have none.
  */
 export interface LocaleParamsStore {
-  get: () => LocaleParamsEntry | undefined;
-  set: (entry: LocaleParamsEntry | undefined) => void;
+  get: (pathname: string) => LocaleParamsEntry | undefined;
+  /** An instance's values now (`null`: none). It keeps its place, unless it `comes` again. */
+  put: (instance: ParamsInstance, entry: LocaleParamsEntry | null, comes: boolean) => void;
+  /** The instance is unmounted. */
+  drop: (instance: ParamsInstance) => void;
   subscribe: (listener: () => void) => () => void;
 }
 
 function createParamsStore(): LocaleParamsStore {
-  let entry: LocaleParamsEntry | undefined;
+  const entries = new Map<ParamsInstance, LocaleParamsEntry | null>();
   const listeners = new Set<() => void>();
+  const top = (pathname?: string) => {
+    let found: LocaleParamsEntry | undefined;
+    let place = 0;
+    for (const [instance, e] of entries)
+      if (e && (pathname === undefined || e.pathname === pathname))
+        if (!found || (e.depth - found.depth || instance.place! - place) > 0) {
+          found = e;
+          place = instance.place!;
+        }
+    return found;
+  };
+  // Values went from the page still on screen (a navigation has moved the URL before React
+  // cleans the departing page up): with none left a switch keeps the slug. What went stays too,
+  // until new values are given: the click on a switch may be what removed it (a menu that closes).
+  const gone = (instance: ParamsInstance) => {
+    const e = held.get(instance);
+    held.delete(instance);
+    if (e && !top(e.pathname) && pagePath() === seen.cur)
+      given = [...given, { e: { ...e, value: {} }, v: visit }];
+  };
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
   return {
-    get: () => entry,
-    set: (next) => {
-      entry = live = next;
-      // One entry per visit: the landing page's values never replace the departing page's,
-      // even for the same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
-      if (next) given = [{ e: next, v: visit }, ...given.filter((g) => g.v !== visit)].slice(0, 2);
-      for (const listener of listeners) listener();
+    get: top,
+    put: (instance, next, comes) => {
+      if (comes || !instance.place) instance.place = ++places;
+      entries.set(instance, next);
+      if (next) {
+        held.set(instance, next);
+        noteHeld();
+      } else gone(instance);
+      changed();
+    },
+    drop: (instance) => {
+      if (!entries.delete(instance)) return;
+      gone(instance);
+      changed();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -93,6 +136,12 @@ function createParamsStore(): LocaleParamsStore {
 }
 
 const ParamsContext = createContext<LocaleParamsStore | null>(null);
+
+/**
+ * The values of the `<LocaleParams>` a switcher is rendered inside: known during the render, so
+ * a server render and the hydrating render have them.
+ */
+export const GivenParams = createContext<LocaleParamsEntry | null>(null);
 
 export interface RoutingProviderProps {
   routing: RoutingConfig;
@@ -119,7 +168,7 @@ export type MapCookieRule = (
   cookie: string,
   previous: string,
   previousPath: string | undefined,
-  given: readonly LocaleParamsEntry[],
+  given: readonly Omit<LocaleParamsEntry, "depth">[],
   dest: RoutingDest | null | undefined,
 ) => boolean;
 let mapRule: MapCookieRule | undefined;
@@ -206,6 +255,15 @@ function cookieValue(routing: Routing): string | undefined {
   return undefined;
 }
 
+/** The path in the address bar, the deployment base path off; `undefined` outside it. */
+function pagePath(): string | undefined {
+  const base = basePath();
+  const full = location.pathname;
+  return base === "" || full === base || full.startsWith(`${base}/`)
+    ? full.slice(base.length) || "/"
+    : undefined;
+}
+
 /** The routing's custom prefixes, typed as the core reads them. */
 const prefixesOf = (routing: Routing) => routing.localePrefixes;
 
@@ -225,12 +283,23 @@ let tracked = false;
 /** The visits so far: one more on every landed navigation to another path (`trackPath`). */
 let visit = 0;
 /**
- * The latest values `<LocaleParams>` gave, with the path each is for and the visit it was given
- * on (newest first, at most two).
+ * The values the switchers of this visit's page and of the one before had from any
+ * `<LocaleParams>` (none: `{}`), with the path each is for and its visit.
  */
 let given: { e: LocaleParamsEntry; v: number }[] = [];
-/** The values `<LocaleParams>` holds now (bound to its page until it drops them). */
-let live: LocaleParamsEntry | undefined;
+/** The values every `<LocaleParams>` holds now (bound to its page until it drops them). */
+const held = new Map<ParamsInstance, LocaleParamsEntry>();
+/**
+ * This visit's values are those held now, of every instance: a switcher inside one uses its
+ * values, not the innermost ones. (One without `children` that is not the innermost counts too,
+ * though no switcher uses it: such a landing is in the locale of its URL, so recording it is
+ * right enough.) By visit: the landing page's never replace the departing page's, even for the
+ * same path without the prefix (`/en/blog/hello`, `/uk/blog/hello`).
+ */
+function noteHeld(): void {
+  given = given.filter((g) => g.v === visit - 1);
+  for (const e of held.values()) given.push({ e, v: visit });
+}
 
 /** The URL the last back or forward (`popstate`) landed on, until a landing reads it. */
 let popped: string | undefined;
@@ -327,8 +396,8 @@ export function trackPath(path: string): void {
     visit++;
     // Values still held when a navigation lands were given on this visit too (the same page
     // under another URL, `/blog/hello` → `/en/blog/hello`, keeps `<LocaleParams>` mounted with
-    // the same values): the page this visit shows gave them, unless it replaces or drops them.
-    if (live) given = [{ e: live, v: visit }, ...given].slice(0, 2);
+    // the same values): the page this visit shows gave them, unless it gives new ones.
+    noteHeld();
   }
 }
 
@@ -339,7 +408,7 @@ export function resetCommittedLocale(): void {
   tracked = false;
   visit = 0;
   given = [];
-  live = undefined;
+  held.clear();
   canonical = undefined;
   settled = undefined;
   popped = undefined;
@@ -396,11 +465,8 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
   // plain Node ESM, and `next/navigation` does not resolve there. The deployment base path is
   // taken off before the prefix is read.
   useEffect(() => {
-    const base = basePath();
-    const full = location.pathname;
-    const inBase = base === "" || full === base || full.startsWith(`${base}/`);
-    if (!inBase) return;
-    const pathname = full.slice(base.length) || "/";
+    const pathname = pagePath();
+    if (!pathname) return;
     // The cookie is read only where the map's rule decides: a landed switch with a map.
     const decides = mapRule && committed !== undefined && committed !== locale;
     if (!tracked && pathname !== seen.cur) seen = { prev: seen.cur, cur: pathname };
@@ -420,7 +486,7 @@ export function RoutingProvider({ routing, dest, locale, children }: RoutingProv
     popped = undefined;
     committed = locale;
     if (record) writeLocaleCookie(value, record);
-    canonicalReplace(value, destination, base, pathname);
+    canonicalReplace(value, destination, basePath(), pathname);
   }, [locale, value, destination]);
   return (
     <RoutingContext.Provider value={value}>
