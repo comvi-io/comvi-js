@@ -1,5 +1,5 @@
 import { useNuxtApp, useRoute } from "#app";
-import { checkParams } from "#build/comvi.pathnames";
+import { checkParams, routeNameIn } from "#build/comvi.pathnames";
 import {
   getCurrentInstance,
   getCurrentScope,
@@ -59,13 +59,19 @@ function pick(values: LocaleParams, route: RouteLike, page: boolean): LocalePara
  * Development: values a page off `comvi.pathnames` cannot use (a name its route does not have,
  * an empty, `.` or `..` value) throw with the core's codes. A page of the map is the core's.
  */
-function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfig, page: boolean) {
+export function checkOffMap(
+  route: RouteLike,
+  given: LocaleParams,
+  config: RoutingConfig,
+  page: boolean,
+  by = "useLocaleParams",
+) {
   const values = pick(given, route, page);
   checkParams(route, values, config);
   for (const locale of Object.keys(values))
     for (const [name, v] of Object.entries(values[locale] ?? {})) {
       if (v === undefined) continue;
-      const where = `\`useLocaleParams\` for "${String(route.name)}"`;
+      const where = `\`${by}\` for "${String(route.name)}"`;
       if (!(name in route.params)) {
         if (page) throw routingError("@comvi/nuxt", "param_unknown", where, ` ("${name}")`);
       } else if (!(Array.isArray(v) ? v.length && v.every(usable) : usable(v)))
@@ -91,9 +97,12 @@ function checkOffMap(route: RouteLike, given: LocaleParams, config: RoutingConfi
  * page applies to the URL it was set on; from a parent page or a layout, to whatever page is on
  * screen while that component is active (give a layout a getter). From a parent page or a layout, a name the page on screen
  * does not have is ignored; from the page itself it is an error (development: thrown here; a
- * production build gives that locale no URL, as for any value the page cannot use). A switch
- * rendered before the page's setup (in `app.vue` or a layout) has the slug on screen in the
- * server HTML until hydration.
+ * production build gives that locale no URL, as for any value the page cannot use).
+ *
+ * For a page's own values use `definePageMeta({ localeParams })` instead: it is resolved before
+ * anything renders, so a switch in `app.vue` or a layout has the translated slug in the server
+ * HTML. Values given here arrive with the component's setup: a switch rendered before it has
+ * the slug on screen in the server HTML until hydration. Values of the meta replace these as a whole.
  *
  * @example
  * ```vue
@@ -157,6 +166,9 @@ export function useLocaleParams(value: MaybeRefOrGetter<LocaleParams>): void {
 export function useCurrentParams(): (route: RouteLike) => LocaleParams | undefined {
   const slot = state();
   return (route) => {
+    // `definePageMeta({ localeParams })` (`middleware/locale-params.global.ts`)
+    const page = (route as { meta?: { _comviParams?: LocaleParams } }).meta?._comviParams;
+    if (page) return page;
     const own = slot.value;
     // A plain value from the page applies to the URL it was set on; from a parent or a layout
     // it applies while that component is active, whatever page is on screen (one answer per
@@ -179,20 +191,21 @@ export function offMapPath(
   locale: string,
   values: LocaleParams | undefined,
   routing: RoutingConfig,
-  nameIn: (name: string, locale: string) => string,
 ): string | undefined {
   const own = values && values[locale];
-  if (!own || route.name === undefined || route.name === null) return;
+  if (!own || route.name == null) return;
   const params: Record<string, unknown> = { ...route.params };
-  for (const name of Object.keys(own)) {
-    const v = own[name];
+  for (const [name, v] of Object.entries(own)) {
     if (v === undefined) continue;
     if (!(name in params) || !(Array.isArray(v) ? v.length && v.every(usable) : usable(v)))
       return "";
     params[name] = Array.isArray(v) ? v.map(String) : String(v);
   }
   try {
-    const r = router.resolve({ name: nameIn(String(route.name), locale), params: params as never });
+    const r = router.resolve({
+      name: routeNameIn(String(route.name), locale, routing),
+      params: params as never,
+    });
     // The router's URL with the slash policy only, its prefix as it is.
     return r.matched.length ? finishUrl({ ...routing, localePrefix: "never" }, r.path, locale) : "";
   } catch {

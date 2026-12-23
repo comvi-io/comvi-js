@@ -881,6 +881,12 @@ describe("nuxt module setup", () => {
         path: "/resolved/./runtime/middleware/i18n.global",
         global: true,
       });
+      // `definePageMeta({ localeParams })`: after the i18n middleware, once the locale is final.
+      expect(nuxtKitMocks.addRouteMiddleware).toHaveBeenLastCalledWith({
+        name: "comvi-locale-params",
+        path: "/resolved/./runtime/middleware/locale-params.global",
+        global: true,
+      });
       // The module's first middleware goes before the app's own global middleware and before
       // the one Nuxt puts first itself (`validate`, in an `app:resolve` hook of a module Nuxt
       // installs after the app's modules): its hook is registered at `modules:done`.

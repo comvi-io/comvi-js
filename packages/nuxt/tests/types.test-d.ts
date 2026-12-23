@@ -186,3 +186,21 @@ describe("useLocales(): read-only locale objects", () => {
     expectTypeOf(assign).toBeFunction();
   });
 });
+
+describe("`definePageMeta({ localeParams })`", () => {
+  it("is typed: the values, a promise of them, null or undefined; no other shape", async () => {
+    await import("../src/runtime/plugin");
+    type PageMeta = import("#app").PageMeta;
+    const ok: PageMeta[] = [
+      { localeParams: () => ({ de: { slug: "hallo" } }) },
+      { localeParams: async (route) => ({ de: { slug: String(route.params.slug) } }) },
+      { localeParams: () => null },
+      { localeParams: async () => undefined },
+    ];
+    // @ts-expect-error -- the parameters by name, not the slug alone
+    const slug: PageMeta = { localeParams: () => ({ de: "hallo" }) };
+    // @ts-expect-error -- a function: the values are read per navigation
+    const object: PageMeta = { localeParams: { de: { slug: "hallo" } } };
+    void [ok, slug, object];
+  });
+});

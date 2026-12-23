@@ -1613,3 +1613,128 @@ test("22: in the built app the module's first middleware runs before Nuxt's vali
     await page.evaluate(() => (window as unknown as { __comviOrder: string[] }).__comviOrder),
   ).toEqual(["validate:true", "app:true"]);
 });
+
+// ---------------------------------------------------------------------------------------------
+// COMVI-12: `definePageMeta({ localeParams })` on `/entry/[slug]` (`hello` / `hallo` / `pryvit`):
+// the values are resolved before anything renders, so the layout's switch has them in the server
+// HTML. `useEntry()` is the page's one request, called by its meta and its setup.
+// ---------------------------------------------------------------------------------------------
+
+/** How many times the app asked the entries API for `slug`. */
+const entryAsked = async (request: APIRequestContext, slug: string) =>
+  Number(await (await request.get(`/api/entries/${slug}?asked`)).text());
+const pushTo = (page: Page, url: string) =>
+  page.evaluate((to) => {
+    const app = (
+      document.querySelector("#__nuxt") as unknown as {
+        __vue_app__: { config: { globalProperties: { $router: any } } };
+      }
+    ).__vue_app__;
+    void app.config.globalProperties.$router.push(to);
+  }, url);
+
+test("23a: the layout's switch has the translated slug in the server HTML, in every locale, with one request per page", async ({
+  request,
+}) => {
+  for (const [url, de, uk, slug] of [
+    ["/entry/hello", "/de/eintrag/hallo", "/uk/entry/pryvit", "hello"],
+    ["/de/eintrag/welt", "/de/eintrag/welt", "/uk/entry/svit", "welt"],
+  ] as const) {
+    const before = await entryAsked(request, slug);
+    const { html, statuses } = await enter(request, url);
+    expect(statuses).toEqual([200]);
+    expect(testAttr(html, "switch-de", "href")).toBe(de);
+    expect(testAttr(html, "switch-uk", "href")).toBe(uk);
+    expect(html).toContain(`<link rel="alternate" hreflang="uk" href="https://example.com${uk}">`);
+    expect((await entryAsked(request, slug)) - before).toBe(1);
+  }
+  // The API has no such entry: the page renders, the switch keeps the slug on screen.
+  const none = await enter(request, "/entry/none");
+  expect(none.statuses).toEqual([200]);
+  expect(testAttr(none.html, "switch-de", "href")).toBe("/de/eintrag/none");
+});
+
+test("23b: concurrent requests: each its own values", async ({ request }) => {
+  const urls = Array.from({ length: 20 }, (_, i) => (i % 2 ? "/entry/hello" : "/entry/world"));
+  const pages = await Promise.all(urls.map((url) => get(request, url).then((r) => r.text())));
+  pages.forEach((html, i) =>
+    expect([urls[i], testAttr(html, "switch-de", "href")]).toEqual([
+      urls[i],
+      `/de/eintrag/${urls[i] === "/entry/hello" ? "hallo" : "welt"}`,
+    ]),
+  );
+});
+
+test("23c: in a browser: no request at hydration, one per page opened, none for a query; Back; refresh() asks again", async ({
+  page,
+  request,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const m = /\/api\/entries\/(\w+)$/.exec(new URL(r.url()).pathname);
+    if (m) asked.push(m[1]!);
+  });
+  await page.goto("/entry/hello");
+  await hydrated(page);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/eintrag/hallo");
+  await id(page, "entry-query").click();
+  await expect(page).toHaveURL(/\?tab=b$/);
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/eintrag/hallo?tab=b");
+  expect(asked).toEqual([]);
+  await pushTo(page, "/entry/world");
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"world"}');
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/eintrag/welt");
+  expect(asked).toEqual(["world"]);
+  const before = await entryAsked(request, "world");
+  await id(page, "entry-refresh").click();
+  await expect(id(page, "entry-title")).toHaveText(`world ${before + 1}`);
+  // The switch lands on the entry's own URL; another page's switch has its own path.
+  await id(page, "switch-de").click();
+  await expect(page).toHaveURL(/\/de\/eintrag\/welt$/);
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"welt"}');
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/entry/svit");
+  await id(page, "nav-plurals").click();
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/plurals");
+  await page.goBack();
+  await expect(id(page, "switch-uk")).toHaveAttribute("href", "/uk/entry/svit");
+});
+
+test("23d: while the values load: the page on screen keeps its own switch; a click, `navigateTo()` or `setLocale()` wins", async ({
+  page,
+}) => {
+  const start = async () => {
+    await page.goto("/entry/hello");
+    await hydrated(page);
+    const sent = page.waitForRequest(/\/api\/entries\/slow$/);
+    await pushTo(page, "/entry/slow");
+    await sent;
+    await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/eintrag/hallo");
+  };
+  /** Longer than the slow answer: the overtaken navigation has ended. */
+  const late = () => page.waitForTimeout(1200);
+
+  await start();
+  await id(page, "nav-plurals").click();
+  await expect(page).toHaveURL(/\/plurals$/);
+  await late();
+  await expect(page).toHaveURL(/\/plurals$/);
+
+  await start();
+  await id(page, "goto-plurals").click();
+  await expect(page).toHaveURL(/\/plurals$/);
+  await late();
+  await expect(page).toHaveURL(/\/plurals$/);
+
+  await start();
+  await id(page, "direct-uk").click();
+  await expect(page).toHaveURL(/\/uk\/entry\/pryvit$/);
+  await expect(id(page, "nav-locale")).toHaveText("uk");
+  await late();
+  await expect(page).toHaveURL(/\/uk\/entry\/pryvit$/);
+  await expect.poll(() => cookieOf(page)).toBe("uk");
+  await page.context().clearCookies({ name: "comvi_locale" });
+
+  await start();
+  await expect(id(page, "page-mark")).toHaveText('{"slug":"slow"}');
+  await expect(id(page, "switch-de")).toHaveAttribute("href", "/de/eintrag/langsam");
+});

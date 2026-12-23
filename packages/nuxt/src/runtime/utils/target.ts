@@ -32,6 +32,26 @@ export const switchTo = (nuxtApp: object, locale: string): Promise<Error | undef
   (nuxtApp as State)._comviSet
     ? (nuxtApp as State)._comviSet!(locale)
     : (nuxtApp as State).$i18n.setLocale(locale);
+/** Whether a newer navigation has begun since `to`'s did (noted by `start.global.ts`). */
+export const isOver = (nuxtApp: object, to: unknown): boolean =>
+  ((nuxtApp as State)._comviLatest ?? to) !== to;
+
+/**
+ * What a middleware whose navigation is over (`isOver`) returns: it ends the navigation the way
+ * the router is about to, with what vue-router (4 and 5) takes for its own failure of type 8,
+ * "cancelled by a newer navigation" (an Error with that `type` that answers `in` for the
+ * router's private mark). Unlike `false` (aborted), the router then leaves the history where the
+ * newer navigation put it, for a push and for Back or Forward alike. Nuxt's router without pages
+ * drops a navigation for any Error. On the server and in an SPA's first load Nuxt answers an
+ * Error with the error page: there the run only stops.
+ */
+export const endedBy = (nuxtApp: { isHydrating?: boolean }, to: unknown, from: unknown) =>
+  import.meta.server || nuxtApp.isHydrating
+    ? undefined
+    : (new Proxy(Object.assign(new Error(), { type: 8, to, from }), {
+        has: (failure, key) => typeof key == "symbol" || key in failure,
+      }) as never);
+
 interface RouterLike {
   afterEach(hook: (to: unknown, from: unknown, failure?: { type: number } | void) => void): unknown;
   options?: { history?: unknown };
@@ -76,11 +96,11 @@ export function watchNavigations(nuxtApp: object, router: RouterLike) {
     // navigation that cancelled this one, 8, has read it already).
     if (failure?.type !== 8) delete state._comviShown;
     // No navigation on a server reaches here: this stays out of the server graph.
-    if (!import.meta.server && failure?.type === 16 && state._comviNavigating) {
+    if (!import.meta.server && failure?.type === 16) {
       // Only where the first middleware keeps the note: without it (not registered) nothing
       // would move the note on, and every later navigation would read as superseded.
       if (state._comviLatest) state._comviLatest = to;
-      void switchTo(state, state.$i18n.locale);
+      if (state._comviNavigating) void switchTo(state, state.$i18n.locale);
     }
   });
 }

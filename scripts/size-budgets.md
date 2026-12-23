@@ -3912,3 +3912,15 @@ ceiling or cap changed.
 | `react-icu-cdn`              | cap over core-icu-cdn |   +796 |     +800 |   +805 |
 | `vue-icu-cdn`                | cap over core-icu-cdn |   +912 |     +914 |   +920 |
 | `fw-svelte-root-create-only` | cap over core-icu     |     +5 |       +6 |     +6 |
+
+## 2026-12-23: a row for the Nuxt client with the `localeParams` middleware (owner-approved)
+
+`definePageMeta({ localeParams })` adds a route middleware that the module registers in every app, and
+no row measured it. The new row `fw-nuxt-client-params` is the `fw-nuxt-client` graph plus that
+file. Measured under Node v24.22.1. The owner approved 17,015 B, 5 % over
+a trial measure of 16,204 B; the fixture's import order and the cleanup after a failed
+navigation give 48 B more. No other budget, ceiling or cap changed.
+
+| Row                     | Min / min+gz    | Budget = ceiling |
+| ----------------------- | --------------- | ---------------- |
+| `fw-nuxt-client-params` | 38,321 / 16,252 | 17,015           |

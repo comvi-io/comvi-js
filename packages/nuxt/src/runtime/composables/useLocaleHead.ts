@@ -5,7 +5,7 @@ import { useLocale } from "../utils/locale";
 import { dir as textDirection } from "@comvi/core/internal";
 import type { ComputedRef } from "vue";
 import { computed, watch } from "vue";
-import { alternates as alternatesOf, isMapped, routeNameIn } from "#build/comvi.pathnames";
+import { alternates as alternatesOf, isMapped } from "#build/comvi.pathnames";
 import { offMapPath, useCurrentParams } from "./useLocaleParams";
 import { finishUrl, hasPrefixes, isSiteOrigin, splitLocalePrefix } from "../_vendor/locale-routing";
 import { useRouting } from "../utils/routing";
@@ -190,9 +190,7 @@ export function useLocaleHead(options: LocaleHeadOptions = {}) {
         // The router's path in the locale, its prefix dropped, then the core's SEO URL (op 2): on
         // the locale's home with domains, as every other alternate.
         const urlOf = (l: string) => {
-          const path = offMapPath(router, route, l, values, settings, (n, to) =>
-            routeNameIn(n, to, settings),
-          );
+          const path = offMapPath(router, route, l, values, settings);
           if (!path) return path;
           const rest = splitLocalePrefix(path, locales, settings.localePrefixes).rest;
           return finishUrl(settings, rest, l, {
