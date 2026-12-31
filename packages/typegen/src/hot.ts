@@ -271,6 +271,7 @@ export function catalogHot(
       this: { resolve(id: string): Promise<{ id: string } | null> },
       code: string,
       id: string,
+      options?: { ssr?: boolean },
     ) {
       if (!layouts.length) return;
       const file = cleanUrl(id);
@@ -285,7 +286,9 @@ export function catalogHot(
         }
       }
       // Vite's client is the one module every page of a dev server loads, a server-rendered page
-      // too. Imported when it has run: the script's `import.meta.hot` is made by it.
+      // too. Imported when it has run: the script's `import.meta.hot` is made by it. A server
+      // environment may resolve it to another id (Nitro: a `file:` URL).
+      if (options?.ssr) return;
       client ??= (await this.resolve("/@vite/client").catch(() => null))?.id;
       if (!client || cleanUrl(client) !== file) return;
       return { code: `${code}\nimport("${SCRIPT.slice(1)}");\n`, map: null };

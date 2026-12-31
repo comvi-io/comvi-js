@@ -211,7 +211,7 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     load: (id) => hot.hooks.load(id),
     transform(code, id, opts) {
       if (!build && !rendered && opts?.ssr && isCatalog(id.split("?")[0]!)) rendered = true;
-      return hot.hooks.transform.call(this, code, id);
+      return hot.hooks.transform.call(this, code, id, opts);
     },
 
     // Vite 6 and later, one update per environment, after the other plugins' (`import.meta.glob`

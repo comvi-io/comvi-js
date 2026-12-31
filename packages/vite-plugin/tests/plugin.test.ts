@@ -1166,6 +1166,35 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     expect(served!.code).toContain("Edited");
   });
 
+  it("a server environment names Vite's client by another id, and asks first → the page still has the script", async () => {
+    const root = app();
+    entry(root);
+    const nitro: Plugin = {
+      name: "nitro-like",
+      enforce: "pre",
+      resolveId(id, _importer, { ssr }) {
+        return ssr && id.endsWith("/vite/dist/client/client.mjs")
+          ? { id: `file://${id}`, external: true }
+          : null;
+      },
+    };
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const s = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [comviTypes(PLUGIN), nitro],
+      server: { middlewareMode: true, ws: false, watch: null },
+    });
+    servers.push(s);
+    // `devWith()` would let the browser's environment ask first.
+    await s.ssrLoadModule("/entry.js");
+
+    const client = await s.environments.client.transformRequest("/@vite/client");
+
+    expect(client!.code).toContain("virtual:comvi-hot");
+  });
+
   it("two files of one locale and namespace → a full reload", async () => {
     const root = app();
     importer(root);
