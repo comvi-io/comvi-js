@@ -12,7 +12,6 @@ import type { NuxtPage } from "@nuxt/schema";
 
 const templates = new Map<string, () => string | Promise<string>>();
 const updateTemplates = vi.fn();
-const nitro: { options: { routeRules: Record<string, unknown> } } = { options: { routeRules: {} } };
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
 
 vi.mock("@nuxt/kit", () => ({
@@ -33,7 +32,6 @@ vi.mock("@nuxt/kit", () => ({
     extendPagesHandler = handler;
   },
   updateTemplates: (...args: unknown[]) => updateTemplates(...args),
-  useNitro: () => nitro,
 }));
 
 /** Temporary files the tests import live under the package (Vite serves files there only). */
@@ -373,7 +371,11 @@ describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, prob
 describe("the redirects of `routeRules` in the browser", () => {
   const NUXT = "/nuxt/app/middleware/route-rules";
   /** The global middleware after `app:resolve`, as Nuxt fires the hooks. */
-  async function middlewareOf(routeRules: Record<string, unknown>, options = {}) {
+  async function middlewareOf(
+    routeRules: Record<string, unknown> | undefined,
+    options = {},
+    nitro = true,
+  ) {
     const buildDir = mkdtempSync(join(HERE, ".tmp-rules-"));
     dirs.push(buildDir);
     const { nuxt, hooks } = nuxtStub(buildDir);
@@ -385,7 +387,9 @@ describe("the redirects of `routeRules` in the browser", () => {
       { name: "manifest-route-rule", path: NUXT, global: true },
     ];
     hooks.get("modules:done")!();
-    nitro.options.routeRules = routeRules;
+    const app = nuxt as { options: { routeRules?: object }; _nitro?: object };
+    if (nitro) app._nitro = { options: { routeRules } };
+    else app.options.routeRules = routeRules;
     hooks.get("ready")!();
     hooks.get("app:resolve")!({ middleware });
     return { middleware, buildDir };
@@ -404,19 +408,22 @@ describe("the redirects of `routeRules` in the browser", () => {
     ]);
   });
 
-  it.each([
-    ["as-needed", {}, ["en"]],
-    ["always", { localePrefix: "always" }, []],
-    ["never", { localePrefix: "never" }, ["en", "de"]],
-    ["as-needed with a custom prefix", { localePrefixes: { en: "/uk" } }, ["uk"]],
-  ])("%s → it leaves the switch links' prefixes to the module", async (_, options, prefixes) => {
-    const { buildDir } = await middlewareOf({ "/old": { redirect: "/new" } }, options);
+  it("the added middleware is Nuxt's own, through the module's check", async () => {
+    const { buildDir } = await middlewareOf({ "/old": { redirect: "/new" } });
 
     expect(readFileSync(join(buildDir, "comvi/route-rules.mjs"), "utf8")).toBe(
       `import rules from "${NUXT}";\n` +
         `import { rulesFirst } from "/resolved/./runtime/route-rules";\n` +
-        `export default rulesFirst(rules, ${JSON.stringify(prefixes)});\n`,
+        `export default rulesFirst(rules);\n`,
     );
+  });
+
+  it("a server builder without Nitro → the rules of the Nuxt config, or none", async () => {
+    const names = async (rules: Record<string, unknown> | undefined) =>
+      (await middlewareOf(rules, {}, false)).middleware.map(({ name }) => name);
+
+    expect(await names({ "/old": { redirect: "/new" } })).toContain("comvi-route-rules");
+    expect(await names(undefined)).not.toContain("comvi-route-rules");
   });
 
   it("an app without a redirect → its middleware as before", async () => {

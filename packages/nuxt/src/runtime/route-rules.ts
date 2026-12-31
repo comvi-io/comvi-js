@@ -1,20 +1,29 @@
-import { useNuxtApp } from "#app";
+import { useNuxtApp, useRouter } from "#app";
+import { prefixAt, splitLocalePrefix } from "./_vendor/locale-routing";
+import { useRouting } from "./utils/routing";
 import { endedBy, isOver, switchTo } from "./utils/target";
 
 type Middleware = (to: never, from: never) => unknown;
 
 /**
  * Nuxt's middleware for the redirects of `routeRules`, run in the browser before the app's and the
- * module's own: a client navigation to a rule's path goes where the server sends it. Not under a
- * transit prefix (`transitHeads`: the default locale's `/en/about` under `as-needed`, every
- * locale's under `never`), where the switch links go: the module's middleware reads the choice
- * there first, and Nuxt's own run comes after it. On a server Nitro has answered the rule.
+ * module's own: a client navigation to a rule's path goes to the rule's target. Not on a switch
+ * link of a locale without a prefix (the default locale's `/en/about` under `as-needed`, every
+ * locale's under `never`), whatever the rule: the module's middleware reads the choice there,
+ * records it and goes to the page. On a server Nitro has answered the rule.
  */
 export const rulesFirst =
-  (rules: Middleware, transit: readonly string[]) =>
+  (rules: Middleware) =>
   async (to: { path: string }, from: unknown): Promise<unknown> => {
-    const head = to.path.split("/")[1]?.toLowerCase();
-    if (import.meta.server || transit.some((prefix) => prefix.toLowerCase() === head)) return;
+    if (import.meta.server) return;
+    const { routing } = useRouting();
+    const { locale, rest } = splitLocalePrefix(to.path, routing.locales, routing.localePrefixes);
+    if (
+      locale &&
+      prefixAt(routing, locale, routing.destOf && routing.destOf(locale, 0)) !== 1 &&
+      useRouter().resolve(rest).matched.length
+    )
+      return;
     const nuxtApp = useNuxtApp();
     const answer = await rules(to as never, from as never);
     // Nuxt 3.12 fetches the rules at the first navigation: a newer one may have begun.

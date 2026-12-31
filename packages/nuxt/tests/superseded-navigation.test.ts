@@ -36,6 +36,7 @@ import {
   setRouterOverride,
 } from "./mocks/nuxt-app";
 import { useCookie, useNuxtApp } from "#app";
+import { setHosts } from "./mocks/comvi-hosts";
 
 type Mw = (to: RouteLocationNormalized, from: RouteLocationNormalized) => unknown;
 const Stub = { render: () => h("div") };
@@ -128,7 +129,7 @@ async function stand(
     /** Called with the history before the router is created (`anchorPops`). */
     onHistory?: (history: RouterHistory) => void;
     mock?: boolean;
-    prefix?: "always" | "as-needed" | "never";
+    prefix?: "always" | "as-needed" | "never" | "prefix-and-default";
     /** `false`: the module's first middleware is not in the chain (it was never registered). */
     first?: boolean;
   } = {},
@@ -196,6 +197,7 @@ const KINDS = ["memory", "web", "hash"] as const;
 
 beforeEach(() => {
   resetMocks();
+  setHosts();
   mockRuntimeConfig.public.comvi.locales = LOCALES;
   window.history.replaceState({}, "", "/app/");
 });
@@ -1448,7 +1450,7 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
   it("on a path the module would redirect elsewhere → the rule's own target", async () => {
     const s = await stand("/en/home", {
       lib,
-      before: [rulesFirst(rules({ "/about": "/uk/plurals" }), []) as unknown as Mw],
+      before: [rulesFirst(rules({ "/about": "/uk/plurals" })) as unknown as Mw],
     });
 
     await s.router.push("/about");
@@ -1457,13 +1459,21 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     expect(at(s)).toEqual(["/uk/plurals", "/uk/plurals", "uk"]);
   });
 
-  it.each(["/en/home", "/EN/home"])(
-    "on the switch link %s of the default locale → the module's: the locale and the cookie",
-    async (link) => {
-      const s = await stand("/uk/home", {
+  const here = { domain: window.location.host, defaultLocale: "en", locales: LOCALES };
+  it.each([
+    ["as-needed", "/en/home", "/home", {}],
+    ["as-needed", "/EN/home", "/home", {}],
+    ["prefix-and-default", "/en/home", "/en/home", {}],
+    ["never", "/en/home", "/home", {}],
+    ["as-needed", "/en/home", "/home", { domains: [here] }],
+  ] as const)(
+    "%s, on the switch link %s of a locale without a prefix → the module's page %s, the locale and the cookie",
+    async (prefix, link, final, keys) => {
+      setHosts(keys as never, false);
+      const s = await stand("/login", {
         lib,
-        prefix: "as-needed",
-        before: [rulesFirst(rules({ [link]: "/" }), ["en"]) as unknown as Mw],
+        prefix,
+        before: [rulesFirst(rules({ [link]: "/" })) as unknown as Mw],
       });
       await s.i18n.setLocale("uk");
       setMockCookie("comvi_locale", "uk");
@@ -1471,16 +1481,29 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
       await s.router.push(link);
       await idle();
 
-      expect([...at(s), cookie()]).toEqual(["/home", "/home", "en", "en"]);
+      expect([...at(s), cookie()]).toEqual([final, final, "en", "en"]);
     },
   );
+
+  it("on an old address under such a prefix, no page without it → the rule's own target", async () => {
+    const s = await stand("/home", {
+      lib,
+      prefix: "as-needed",
+      before: [rulesFirst(rules({ "/en/old": "/about" })) as unknown as Mw],
+    });
+
+    await s.router.push("/en/old");
+    await idle();
+
+    expect(at(s)).toEqual(["/about", "/about", "en"]);
+  });
 
   it("then a newer navigation while the app's middleware holds the redirected one → the newer one stays", async () => {
     const slow = gate();
     const s = await stand("/en/home", {
       lib,
       before: [
-        rulesFirst(rules({ "/en/x": "/en/admin" }), []) as unknown as Mw,
+        rulesFirst(rules({ "/en/x": "/en/admin" })) as unknown as Mw,
         async (to) => void (to.path === "/en/admin" && (await slow.wait())),
       ],
     });
@@ -1504,7 +1527,7 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     };
     const s = await stand("/en/home", {
       lib,
-      before: [rulesFirst(late as never, []) as unknown as Mw],
+      before: [rulesFirst(late as never) as unknown as Mw],
     });
     const older = s.router.push("/en/x").catch((e) => e);
     await fetched.reached;
@@ -1522,7 +1545,7 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     const s = await stand("/en/home", {
       lib,
       gates: { uk },
-      before: [rulesFirst(rules({ "/en/x": false }), []) as unknown as Mw],
+      before: [rulesFirst(rules({ "/en/x": false })) as unknown as Mw],
     });
     const older = s.router.push("/uk/home").catch((e) => e);
     await uk.reached;

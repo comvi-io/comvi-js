@@ -471,9 +471,10 @@ export default defineNuxtConfig({
 
 The status is Nitro's: 307 for a string, or your own with `{ to: "/pricing", statusCode: 301 }`.
 
-One exception: on a prefix that only switch links use (the default locale's `/en/…` under
-`as-needed`, every locale's under `never`), a client navigation is the module's first, so a rule
-such as `/en/**` does not stop a language switch.
+In a client navigation there is one exception. `/en/about`, where English is the default locale and
+`/about` is its page, is the link of a switch to English, so the module goes to `/about` in English
+whatever a rule such as `/en/**` says. An old address with no such page (`/en/old-pricing`) follows
+its rule. Nuxt itself drops the query in a client navigation to a redirected path.
 
 `nuxt generate` writes `about/index.html` for every page. With `trailingSlash: true` every link
 (`/about/`) loads that file on any static server. With `false` (or unset) a link is `/about`: a

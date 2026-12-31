@@ -11,7 +11,6 @@ import {
   addRouteMiddleware,
   extendPages,
   updateTemplates,
-  useNitro,
 } from "@nuxt/kit";
 import { mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
@@ -824,7 +823,11 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       nuxt.hook("ready", () => {
         nuxt.hook("app:resolve", ({ middleware }) => {
           const nuxtRules = middleware.find((entry) => entry.name === "manifest-route-rule");
-          const rules = Object.values(useNitro().options.routeRules);
+          // As Nuxt reads them: a server builder may have no Nitro (`@nuxt/vite-server`).
+          const nitro = (nuxt as { _nitro?: { options: { routeRules: object } } })._nitro;
+          const rules: { redirect?: unknown }[] = Object.values(
+            (nitro ? nitro.options : nuxt.options).routeRules ?? {},
+          );
           if (!nuxtRules || !rules.some((rule) => rule.redirect)) return;
           const dir = join(nuxt.options.buildDir, "comvi");
           const file = join(dir, "route-rules.mjs");
@@ -833,7 +836,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
             file,
             `import rules from ${JSON.stringify(nuxtRules.path)};\n` +
               `import { rulesFirst } from ${JSON.stringify(resolve("./runtime/route-rules"))};\n` +
-              `export default rulesFirst(rules, ${JSON.stringify(transitPrefixes).replace(/</g, "\\u003c")});\n`,
+              `export default rulesFirst(rules);\n`,
           );
           const first = middleware.findIndex((entry) => entry.name === "comvi-start");
           middleware.splice(first + 1, 0, { name: "comvi-route-rules", path: file, global: true });
@@ -874,14 +877,13 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // Map records case-sensitive: Nuxt drops a page's own `sensitive` key, so the router option
     // `routes` (through `pages:routerOptions`) sets it, chaining a `routes` an earlier options
     // file defines. The same option gives the router a record for each transit prefix.
-    const transitPrefixes = transitHeads({
+    const transit = transitHeads({
       locales: localeCodes,
       defaultLocale,
       localePrefix,
       localePrefixes,
       domains,
-    });
-    const transit = transitPrefixes.map(transitPath);
+    }).map(transitPath);
     if (pathnames || transit.length) {
       (
         nuxt as unknown as { hook(name: string, fn: (ctx: RouterOptionsContext) => void): void }
