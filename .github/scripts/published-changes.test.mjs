@@ -298,12 +298,12 @@ for (const [name, file] of [
   ["a build config", "packages/core/vite.config.ts"],
   ["a tooling script the build script runs", "tooling/qualify.mjs"],
   [
-    "a private package's non-test file (no `files`: everything counts)",
+    "an inlined private package's non-test file (no `files`: everything counts)",
     "packages/typegen/lib/emit.ts",
   ],
 ]) {
   test(`CLI: ${name} changed without a changeset → fails`, () => {
-    const result = guardAfter(({ write }) => write(file, "// changed\n"));
+    const result = guardAfter(({ write }) => write(file, "// changed\n"), "main", withInliners);
 
     assert.equal(result.status, 1);
     assert.match(result.output, new RegExp(file.replace(/[.]/g, "\\.")));
@@ -579,6 +579,50 @@ for (const [name, file, names, needs] of [
 
     assert.equal(result.status, 1, result.output);
     assert.ok(result.output.includes(needs), result.output);
+  });
+}
+
+test("CLI: a new private package nobody inlines → passes without a changeset", () => {
+  const result = guardAfter(
+    ({ write }) => {
+      write(
+        "packages/draft/package.json",
+        json({
+          name: "@comvi/draft",
+          private: true,
+          files: ["dist"],
+          scripts: { build: "vite build --config vite.config.dev.ts" },
+        }),
+      );
+      write("packages/draft/vite.config.dev.ts", "export default {};\n");
+      write("packages/draft/src/index.ts", "export {};\n");
+    },
+    "main",
+    withInliners,
+  );
+
+  assert.equal(result.status, 0, result.output);
+});
+
+for (const [name, change] of [
+  [
+    "a private package that a published one inlines",
+    ({ write }) => write("packages/typegen/src/index.ts", "export const changed = 1;\n"),
+  ],
+  [
+    "a private package that becomes published",
+    ({ write }) => write("packages/sketch/package.json", json({ name: "@comvi/sketch" })),
+  ],
+  [
+    "a published package that becomes private",
+    ({ write }) =>
+      write("packages/next/package.json", json({ name: "@comvi/next", private: true })),
+  ],
+]) {
+  test(`CLI: ${name}, without a changeset → fails`, () => {
+    const result = guardAfter(change, "main", withInliners);
+
+    assert.equal(result.status, 1, result.output);
   });
 }
 

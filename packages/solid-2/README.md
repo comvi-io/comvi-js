@@ -1,7 +1,7 @@
 # @comvi/solid-2
 
 The Solid 2 binding of Comvi. Private, not published. The API is the one of
-[`@comvi/solid`](../solid/README.md), which is for Solid 1.
+[`@comvi/solid`](https://github.com/comvi-io/comvi-js/tree/main/packages/solid#readme), which is for Solid 1.
 
 ## Generated types
 
