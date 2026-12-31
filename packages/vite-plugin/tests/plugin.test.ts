@@ -767,7 +767,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
       pair: "en:default",
       messages: EDITED,
       own: [SUM, SUM_EDITED],
-      others: {},
+      served: [`en:default ${SUM_EDITED}`],
     },
   };
 
@@ -788,6 +788,9 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
 
   type Payload = { type: string; event?: string; data?: any };
 
+  const answerPings = (s: ViteDevServer) =>
+    s.ws.on("test:ping", (_data, client) => client.send("test:pong"));
+
   /** A dev server with the entry in the browser's graph, and what a page of it is sent. */
   async function devWith(root: string, plugins: Plugin[] = [comviTypes(PLUGIN)], watch = false) {
     vi.spyOn(console, "info").mockImplementation(() => {});
@@ -802,7 +805,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     await s.listen();
     await until(() => expect(fs.existsSync(path.join(root, OUT))).toBe(true));
     await s.environments.client.transformRequest("/entry.js");
-    s.ws.on("test:ping", (_data, client) => client.send("test:pong"));
+    answerPings(s);
     const { sent, settled } = await page(s);
     return { s, sent, settled };
   }
@@ -825,6 +828,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data as string) as Payload;
       if (message.event === "test:pong") pong();
+      else if (message.event === "comvi:ready" && !first) say("comvi:ready", age);
       else if (message.type !== "connected" && message.type !== "ping") sent.push(message);
     };
     await new Promise((resolve) => (socket.onopen = resolve));
@@ -835,8 +839,9 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
         pong = resolve;
         say("test:ping");
       });
-    if (first) say("comvi:ready");
-    else if (age !== null) say("comvi:ready", age);
+    if (age !== null) say("comvi:ready");
+    // The second time round the answer has been handled too.
+    await settled();
     await settled();
     return { sent, settled, socket };
   }
@@ -1057,7 +1062,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
           pair: "de:default",
           messages: { title: "Neu" },
           own: [],
-          others: { "en:default": [SUM] },
+          served: [`en:default ${SUM}`],
         },
       },
     ]);
@@ -1145,7 +1150,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     expect(served!.code).toContain("Edited");
   });
 
-  it("two files of one locale and namespace → each one's versions", async () => {
+  it("two files of one locale and namespace → a full reload", async () => {
     const root = app();
     importer(root);
     const { s, sent, settled } = await devWith(root);
@@ -1156,8 +1161,32 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     await edit(s, locales(root, "en.json"), EDITED);
     await settled();
 
-    const { data } = sent[0]!;
-    expect(data).toEqual({ ...PLACED.data, others: { "en:default": ["18:1197337021"] } });
+    expect(sent).toEqual([RELOAD]);
+  });
+
+  it("the server is restarted while a save is read → nothing for the new pages, whose saves arrive", async () => {
+    const root = app();
+    importer(root);
+    let begin = () => {};
+    const begun = new Promise<void>((resolve) => (begin = resolve));
+    const first: Plugin = { name: "first", hotUpdate: { order: "pre", handler: () => begin() } };
+    const { s } = await devWith(root, [comviTypes(PLUGIN), first]);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    write(root, "en.json", { title: "Before" });
+    s.watcher.emit("change", locales(root, "en.json"));
+    await begun;
+
+    await s.restart();
+    answerPings(s);
+    const { sent, settled } = await page(s);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
+    expect(sent).toEqual([]);
+
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+    expect(sent.at(-1)).toMatchObject({ event: "comvi:catalog", data: { messages: EDITED } });
   });
 
   it("two plugins over two folders → each knows the versions of the other's", async () => {
@@ -1173,7 +1202,10 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     await settled();
 
     expect(sent).toEqual([
-      { ...PLACED, data: { ...PLACED.data, others: { "en:admin": ["18:1197337021"] } } },
+      {
+        ...PLACED,
+        data: { ...PLACED.data, served: [...PLACED.data.served, "en:admin 18:1197337021"] },
+      },
     ]);
   });
 

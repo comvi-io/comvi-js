@@ -2,14 +2,11 @@
  * A saved catalog on a Vite dev server, put in place in the open page: no reload, no lost state.
  * `comviTypes()` of `@comvi/vite-plugin` and the Nuxt module run it over their catalogs.
  *
- * The server remembers a fingerprint of every version of each catalog it has served. On a save it
- * sends the new messages and those fingerprints to every page whose script said it is ready, and
- * a reload to the others. The page's script updates the instances through `i18n.add()`, but only
- * when each catalog they hold is one of those versions, of that very file: a loader that changes
- * messages, merges files or reads a CDN does not pass, and the page reloads, as it does without
- * any instance the script can find (no Comvi on the page, or the core's production build).
- *
- * No save is sent again to a page that comes later, so a reload is never the cause of another.
+ * The rule: after a save, no instance on the page holds an earlier version of that file. The page
+ * keeps, per file edited since it began, the earlier versions' fingerprints and the current
+ * messages, and looks at every catalog of an instance on a save and on each later change: an
+ * earlier version is replaced through `i18n.add()`, and what cannot be told reloads the page once.
+ * A page that begins after the save has no edits, so it has nothing to reload for.
  */
 import fs from "node:fs";
 import { flat, type CatalogInput } from "./v2/flat";
@@ -19,7 +16,7 @@ const EVENT = "comvi:catalog";
 const READY = "comvi:ready";
 const SCRIPT = "\0virtual:comvi-hot";
 /** Versions remembered per file: a page with an older one reloads. */
-const VERSIONS = 50;
+const VERSIONS = 10;
 /** Longer than the 50 ms in which Vite's watcher may leave out a second write of a file. */
 const SETTLE_MS = 60;
 const SETTLE_READS = 10;
@@ -32,10 +29,11 @@ export interface CatalogUpdate {
   messages: Messages;
   /** The fingerprints of the saved file's versions; none: Vite has never served it. */
   own: string[];
-  /** Those of the other files, by pair. */
-  others: Record<string, string[]>;
+  /** `pair fingerprint` of each served file as it is now. */
+  served: string[];
 }
 
+type Slot = { m: Messages; p?: Messages };
 /** An instance as the core's development build lists it on `window.__COMVI_DEV__`. */
 interface Entry {
   v: number;
@@ -43,10 +41,8 @@ interface Entry {
     add(locale: string, messages: Messages, ns: string): void;
     on(listener: () => void): unknown;
   };
-  s(): {
-    c: Record<string, Record<string, { m: Messages; p?: Messages }>>;
-    b: string[];
-  };
+  /** The catalogs by namespace and locale, the failed loads. */
+  s(): { c: Record<string, Record<string, Slot>>; b: string[] };
 }
 
 /**
@@ -87,10 +83,13 @@ export function hotClient(
   };
   // A module worker loads Vite's client too; the server reloads the page for it.
   if (!page.document) return ready();
-  const saved = new Map<string, CatalogUpdate>();
-  /** The saved pairs an instance has been brought to: what the app does to them later is its own. */
-  const settled = new WeakMap<Entry, Set<string>>();
-  /** Whatever cannot be told or done ends in a reload, never in an old text. */
+  /** By pair: a file edited since the page began, its earlier versions in `old`. */
+  const edits = new Map<string, { messages: Messages; sum: string; old: Set<string> }>();
+  let served = new Set<string>();
+  /** The catalogs an instance held when last looked at: another one is a new arrival. */
+  const seen = new WeakMap<Entry, Set<string>>();
+  const sums = new WeakMap<Slot, string>();
+  let off = false;
   const orReload = (work: () => boolean) => {
     try {
       if (work()) return;
@@ -100,50 +99,54 @@ export function hotClient(
     page.location.reload();
   };
   const pairOf = (locale: string, ns: string) => `${key(locale)}:${ns}`;
-  const slots = (entry: Entry) =>
-    Object.entries(entry.s().c).flatMap(([ns, locales]) =>
-      Object.entries(locales).map(([locale, slot]) => {
-        const messages: Messages = { ...slot.m, ...slot.p };
-        return { ns, locale, messages, pair: pairOf(locale, ns), sum: sum(messages) };
-      }),
-    );
-  /** Brings each saved pair the instance has not been brought to yet; `false`: it cannot be. */
-  const settle = (entry: Entry): boolean => {
-    const done = settled.get(entry)!;
-    const open = [...saved.values()].filter(({ pair }) => !done.has(pair));
-    if (!open.length) return true;
-    const failed = entry.s().b.map((k) => pairOf(...(k.split("\0") as [string, string])));
-    const held = slots(entry);
-    return open.every(({ pair, messages, own, others }) => {
-      if (failed.includes(pair)) return false;
-      const mine = held.filter((slot) => slot.pair === pair);
-      // Not loaded: a load that ends later may still bring the version from before the save.
-      if (mine.length) done.add(pair);
-      const now = sum(messages);
-      return mine.every((slot) => {
-        if (slot.sum === now) return true;
-        const twin = !!others[pair]?.includes(slot.sum);
-        // Two files of one pair: this is the other one, or it cannot be told.
-        if (own.includes(slot.sum) === twin) return false;
-        if (twin) return true;
-        const patch: Record<string, string> = Object.create(null);
-        // `add()` takes no key away: an empty message is what the core reads as a missing one.
-        for (const k of Object.keys(slot.messages)) patch[k] = "";
-        for (const [k, message] of Object.entries(messages)) patch[k] = message;
-        entry.i.add(slot.locale, patch, slot.ns);
-        return true;
-      });
-    });
+  /** `false`: the instance holds what may be an earlier version. `saved`: the save just made. */
+  const check = (entry: Entry, saved?: CatalogUpdate): boolean => {
+    const { c, b } = entry.s();
+    if (b.some((k) => edits.has(pairOf(...(k.split("\0") as [string, string]))))) return false;
+    const before = seen.get(entry);
+    const held = new Set<string>();
+    for (const [ns, locales] of Object.entries(c))
+      for (const [locale, slot] of Object.entries(locales)) {
+        const id = `${locale}:${ns}`;
+        const pair = pairOf(locale, ns);
+        const now = sums.get(slot) ?? sum({ ...slot.m, ...slot.p });
+        sums.set(slot, now);
+        held.add(id);
+        const edit = edits.get(pair);
+        if (edit?.old.has(now)) {
+          const patch: Record<string, string> = Object.create(null);
+          // `add()` takes no key away: an empty message is what the core reads as a missing one.
+          for (const k of Object.keys({ ...slot.m, ...slot.p })) patch[k] = "";
+          for (const [k, message] of Object.entries(edit.messages)) patch[k] = message;
+          entry.i.add(locale, patch, ns);
+        } else if (
+          now !== edit?.sum &&
+          !served.has(`${pair} ${now}`) &&
+          // After a save of a served file any catalog no file explains may come from it, through a
+          // loader. Later: a new one of an edited pair, or an earlier version under another pair.
+          ((saved && (saved.own.length || pair === saved.pair)) ||
+            (edit && !before?.has(id)) ||
+            [...edits.values()].some(({ old }) => old.has(now)))
+        )
+          return false;
+      }
+    seen.set(entry, held);
+    return true;
   };
-  const follow = (ref: WeakRef<Entry>) =>
-    orReload(() => {
-      const entry = ref.deref();
-      if (!entry) return true;
-      if (entry.v !== 1) return false;
-      settled.set(entry, new Set());
-      entry.i.on(() => orReload(() => settle(entry)));
-      return settle(entry);
-    });
+  const follow = (ref: WeakRef<Entry>) => {
+    const entry = ref.deref();
+    if (!entry) return;
+    try {
+      if (entry.v !== 1) throw new Error(`entry version ${entry.v}`);
+      entry.i.on(() => edits.size && orReload(() => check(entry)));
+    } catch (error) {
+      if (!off)
+        console.warn("[@comvi] a saved catalog reloads this page: no in-place updates.", error);
+      off = true;
+      return;
+    }
+    if (edits.size) orReload(() => check(entry));
+  };
   const refs = (page.__COMVI_DEV__ ||= new Set());
   const add = refs.add;
   refs.add = (ref) => {
@@ -155,35 +158,21 @@ export function hotClient(
 
   hot.on("comvi:catalog", (update) =>
     orReload(() => {
-      const { pair, own, others } = update;
-      saved.set(pair, update);
-      const entries = [...refs].flatMap((ref) => ref.deref() ?? []);
-      return (
-        entries.length > 0 &&
-        // A catalog that is no version of its own file may be this file, changed by a loader or
-        // under another locale.
-        (!own.length ||
-          entries.every((entry) =>
-            slots(entry).every(
-              (slot) => slot.pair === pair || others[slot.pair]?.includes(slot.sum),
-            ),
-          )) &&
-        entries.every((entry) => {
-          settled.get(entry)!.delete(pair);
-          return settle(entry);
-        })
-      );
+      const { pair, messages, own } = update;
+      const last = edits.get(pair);
+      const now = sum(messages);
+      const old = new Set([...(last ? [...last.old, last.sum] : []), ...own]);
+      old.delete(now);
+      edits.set(pair, { messages, sum: now, old });
+      served = new Set(update.served);
+      const entries = [...refs].flatMap((ref) => ref.deref() ?? (refs.delete(ref), []));
+      return !off && entries.length > 0 && entries.every((entry) => check(entry, update));
     }),
   );
   ready();
 }
 
 const cleanUrl = (id: string): string => id.replace(/[?#].*$/, "");
-
-/** The plugin context, as far as `transform` needs it: the wrappers have a Vite of their own. */
-interface Resolver {
-  resolve(id: string): Promise<{ id: string } | null>;
-}
 
 /** A module of either Vite module graph (Vite 5's one, Vite 6's per environment). */
 interface Mod {
@@ -192,36 +181,31 @@ interface Mod {
   importers: Set<Mod>;
   acceptedHmrDeps: Set<Mod>;
 }
-
-type Message =
-  { type: "custom"; event: string; data?: CatalogUpdate } | { type: "full-reload"; path: "*" };
 const RELOAD = { type: "full-reload", path: "*" } as const;
-
 interface Client {
-  send(message: Message): void;
+  send(message: typeof RELOAD | { type: "custom"; event: string; data?: CatalogUpdate }): void;
 }
-interface Graph {
-  onFileChange(file: string): void;
-}
+type Graph = { moduleGraph: { onFileChange(file: string): void } };
 /** A dev server of Vite 5 to 8. */
-interface Server {
-  ws: {
-    clients: Set<Client>;
-    // `never`: the two Vite versions of the workspace overload it each in its own way.
-    on(event: string, listener: never): unknown;
-  };
-  moduleGraph: Graph;
-  environments?: Record<string, { moduleGraph: Graph }>;
+interface Server extends Graph {
+  // `never`: the two Vite versions of the workspace overload it each in its own way.
+  ws: { clients: Set<Client>; on(event: string, listener: never): unknown };
+  environments?: Record<string, Graph>;
 }
 
-/** By file: its pair, and the fingerprints of the versions served, the oldest first. */
-type Files = Map<string, { pair: string; sums: Set<string> }>;
-
-/** What the plugins of one server share, by the server's websocket. */
-const servers = new WeakMap<
-  object,
-  { files: Files; ready: WeakSet<Client>; newest: Map<string, number>; sent: number }
->();
+const newState = () => ({
+  /** By path: a served file's pair and versions, the oldest first. */
+  files: new Map<string, { pair: string; sums: Set<string> }>(),
+  /** The timestamps of each file's events, in order. */
+  events: new Map<string, number[]>(),
+  /** When each page was asked for its age. */
+  asked: new WeakMap<Client, number>(),
+  ready: new WeakSet<Client>(),
+  /** When the last save was sent. */
+  sent: -Infinity,
+});
+/** What the plugins of one server share, by the server's websocket: a restart makes a new one. */
+const servers = new WeakMap<object, ReturnType<typeof newState>>();
 
 /** Whether a web worker imports a module: it has instances of its own, which no page can reach. */
 function inWorker(modules: Iterable<Mod>, seen = new Set<Mod>()): boolean {
@@ -231,15 +215,6 @@ function inWorker(modules: Iterable<Mod>, seen = new Set<Mod>()): boolean {
     if (/[?&]worker_file\b/.test(mod.url) || inWorker(mod.importers, seen)) return true;
   }
   return false;
-}
-
-/** `undefined`: there is no such file. */
-function realPath(file: string): string | undefined {
-  try {
-    return fs.realpathSync.native(file);
-  } catch {
-    return undefined;
-  }
 }
 
 function parse(text: string): Messages {
@@ -265,7 +240,7 @@ export function catalogHot(
   layouts: readonly LocalSource[],
   onError?: (file: string, message: string) => void,
 ) {
-  let files: Files = new Map();
+  let { files } = newState();
   let client: string | undefined;
 
   const pairOf = (file: string): string | undefined => {
@@ -277,29 +252,28 @@ export function catalogHot(
   };
 
   const hooks = {
-    resolveId(id: string) {
-      if (id === SCRIPT.slice(1)) return SCRIPT;
-    },
-    load(id: string) {
-      if (id === SCRIPT)
-        return `(${hotClient})(import.meta.hot, ${fingerprint}, ${localeKey}, globalThis);\n`;
-    },
-    async transform(this: Resolver, code: string, id: string, options?: { ssr?: boolean }) {
+    resolveId: (id: string) => (id === SCRIPT.slice(1) ? SCRIPT : undefined),
+    load: (id: string) =>
+      id === SCRIPT
+        ? `(${hotClient})(import.meta.hot, ${fingerprint}, ${localeKey}, globalThis);\n`
+        : undefined,
+    async transform(
+      this: { resolve(id: string): Promise<{ id: string } | null> },
+      code: string,
+      id: string,
+    ) {
       if (!layouts.length) return;
       const file = cleanUrl(id);
       const pair = file.endsWith(".json") && pairOf(file);
       if (pair) {
-        let entry = files.get(file);
-        if (!entry) files.set(file, (entry = { pair, sums: new Set() }));
-        // A restarted server keeps its websocket, and may have another file template.
-        entry.pair = pair;
+        const sums = files.get(file)?.sums ?? new Set<string>();
+        files.set(file, { pair, sums });
         try {
-          remember(entry.sums, parse(code));
+          remember(sums, parse(code));
         } catch {
           // Served without a version, so no page that has it passes. Vite reports the syntax.
         }
       }
-      if (options?.ssr) return;
       // Vite's client is the one module every page of a dev server loads, a server-rendered page
       // too. Imported when it has run: the script's `import.meta.hot` is made by it.
       client ??= (await this.resolve("/@vite/client").catch(() => null))?.id;
@@ -308,27 +282,24 @@ export function catalogHot(
     },
   };
 
-  /** Before the server serves anything. The plugins of one server share what it has served. */
+  /** Before the server serves anything. */
   function open({ ws }: Pick<Server, "ws">): void {
     const known = servers.get(ws);
     if (known) {
       files = known.files;
       return;
     }
-    const server = {
-      files,
-      ready: new WeakSet<Client>(),
-      newest: new Map<string, number>(),
-      sent: 0,
-    };
-    servers.set(ws, server);
+    const state = { ...newState(), files };
+    servers.set(ws, state);
     ws.on(READY, ((age: number | undefined, page: Client) => {
-      if (age === undefined) return page.send({ type: "custom", event: READY });
-      server.ready.add(page);
-      // A page that began before the last save and was not connected then. The page after the
-      // reload began after it, by less than the clocks are rounded: 2 ms is no time to have
-      // loaded a catalog in.
-      if (Date.now() - age < server.sent - 2) page.send(RELOAD);
+      if (age === undefined) {
+        state.asked.set(page, performance.now());
+        return page.send({ type: "custom", event: READY });
+      }
+      state.ready.add(page);
+      // Began before the last save and was not connected then. The page began at this moment or
+      // later: a slow answer may reload it in vain, and the next page began that much later.
+      if ((state.asked.get(page) ?? 0) - age < state.sent) page.send(RELOAD);
     }) as never);
   }
 
@@ -343,70 +314,59 @@ export function catalogHot(
   ): Promise<boolean> {
     const mods = modules as readonly Mod[];
     const pair = pairOf(file);
-    if (!pair) return false;
-    // The app handles this file's update itself.
-    if (
-      !rendered &&
-      mods.some(
-        (mod) =>
-          mod.isSelfAccepting || [...mod.importers].some((by) => by.acceptedHmrDeps.has(mod)),
-      )
-    )
-      return false;
+    const accepts = (mod: Mod) =>
+      mod.isSelfAccepting || [...mod.importers].some((by) => by.acceptedHmrDeps.has(mod));
+    // The app may handle this file's update itself.
+    if (!pair || (!rendered && mods.some(accepts))) return false;
 
-    const shared = servers.get(server.ws)!;
-    // Another plugin over the same catalogs has done it.
-    if (shared.newest.get(file) === timestamp) return true;
-    shared.newest.set(file, timestamp);
-    // The event may come before the file is written whole, and a write right after it may have none.
+    const { ws } = server;
+    const state = servers.get(ws)!;
+    const events = state.events.get(file) ?? [];
+    // Another plugin over the same catalogs has it.
+    if (events.includes(timestamp)) return true;
+    state.events.set(file, events);
+    events.push(timestamp);
+    const worker = inWorker(mods);
+    // The event may come before the file is written whole, and a write right after it may have none:
+    // read until two reads are equal.
+    let text: string | undefined;
     let messages: Messages | undefined;
     let error: unknown;
-    let last: string | undefined;
-    for (let reads = 0; reads < SETTLE_READS; reads++) {
-      let text: string | undefined;
+    let stable = false;
+    for (let reads = 0; !stable && reads < SETTLE_READS; reads++) {
+      if (reads) await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      // A later save of the file sends its own; a restarted server has pages of its own.
+      if (events.at(-1) !== timestamp || server.ws !== ws) return true;
+      const last = text;
+      text = messages = undefined;
       try {
         text = fs.readFileSync(file, "utf8");
         messages = parse(text);
+        stable = text === last;
       } catch (e) {
-        messages = undefined;
         error = e;
       }
-      if (messages && text === last) break;
-      last = text;
-      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-      // A later save of the file sends its own.
-      if (shared.newest.get(file) !== timestamp) return true;
     }
-    // An import may spell the path in another case than the disk.
-    const real = realPath(file);
-    const names = new Set([file]);
-    for (const name of files.keys()) {
-      const path = realPath(name);
-      if (!path) files.delete(name);
-      else if (path === real) names.add(name);
-    }
+    const same = [...state.files.keys()].filter((name) => state.files.get(name)!.pair === pair);
     // What was served since the event may be what the file held before that last write.
     for (const { moduleGraph } of Object.values(server.environments ?? { server }))
-      for (const name of names) moduleGraph.onFileChange(name);
+      for (const name of new Set([file, ...same])) moduleGraph.onFileChange(name);
     if (!messages) {
       // The page keeps what it shows. A file that is gone has an event of its own.
-      if (real) onError?.(file, (error as Error).message);
+      if (fs.existsSync(file)) onError?.(file, (error as Error).message);
       return true;
     }
 
-    const own: string[] = [];
-    const others: CatalogUpdate["others"] = Object.create(null);
-    for (const [name, entry] of files) {
-      if (names.has(name)) remember(entry.sums, messages);
-      (names.has(name) ? own : (others[entry.pair] ||= [])).push(...entry.sums);
-    }
-    const worker = inWorker(mods);
-    const data: CatalogUpdate = { pair, messages, own, others };
-    shared.sent = Date.now();
-    for (const page of server.ws.clients)
-      page.send(
-        worker || !shared.ready.has(page) ? RELOAD : { type: "custom", event: EVENT, data },
-      );
+    const sums = state.files.get(file)?.sums;
+    if (sums) remember(sums, messages);
+    const served = [...state.files.values()].map((of) => `${of.pair} ${[...of.sums].at(-1)}`);
+    const data: CatalogUpdate = { pair, messages, own: [...(sums ?? [])], served };
+    // Two files of one pair (or two spellings of one path): which one a page has cannot be told.
+    const twin = same.some((name) => name !== file && fs.existsSync(name));
+    const reload = worker || twin || !stable;
+    state.sent = performance.now();
+    for (const page of ws.clients)
+      page.send(reload || !state.ready.has(page) ? RELOAD : { type: "custom", event: EVENT, data });
     return true;
   }
 

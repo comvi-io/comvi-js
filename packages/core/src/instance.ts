@@ -1183,7 +1183,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     const l = ((window as { __COMVI_DEV__?: Set<WeakRef<object>> }).__COMVI_DEV__ ||= new Set());
     const e = { v: 1, i: i18n, s: () => ({ c: S.c, b: [...bad.keys()] }) };
     const r = new WeakRef(e);
-    l.forEach((x) => x.deref() || l.delete(x));
     l.add(r);
     downs.push(() => {
       e.v = 0;

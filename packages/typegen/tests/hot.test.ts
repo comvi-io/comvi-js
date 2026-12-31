@@ -29,7 +29,7 @@ describe("hotClient", () => {
       if (event === "comvi:catalog") listener = on;
       else asked = on as () => void;
     },
-    send: (event: string, age?: number) => said.push(`send ${event} ${typeof age}`),
+    send: (event: string, age?: number) => said.push(`send ${event} ${age}`),
   };
   const reloads = () => vi.mocked(page.location.reload).mock.calls.length;
 
@@ -42,28 +42,18 @@ describe("hotClient", () => {
   });
 
   /** Runs the script as the dev server's client does. */
-  const run = () => hotClient(hot, fingerprint, localeKey, page);
+  const run = (sum = fingerprint) => hotClient(hot, sum, localeKey, page);
 
-  /** `served`: every version of every catalog; `twin`: those of a second file of `pair`. */
-  function save(
-    pair: string,
-    messages: Catalog,
-    served: Record<string, Catalog[]>,
-    twin?: Catalog[],
-  ): void {
-    const { [pair]: own = [], ...others } = served;
+  /** `served`: every version of every catalog, the last one as the file is now. */
+  function save(pair: string, messages: Catalog, served: Record<string, Catalog[]>): void {
     listener!({
       pair,
       messages,
-      own: own.map(fingerprint),
-      others: Object.fromEntries(
-        Object.entries(twin ? { ...others, [pair]: twin } : others).map(([name, versions]) => [
-          name,
-          versions.map(fingerprint),
-        ]),
-      ),
+      own: (served[pair] ?? []).map(fingerprint),
+      served: Object.entries(served).map(([name, all]) => `${name} ${fingerprint(all.at(-1)!)}`),
     });
   }
+  const EN = { "en:default": [{ hi: "Old" }, { hi: "New" }] };
 
   it("a catalog the instance holds as served → the new messages, no reload", () => {
     const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
@@ -258,12 +248,67 @@ describe("hotClient", () => {
     expect(reloads()).toBe(0);
   });
 
-  it("the app puts an earlier text back after the save → it stays", () => {
+  it("an earlier version put back after the save (a server payload on its way) → the saved messages", () => {
     const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
     run();
-    save("en:default", { hi: "New" }, { "en:default": [{ hi: "Old" }, { hi: "New" }] });
+    save("en:default", { hi: "New" }, EN);
 
     i18n.add("en", { hi: "Old" });
+
+    expect(i18n.t("hi")).toBe("New");
+    expect(reloads()).toBe(0);
+  });
+
+  it("the app puts a text of its own in after the save → it stays", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    save("en:default", { hi: "New" }, EN);
+
+    i18n.add("en", { hi: "Mine" });
+
+    expect(i18n.t("hi")).toBe("Mine");
+    expect(reloads()).toBe(0);
+  });
+
+  it("the earlier version arrives under another spelling of the locale → the saved messages", () => {
+    const i18n = createI18n({ locale: "pt-br", messages: { "pt-br": { hi: "Old" } } });
+    run();
+    save("pt-br:default", { hi: "New" }, { "pt-br:default": [{ hi: "Old" }, { hi: "New" }] });
+
+    i18n.add("pt-BR", { hi: "Old" });
+
+    expect(i18n.t("hi", { locale: "pt-BR" })).toBe("New");
+    expect(reloads()).toBe(0);
+  });
+
+  it("the earlier version arrives under another locale after the save → a reload", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    save("en:default", { hi: "New" }, EN);
+
+    i18n.add("fr", { hi: "Old" });
+
+    expect(reloads()).toBeGreaterThan(0);
+  });
+
+  it("another file has the earlier version's messages → left alone", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" }, de: { hi: "Old" } } });
+    run();
+
+    save("en:default", { hi: "New" }, { ...EN, "de:default": [{ hi: "Old" }] });
+
+    expect(i18n.t("hi", { locale: "de" })).toBe("Old");
+    expect(reloads()).toBe(0);
+  });
+
+  it("a file saved back to an earlier text → that text, and the one between is replaced", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    save("en:default", { hi: "New" }, EN);
+    save("en:default", { hi: "Old" }, { "en:default": [{ hi: "New" }, { hi: "Old" }] });
+    expect(i18n.t("hi")).toBe("Old");
+
+    i18n.add("en", { hi: "New" });
 
     expect(i18n.t("hi")).toBe("Old");
     expect(reloads()).toBe(0);
@@ -276,7 +321,7 @@ describe("hotClient", () => {
     save(
       "de:default",
       { hi: "Neu" },
-      { "en:default": [{ hi: "Hi" }], "de:default": [{ hi: "Alt" }] },
+      { "en:default": [{ hi: "Hi" }], "de:default": [{ hi: "Alt" }, { hi: "Neu" }] },
     );
 
     expect(reloads()).toBe(0);
@@ -301,30 +346,56 @@ describe("hotClient", () => {
     expect(reloads()).toBe(1);
   });
 
+  it("the same, after a save of another such catalog → a reload", () => {
+    createI18n({ locale: "en", messages: { en: { hi: "Fetched" } } });
+    run();
+    save("de:default", { hi: "Neu" }, {});
+    expect(reloads()).toBe(0);
+
+    save("en:default", { hi: "New" }, {});
+
+    expect(reloads()).toBe(1);
+  });
+
+  it("a version the server has forgotten arrives after two saves → the saved messages", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    save("en:default", { hi: "New" }, EN);
+    save("en:default", { hi: "Last" }, { "en:default": [{ hi: "Last" }] });
+
+    i18n.add("en", { hi: "Old" });
+
+    expect(i18n.t("hi")).toBe("Last");
+    expect(reloads()).toBe(0);
+  });
+
+  it("the current version arrives under another locale after the save → left alone", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    save("en:default", { hi: "New" }, EN);
+
+    i18n.add("fr", { hi: "New" });
+
+    expect(reloads()).toBe(0);
+  });
+
+  it("one catalog changes after a save → only that one is compared again", () => {
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" }, de: { hi: "Alt" } } });
+    const sum = vi.fn(fingerprint);
+    run(sum);
+    save("en:default", { hi: "New" }, { ...EN, "de:default": [{ hi: "Alt" }] });
+    sum.mockClear();
+
+    i18n.add("de", { more: "Mehr" });
+
+    expect(sum.mock.calls).toEqual([[{ hi: "Alt", more: "Mehr" }]]);
+  });
+
   it("the saved file under another locale → a reload", () => {
     createI18n({ locale: "en-US", messages: { "en-US": { hi: "Old" } } });
     run();
 
     save("en:default", { hi: "New" }, { "en:default": [{ hi: "Old" }, { hi: "New" }] });
-
-    expect(reloads()).toBe(1);
-  });
-
-  it("two files of the saved pair, the page has the other one → left alone", () => {
-    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Twin" } } });
-    run();
-
-    save("en:default", { hi: "New" }, { "en:default": [{ hi: "Old" }] }, [{ hi: "Twin" }]);
-
-    expect(i18n.t("hi")).toBe("Twin");
-    expect(reloads()).toBe(0);
-  });
-
-  it("two files of the saved pair with the same messages → a reload", () => {
-    createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
-    run();
-
-    save("en:default", { hi: "New" }, { "en:default": [{ hi: "Old" }] }, [{ hi: "Old" }]);
 
     expect(reloads()).toBe(1);
   });
@@ -341,17 +412,52 @@ describe("hotClient", () => {
     expect(reloads()).toBe(1);
   });
 
-  it("an entry of a version the script does not know → a reload", () => {
-    const i18n = createI18n({ locale: "en" });
-    const next = { v: 2, i: i18n, s: () => ({ c: {}, b: [] }) };
-    page.__COMVI_DEV__ = new Set([new WeakRef(next)]) as never;
+  it.each([
+    ["of a version the script does not know", { v: 2 } as object],
+    ["that throws", { v: 1, i: null }],
+  ])("an entry %s, on two pages in a row → said, a reload only for a save", (_name, change) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    const s = () => ({ c: {}, b: [] });
+    const others = [1, 2].map(() => ({ i: i18n, s, ...change }));
+    const registry = () => new Set(others.map((other) => new WeakRef(other))) as never;
 
-    run();
+    for (const pages of [1, 2]) {
+      page.__COMVI_DEV__ = registry();
+      run();
+      expect(warn).toHaveBeenCalledTimes(pages);
+    }
+    expect(reloads()).toBe(0);
+    save("en:default", { hi: "New" }, EN);
 
     expect(reloads()).toBe(1);
   });
 
+  it("nothing saved → the catalogs are not read", () => {
+    run();
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    const [ref] = page.__COMVI_DEV__! as Set<WeakRef<{ s(): unknown }>>;
+    const read = vi.spyOn(ref!.deref()!, "s");
+
+    i18n.add("en", { hi: "Mine" });
+
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("an instance collected → off the list with the next save", () => {
+    createI18n({ locale: "en", messages: { en: { hi: "Old" } } });
+    run();
+    const gone = { deref: () => undefined };
+    page.__COMVI_DEV__!.add(gone as never);
+
+    save("en:default", { hi: "New" }, EN);
+
+    expect(page.__COMVI_DEV__!.size).toBe(1);
+    expect(reloads()).toBe(0);
+  });
+
   it("the page listens → then says so, and its age when asked", () => {
+    vi.spyOn(performance, "now").mockReturnValue(1234);
     run();
     asked();
 
@@ -359,7 +465,7 @@ describe("hotClient", () => {
       "on comvi:catalog",
       "on comvi:ready",
       "send comvi:ready undefined",
-      "send comvi:ready number",
+      "send comvi:ready 1234",
     ]);
   });
 
@@ -410,6 +516,124 @@ describe("hotClient", () => {
   });
 });
 
+describe("any order of saves, loads, failures and late payloads", () => {
+  /** The file behind a locale: a loader may map several to one, and change what it reads. */
+  const FILE: Record<string, string> = { en: "en", de: "de", DE: "de", "de-AT": "de", uk: "uk" };
+  const loaded = (locale: string, text: string) => ({ hi: locale === "uk" ? `*${text}` : text });
+
+  /** mulberry32: the same numbers for the same seed. */
+  const random = (seed: number) => (below: number) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % below;
+  };
+
+  it.each(Array.from({ length: 150 }, (_, seed) => seed))(
+    "seed %i → at rest every catalog is its file's, and a save reloads the page once at most",
+    async (seed) => {
+      const pick = random(seed);
+      const versions: Record<string, string[]> = { en: ["en0"], de: ["de0"], uk: ["uk0"] };
+      const current = (locale: string) => versions[FILE[locale]!]!.at(-1)!;
+      const served = new Set(["en"]);
+      let listener!: (update: CatalogUpdate) => void;
+      let asksReload = false;
+      let instances: ReturnType<typeof createI18n>[] = [];
+      let pending: (() => void)[] = [];
+      let began = 0;
+      let saves = 0;
+      let reloads = 0;
+      const flush = () => new Promise(setImmediate);
+
+      const create = () =>
+        instances.push(
+          createI18n({
+            locale: "en",
+            messages: { en: loaded("en", current("en")) },
+            onError: () => {},
+            loader: (locale) => {
+              // Read now, there later, or never.
+              served.add(FILE[locale]!);
+              const catalog = loaded(locale, current(locale));
+              const fails = pick(5) === 0;
+              return new Promise((resolve, reject) =>
+                pending.push(() => (fails ? reject(new Error("offline")) : resolve(catalog))),
+              );
+            },
+          }),
+        );
+      const begin = async () => {
+        await Promise.all(instances.map((i18n) => i18n.destroy()));
+        instances = [];
+        pending = [];
+        asksReload = false;
+        began = versions.en!.length - 1;
+        const page = { document: {}, location: { reload: () => (asksReload = true) } };
+        vi.stubGlobal("window", page);
+        vi.stubGlobal("document", page.document);
+        create();
+        const on = (event: string, heard: any) => event === "comvi:catalog" && (listener = heard);
+        hotClient({ on, send() {} } as never, fingerprint, localeKey, page as never);
+      };
+      const actions = [
+        () => {
+          const file = ["en", "de", "uk"][pick(3)]!;
+          const texts = versions[file]!;
+          // A new text, or back to an earlier one.
+          texts.push(pick(4) ? `${file}${texts.length}` : texts[pick(texts.length)]!);
+          saves++;
+          const sums = [...new Set([...texts].reverse())]
+            .reverse()
+            .map((hi) => fingerprint({ hi }));
+          listener({
+            pair: `${file}:default`,
+            messages: { hi: texts.at(-1)! },
+            own: served.has(file) ? sums.slice(-10) : [],
+            served: [...served].map((f) => `${f}:default ${fingerprint({ hi: current(f) })}`),
+          });
+        },
+        () => {
+          const locale = Object.keys(FILE)[pick(5)]!;
+          instances[pick(instances.length)]!.setLocale(locale).catch(() => {});
+        },
+        () => pending.splice(pick(pending.length || 1), 1)[0]?.(),
+        () => {
+          // A server's payload: the page asked for it, and some saves came since.
+          const texts = versions.en!;
+          const text = texts[began + pick(texts.length - began)]!;
+          instances[pick(instances.length)]!.add("en", loaded("en", text));
+        },
+        () => void (instances.length < 2 && create()),
+      ];
+      const settle = async () => {
+        await flush();
+        if (!asksReload) return;
+        reloads++;
+        await begin();
+        await flush();
+      };
+      await begin();
+
+      for (let step = 0; step < 60; step++) {
+        actions[pick(actions.length)]!();
+        await settle();
+      }
+      while (pending.length) {
+        pending.shift()!();
+        await settle();
+      }
+
+      expect(reloads).toBeLessThanOrEqual(saves);
+      for (const ref of (window as any).__COMVI_DEV__)
+        for (const [locale, slot] of Object.entries<any>(ref.deref().s().c.default))
+          expect([locale, { ...slot.m, ...slot.p }]).toEqual([
+            locale,
+            loaded(locale, current(locale)),
+          ]);
+    },
+  );
+});
+
 describe("catalogHot", () => {
   const roots: string[] = [];
   afterEach(() => {
@@ -424,21 +648,24 @@ describe("catalogHot", () => {
     const write = (text: string, name = file) => fs.writeFileSync(name, text);
     write('{"hi":"Old"}');
     const errors: string[] = [];
+    const changed: string[] = [];
     const hot = catalogHot([new LocalSource({ dir: root })], (_file, message) =>
       errors.push(message),
     );
     const sent: any[] = [];
     const client = { send: (message: unknown) => void sent.push(message) };
-    let ready!: (age: number, from: object) => void;
+    let ready!: (age: number | undefined, from: object) => void;
     const server = {
       ws: {
         clients: new Set([client]),
         on: (_event: string, listener: typeof ready) => {
           ready = listener;
+          ready(undefined, client);
           ready(0, client);
+          sent.length = 0;
         },
       },
-      moduleGraph: { onFileChange() {} },
+      moduleGraph: { onFileChange: (name: string) => void changed.push(name) },
     };
     hot.open(server as never);
     const transform = (code: string, id = file, resolve = async (): Promise<any> => null) =>
@@ -453,13 +680,21 @@ describe("catalogHot", () => {
       hot,
       write,
       errors,
+      changed,
       sent,
       transform,
       save,
-      ready: (age: number) => ready(age, client),
+      /** Another page connects and is asked; `answer(age)`: what it is sent for that. */
+      connect: () => {
+        const got: unknown[] = [];
+        const page = { send: (message: unknown) => void got.push(message) };
+        ready(undefined, page);
+        return (age: number) => (got.splice(0), ready(age, page), got);
+      },
     };
   }
   const RELOAD = { type: "full-reload", path: "*" };
+  const WORKER = { url: "/w.js?worker_file", importers: new Set(), acceptedHmrDeps: new Set() };
 
   it("a version is what Vite served, not what the file holds by then", async () => {
     const { write, sent, transform, save } = setup();
@@ -484,37 +719,75 @@ describe("catalogHot", () => {
     });
   });
 
+  /** The server's clocks: the monotonic one and, `shift` ms off, the wall clock. */
+  function clock() {
+    const at = { time: 1_000, shift: 0 };
+    vi.spyOn(performance, "now").mockImplementation(() => at.time);
+    vi.spyOn(Date, "now").mockImplementation(() => at.time + at.shift);
+    return at;
+  }
+
+  // The save is at 1,000; the page is asked at 1,050 and answers at once.
   it.each([
-    ["a fraction of a millisecond before it, which is rounding", 0.9, []],
-    ["5 ms before it", 5, [RELOAD]],
-  ])("a page connects after a save and began %s", async (_name, age, expected) => {
-    const { sent, save, ready } = setup();
-    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    ["began before it → a reload", 900, 1_050, 0, [RELOAD]],
+    ["began before it, the answer is handled 200 ms later → a reload", 900, 1_250, 0, [RELOAD]],
+    ["began after it → nothing", 1_010, 1_050, 0, []],
+    ["began after it, the wall clock was set back since → nothing", 1_010, 1_050, -300_000, []],
+  ])("a page connects after a save, %s", async (_name, began, handled, shift, expected) => {
+    const { save, connect } = setup();
+    const at = clock();
     await save();
-    sent.length = 0;
+    Object.assign(at, { time: 1_050, shift });
+    const answer = connect();
+    at.time = handled;
 
-    ready(age);
-
-    expect(sent).toEqual(expected);
+    expect(answer(1_050 - began)).toEqual(expected);
   });
 
-  it("51 versions served → the last 50 are remembered", async () => {
+  it.each([1, 5_000])(
+    "pages reloaded one after another, each message %i ms on its way → one more at most",
+    async (delay) => {
+      const { save, connect } = setup();
+      const at = clock();
+      await save();
+      let reloads = 0;
+      for (let reloaded = true; reloaded && reloads < 10; reloads += Number(reloaded)) {
+        // The page gets the reload and begins, connects 20 ms later, is asked, answers.
+        const began = (at.time += delay);
+        at.time += 20;
+        const answer = connect();
+        const age = (at.time += delay) - began;
+        at.time += delay;
+        reloaded = answer(age).length > 0;
+      }
+
+      expect(reloads).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it("nothing saved → no reload for a page older than the server", () => {
+    const { connect } = setup();
+
+    expect(connect()(1e9)).toEqual([]);
+  });
+
+  it("11 versions served → the last 10 are remembered", async () => {
     const { write, sent, transform, save } = setup();
-    for (let i = 0; i < 51; i++) await transform(`{"hi":"${i}"}`);
-    write('{"hi":"50"}');
+    for (let i = 0; i < 11; i++) await transform(`{"hi":"${i}"}`);
+    write('{"hi":"10"}');
 
     await save();
 
-    expect(sent[0].data.own).toHaveLength(50);
+    expect(sent[0].data.own).toHaveLength(10);
     expect(sent[0].data.own).not.toContain(fingerprint({ hi: "0" }));
-    expect(sent[0].data.own.at(-1)).toBe(fingerprint({ hi: "50" }));
+    expect(sent[0].data.own.at(-1)).toBe(fingerprint({ hi: "10" }));
   });
 
   it("a version served again → the last to be forgotten", async () => {
     const { write, sent, transform, save } = setup();
-    for (let i = 0; i < 50; i++) await transform(`{"hi":"${i}"}`);
+    for (let i = 0; i < 10; i++) await transform(`{"hi":"${i}"}`);
     await transform('{"hi":"0"}');
-    write('{"hi":"50"}');
+    write('{"hi":"10"}');
 
     await save();
 
@@ -529,17 +802,18 @@ describe("catalogHot", () => {
     write('{"hi":"Old"}', first);
     write('{"hi":"New"}', second);
     await transform('{"hi":"Old"}', first);
+    const restarted = { ...server, ws: { ...server.ws } };
     const again = catalogHot([
       new LocalSource({ dir: root, fileTemplate: "{languageTag}/{namespace}.json" }),
     ]);
-    again.open(server as never);
+    again.open(restarted as never);
 
     await again.hooks.transform.call({ resolve: async () => null }, '{"hi":"Old"}', first);
-    await again.save(server as never, { file: second, modules: [], timestamp: 9 });
+    await again.save(restarted as never, { file: second, modules: [], timestamp: 9 });
 
     expect(sent[0].data).toMatchObject({
       pair: "de:fr",
-      others: { "de:en": [fingerprint({ hi: "Old" })] },
+      served: [`de:en ${fingerprint({ hi: "Old" })}`],
     });
   });
 
@@ -554,6 +828,52 @@ describe("catalogHot", () => {
 
     expect(handled).toEqual([true, true]);
     expect(sent).toHaveLength(1);
+  });
+
+  it("two plugins, one after the other, and two events 55 ms apart, a worker imports the file → a reload", async () => {
+    const { file, server, hot, sent } = setup();
+    // Vite runs the hooks of one event in turn; one that returns [] leaves the next no modules.
+    const event = async (timestamp: number) => {
+      await hot.save(server as never, { file, modules: [WORKER], timestamp });
+      await hot.save(server as never, { file, modules: [], timestamp });
+    };
+
+    const first = event(1);
+    await new Promise((resolve) => setTimeout(resolve, 55));
+    await Promise.all([first, event(2)]);
+
+    expect(sent).toEqual([RELOAD]);
+  });
+
+  it("the server is restarted while a save is read → nothing for the pages of the new one", async () => {
+    const { server, sent, save } = setup();
+    const page = { send: vi.fn() };
+
+    const saved = save();
+    server.ws = { ...server.ws, clients: new Set([page]) };
+
+    expect(await saved).toBe(true);
+    expect(page.send).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it("a file that is another one on every read → a reload, not one of its versions", async () => {
+    const { sent, save } = setup();
+    let version = 0;
+    vi.spyOn(fs, "readFileSync").mockImplementation(() => `{"hi":"${version++}"}`);
+
+    await save();
+
+    expect(sent).toEqual([RELOAD]);
+  });
+
+  it("two reads 60 ms apart, longer than the watcher leaves writes out for", async () => {
+    const { save } = setup();
+    const wait = vi.spyOn(globalThis, "setTimeout");
+
+    await save();
+
+    expect(wait.mock.calls.map(([, ms]) => ms)).toEqual([60]);
   });
 
   it("a write right after the event, with no event of its own → its content", async () => {
@@ -606,46 +926,53 @@ describe("catalogHot", () => {
     await transform('{"hi":"Old"}');
     write('{"hi":');
 
-    await save([{ url: "/w.js?worker_file", importers: new Set(), acceptedHmrDeps: new Set() }]);
+    await save([WORKER]);
 
     expect(sent).toEqual([]);
     expect(errors).toHaveLength(1);
+  });
+
+  it("a file that holds an array → reported, nothing sent", async () => {
+    const { write, errors, sent, save } = setup();
+    write("[]");
+
+    await save();
+
+    expect(sent).toEqual([]);
+    expect(errors).toEqual(["a catalog is a JSON object of keys to messages"]);
   });
 
   it("a file imported by a worker → a reload", async () => {
     const { sent, transform, save } = setup();
     await transform('{"hi":"Old"}');
 
-    await save([{ url: "/w.js?worker_file", importers: new Set(), acceptedHmrDeps: new Set() }]);
+    await save([WORKER]);
 
     expect(sent).toEqual([RELOAD]);
   });
 
-  it("another file deleted since → no longer among the versions", async () => {
-    const { root, write, sent, transform, save } = setup();
-    const other = path.join(root, "de.json");
-    write('{"hi":"Hallo"}', other);
-    await transform('{"hi":"Hallo"}', other);
-    fs.rmSync(other);
+  it("two served files of one locale and namespace → a reload on a save of either", async () => {
+    const { root, file, write, changed, sent, transform, save } = setup();
+    fs.mkdirSync(path.join(root, "default"));
+    const other = path.join(root, "default/en.json");
+    write('{"hi":"Twin"}', other);
+    await transform('{"hi":"Old"}');
+    await transform('{"hi":"Twin"}', other);
 
     await save();
 
-    expect(sent[0].data.others).toEqual({});
+    expect(changed).toEqual([file, other]);
+    expect(sent).toEqual([RELOAD]);
   });
 
-  it("a file served under another name of the same file → its own versions", async () => {
-    const { root, file, sent, transform, save } = setup();
-    fs.mkdirSync(path.join(root, "default"));
-    const alias = path.join(root, "default/en.json");
-    fs.symlinkSync(file, alias);
+  it("the other file of the pair is deleted since → the messages", async () => {
+    const { root, sent, transform, save } = setup();
+    await transform('{"hi":"Old"}');
+    await transform('{"hi":"Old"}', path.join(root, "default/en.json"));
 
-    await transform('{"hi":"Older"}', alias);
     await save();
 
-    expect(sent[0].data).toMatchObject({
-      own: [fingerprint({ hi: "Older" }), fingerprint({ hi: "Old" })],
-      others: {},
-    });
+    expect(sent[0]).toMatchObject({ event: "comvi:catalog" });
   });
 
   it("Vite's client is not found the first time → looked for again", async () => {

@@ -501,7 +501,7 @@ describe("comvi.catalogs in nuxt dev", () => {
           pair: "uk:default",
           messages: { hello: "Другий" },
           own: ["20:1246670248", "20:2153101306"],
-          others: {},
+          served: ["uk:default 20:2153101306"],
         },
       },
     ]);

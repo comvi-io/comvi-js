@@ -48,7 +48,7 @@ describe("the development registry", () => {
     expect(page.__COMVI_DEV__!.size).toBe(0);
   });
 
-  it("an instance the app let go of → collected, and off the list with the next one", async () => {
+  it("an instance the app let go of → collected: the list does not hold it", async () => {
     (() => void createI18n({ locale: "en", messages: { en: { hi: "Hi" } } }))();
 
     await vi.waitFor(async () => {
@@ -56,9 +56,6 @@ describe("the development registry", () => {
       collect();
       expect(entry()).toBeUndefined();
     });
-    createI18n({ locale: "en" });
-
-    expect(page.__COMVI_DEV__!.size).toBe(1);
   });
 
   it("an instance the app holds → still listed after a collection", async () => {
