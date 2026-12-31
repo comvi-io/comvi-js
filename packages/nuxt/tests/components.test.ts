@@ -72,13 +72,85 @@ describe("NuxtLinkLocale component", () => {
     expect(anchor.getAttribute("href")).toBe("/contact");
   });
 
-  it("warns that `to` is required when a caller omits it", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("neither `to` nor `href` → an inert link and a warning in development", async () => {
+    vi.stubGlobal("__COMVI_TEST_DEV__", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    await renderLink({});
+    const anchor = await renderLink({});
 
-    const warnings = warnSpy.mock.calls.map((args) => String(args[0]));
-    expect(warnings).toContainEqual(expect.stringContaining('Missing required prop: "to"'));
+    expect(anchor.hasAttribute("href")).toBe(false);
+    expect(anchor.getAttribute("aria-disabled")).toBe("true");
+    expect(warn.mock.calls.flat().join("\n")).toContain("needs a `to` (or `href`)");
+    vi.unstubAllGlobals();
+  });
+
+  it("`href` is `to`: localized, a route object too; `to` wins over it", async () => {
+    const hrefOf = async (props: Record<string, unknown>) =>
+      (await renderLink({ locale: "de", ...props })).getAttribute("href");
+
+    expect(await hrefOf({ href: "/about" })).toBe("/de/about");
+    expect(await hrefOf({ href: { name: "products", query: { a: "1" } } })).toBe(
+      "/de/products?a=1",
+    );
+    expect(await hrefOf({ to: "/about", href: "/contact" })).toBe("/de/about");
+    expect(await hrefOf({ href: "" })).toBeNull();
+    expect(await hrefOf({ href: null })).toBeNull();
+  });
+
+  describe("`external`", () => {
+    /** The props NuxtLink gets, and what the link renders, from a template. */
+    async function template(source: string) {
+      const { compile } = await import("@vue/compiler-dom");
+      const Vue = await import("vue");
+      const { NuxtLink } = await import("./mocks/nuxt-components");
+      const component = (await import("../src/runtime/components/NuxtLinkLocale")).default;
+      const setup = vi.spyOn(
+        NuxtLink as { setup: (props: object, ctx: object) => unknown },
+        "setup",
+      );
+      const render = new Function("Vue", compile(source, { mode: "function" }).code)(Vue);
+      const host = document.createElement("div");
+      const app = createApp({ render });
+      app.component("NuxtLinkLocale", component);
+      app.mount(host);
+      const [props, ctx] = setup.mock.calls[0] ?? [];
+      setup.mockRestore();
+      return {
+        href: host.querySelector("a")!.getAttribute("href"),
+        given: { ...props, ...(ctx as { attrs?: object })?.attrs } as Record<string, unknown>,
+      };
+    }
+
+    it.each([
+      ['<NuxtLinkLocale to="/file.pdf" locale="de" external />', "/file.pdf", true],
+      ['<NuxtLinkLocale to="/file.pdf" locale="de" :external="true" />', "/file.pdf", true],
+      ['<NuxtLinkLocale href="/file.pdf" locale="de" external />', "/file.pdf", true],
+      ['<NuxtLinkLocale to="/file.pdf" locale="de" :external="false" />', "/de/file.pdf", false],
+      ['<NuxtLinkLocale to="/file.pdf" locale="de" />', "/de/file.pdf", false],
+      ['<NuxtLinkLocale to="https://x.test/a" locale="de" />', "https://x.test/a", true],
+    ])("%s → %s", async (source, href, external) => {
+      const link = await template(source);
+
+      expect(link.href).toBe(href);
+      expect(link.given.to).toBe(href);
+      expect(link.given.external).toBe(external);
+    });
+
+    it("a route object goes to NuxtLink as it is", async () => {
+      const link = await template(
+        `<NuxtLinkLocale :to="{ path: '/file.pdf', query: { a: '1' } }" locale="de" external />`,
+      );
+      expect(link.given.to).toEqual({ path: "/file.pdf", query: { a: "1" } });
+      const named = await template(`<NuxtLinkLocale :to="{ name: 'products' }" external />`);
+      expect(named.given.to).toEqual({ name: "products" });
+    });
+
+    it.each(["'javascript:alert(1)'", "{ path: 'javascript:alert(1)' }", "' //evil.test'", "''"])(
+      "a target with no URL stays an inert link: %s",
+      async (to) => {
+        expect((await template(`<NuxtLinkLocale :to="${to}" external />`)).href).toBeNull();
+      },
+    );
   });
 
   it("handles route object in the to prop", async () => {

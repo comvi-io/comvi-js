@@ -407,6 +407,10 @@ language?, dir? }` and no other field, read-only) for a language switcher
 language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
 header, is the locale's code.
 
+`<NuxtLinkLocale>` takes every `<NuxtLink>` prop, `href` as another name of `to` included. With
+`external` it does not add the locale: use it for a file or another app on the same host
+(`<NuxtLinkLocale to="/file.pdf" external>`).
+
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
 variable does not change them; set `comvi.*` in `nuxt.config.ts` and build again. Setting

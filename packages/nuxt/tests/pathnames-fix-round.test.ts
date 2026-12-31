@@ -1081,7 +1081,6 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
         prefetch: true,
         noPrefetch: true,
         replace: true,
-        external: true,
         noRel: true,
         prefetchOn: "visibility",
         prefetchedClass: "c",
