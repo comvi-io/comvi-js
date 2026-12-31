@@ -4,9 +4,10 @@
  * namespace; an empty tag gets no children, so a void element renders.
  */
 import { readFileSync } from "node:fs";
-import { createSignal, flush, type ParentProps } from "solid-js";
+import { createSignal, flush, onCleanup, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { describe, expect, it, vi } from "vitest";
+import { devtools, type ComviQueueEntry } from "@comvi/core/devtools";
 import { I18nProvider, T, useI18n, type I18n } from "../src";
 import { make, manualLoader, render } from "./helpers";
 
@@ -174,16 +175,41 @@ describe("params and reactivity", () => {
     let live = 0;
     const B = (p: ParentProps) => {
       live++;
+      onCleanup(() => live--);
       return <b>{p.children}</b>;
     };
-    const { container } = render(() => (
+    const { container, unmount } = render(() => (
       <I18nProvider i18n={i18n}>
         <T i18nKey="m" components={{ b: B }} />
       </I18nProvider>
     ));
     await i18n.setLocale("de");
-    expect(container.innerHTML).toBe("<b>y</b>");
-    expect(live).toBe(2);
+    expect([container.innerHTML, live]).toEqual(["<b>y</b>", 1]);
+    unmount();
+    expect(live).toBe(0);
+  });
+
+  it("a marking hook set and cleared under a mounted <T> re-renders it", () => {
+    const { i18n } = make({
+      locale: "en",
+      messages: { en: { m: "x" } },
+      plugins: [devtools()],
+    });
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n}>
+        <T i18nKey="m" />
+      </I18nProvider>
+    ));
+    const { x } = (window as { __COMVI__?: ComviQueueEntry[] }).__COMVI__!.find(
+      (e) => e.i === i18n,
+    )!;
+    x.mark((text) => (typeof text == "string" ? `[${text}]` : text));
+    flush();
+    expect(container.textContent).toBe("[x]");
+    x.mark(null);
+    flush();
+    expect(container.textContent).toBe("x");
+    i18n.destroy();
   });
 
   it("a hold or another namespace's load replaces no node; its own namespace's catalog does", async () => {

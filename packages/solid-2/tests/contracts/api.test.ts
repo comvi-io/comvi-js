@@ -136,7 +136,7 @@ describe("the build", () => {
 
   it("imports nothing a server build lacks: no `template`, `insert`, no JSX left", () => {
     for (const dev of [false, true])
-      expect(text(dev)).not.toMatch(/\b(template|insert|delegateEvents)\b.*from "solid-js\/web"/);
+      expect(text(dev)).not.toMatch(/\b(template|insert|delegateEvents)\b.*from "@solidjs\/web"/);
   });
 
   it("names none of the 0.7 surface", () => {

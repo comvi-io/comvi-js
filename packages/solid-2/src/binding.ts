@@ -8,9 +8,9 @@
  * - `loading` gates the FIRST paint of an instance only, on the core's `isReady`, never on a
  *   server or in a hydration; after that the children stay mounted.
  * - `useI18n(ns)` holds `ns` from its mount to its cleanup; `t()` and `<T>` read only.
- *   On a server it holds at once, per request (no mount there), and the nearest `<Loading>`
- *   waits through an async memo for a load in flight, so a stream sends text and `handover()`
- *   carries the catalog.
+ *   On a server it holds at once, per request (no mount there). There every reader (`t()`, the
+ *   flags, `<T>`) that meets a load of its namespace in flight suspends the nearest
+ *   `<Loading>`, so it is the read that waits: siblings still start their loads together.
  * - Solid 2 numbers hydration keys by owner, so both sides create the same memos; the ones
  *   only the browser creates are `transparent` (they take no key).
  * - `<T>` re-renders only on a state that can change its message: a render makes new nodes.
@@ -23,6 +23,7 @@ import {
   createMemo,
   createSignal,
   isHydrating,
+  NotReadyError,
   onCleanup,
   onSettled,
   Show,
@@ -97,6 +98,38 @@ export const useCtx = (): Ctx => {
       `[${named(B)}] ${__DEV__ ? "no <I18nProvider> above this component" : "no provider (no_provider)"}`,
     );
   return c;
+};
+
+/** A server's waits: per instance, a namespace to the promise its readers suspend on. */
+const waits = new WeakMap<I18n, Record<string, Promise<void>>>();
+
+/**
+ * One promise for every reader of `n`, resolved when its catalog is known. A switch publishes a
+ * state with no load in flight before it starts the target's and another before it changes the
+ * locale: what the current chain lacks is awaited through both. `i.ready` ends it on a
+ * `destroy()`, which tells no listener, and on an aborted load nothing replaces; alone it would
+ * also wait for unrelated loads.
+ */
+const landed = (i: I18n, n: string): Promise<void> => {
+  const x = core(i);
+  let m = waits.get(i);
+  if (!m) waits.set(i, (m = N<Promise<void>>()));
+  return (m[n] ||= new Promise<void>((y) => {
+    const end = () => {
+      off();
+      delete m[n];
+      y();
+    };
+    const off = i.on(() => x.w(x.s(), n) || end());
+    const follow = (): unknown => (loading(x.s(), n) ? i.ready.then(follow) : end());
+    void i.ready.then(follow);
+  }));
+};
+
+/** On a server, suspends the reader until a load of `n` in flight has landed. */
+const wait = (i: I18n, n: string): void => {
+  if (isServer && (waits.get(i)?.[n] || loading(core(i).s(), n)))
+    throw new NotReadyError(landed(i, n));
 };
 
 /** Instances whose subtree has painted: `loading` gates the first paint only. */
@@ -299,7 +332,7 @@ export const read = (p: Record<string, any>, n?: string): Element => {
   // would be replaced under the user. What the message reads: the locale, its namespace's
   // catalogs, the editor's hook, and whether its namespace is loading (a
   // failed load makes a missing key report).
-  const v = createMemo(() => ((ns = n || p.ns || "default"), s()), {
+  const v = createMemo(() => ((ns = n || p.ns || "default"), wait(i, ns), s()), {
     equals: (a, b) =>
       !!a &&
       a.locale == b.locale &&
@@ -332,9 +365,6 @@ export const read = (p: Record<string, any>, n?: string): Element => {
   }) as unknown as Element;
 };
 
-/** Bound `<T>` per namespace; prototype-free, so a namespace called `constructor` gets its own. */
-const Ts = N<(p: object) => Element>();
-
 /** Development: (key, ns, bound namespace) triples an `ns` prop on a bound `<T>` was warned of. */
 const boundWarned = /* @__PURE__ */ new Set<string>();
 /** Development: an `ns` prop on the `<T>` of `useI18n(n)` is overridden by `n`; say so once. */
@@ -347,6 +377,14 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
   );
 };
 
+/** Bound `<T>` per namespace; prototype-free, so a namespace called `constructor` gets its own. */
+const Ts = N<(p: object) => Element>();
+/** Made here, not in `useI18n`: the cache outlives a request and must keep nothing of it. */
+const bound = (n: string) => (q: { i18nKey?: unknown; ns?: unknown }) => {
+  if (__DEV__) untrack(() => boundNs(n, q.i18nKey, q.ns));
+  return read(q, n);
+};
+
 /**
  * The i18n of the nearest `<I18nProvider>`. `ns` (default `default`) is the namespace of `t` and
  * `T`, and of the three flags when given: with no `ns` they read `default` and every
@@ -355,7 +393,9 @@ const boundNs = (n: string, key: unknown, ns: unknown) => {
  * held it loads for the locale on screen and for every locale `setLocale()` switches to; with no
  * consumer left it stays cached but a switch does not load it. A failed load of it is not asked
  * again by a remount — `i18n.load(ns)` retries.
- * On a server it is held for the request, and the nearest `<Loading>` waits for its load.
+ * On a server it is held for the render, and a read of `t`, `T` or a flag suspends the nearest
+ * `<Loading>` while the namespace loads. Read them in the JSX, not in the component's body: a
+ * suspended body starts nothing that comes after it, and a stream may flush the fallback.
  */
 export const useI18n: {
   // No namespace: `default`. A bare call errs where the generated catalogs declare no `default`.
@@ -380,51 +420,39 @@ export const useI18n: {
   // The flags' namespaces: `ns`, or with no argument `default` (what its `t` reads) and the
   // `namespaces` option's (duplicates change nothing in `every` / `some`).
   const a = [n, ...((ns === undefined && x.o.namespaces) || [])];
-  const isFetching = () => a.some((m) => x.w(s(), m, u));
+  const all = () => a.forEach((m) => wait(i, m));
+  const isFetching = () => (all(), a.some((m) => x.w(s(), m, u)));
   // Until the hold at mount, what the hold will load is loading already: no frame that says
   // "unavailable", no `missing_key`.
-  const isReady = () => a.every((m) => x.r(s(), m));
-  if (isServer) x.h(n);
-  // A server render waits while what its flags cover loads (`a` holds `n`): else a no-argument
-  // `useI18n()` renders the loading branch the browser, handed the catalog, does not. The memo
-  // and `onSettled` take a hydration key each, so both sides create both.
-  const wait = createMemo(
+  const isReady = () => (all(), a.every((m) => x.r(s(), m)));
+  if (isServer) onCleanup(x.h(n));
+  // Holds a stream's first flush until the namespaces land, so the document has their text and
+  // `handover()` their catalogs. Nobody reads it. It and `onSettled` take a hydration key each,
+  // so both sides create both.
+  createMemo<unknown>(
     () => {
-      // Until none of them loads, not until `i.ready`, which a load of another namespace (a
-      // prefetch nothing here reads) holds too; `i.ready` still ends it on a `destroy()`, which
-      // tells no listener.
-      if (isServer && isFetching())
-        return new Promise<void>((y) => {
-          const c = () => isFetching() || (d(), y());
-          const d = i.on(c);
-          // A retry runs this again and may drop the promise: the render's end stops listening.
-          onCleanup(d);
-          c();
-          void i.ready.then(() => (d(), y()));
-        });
+      const m = isServer ? a.filter((m) => loading(x.s(), m)) : [];
+      return m.length ? Promise.all(m.map((m) => landed(i, m))).then(() => {}) : undefined;
     },
     { deferStream: true },
   );
-  // Read here: `isReady` branches and an exported `<T ns>` wait too.
-  if (isServer) wait();
-  onSettled(() => {
-    const r = x.h(n);
-    return () => ((u = 1), r());
-  });
+  const has = x.has(s, n);
+  onCleanup(() => (u = 1));
+  onSettled(() => x.h(n));
   return {
-    t: ((k: string, p?: Record<string, unknown>) => x.tr(s(), k, p, n)) as UseI18n<NS>["t"],
-    T: (Ts[n] ||= (q) => {
-      if (__DEV__) boundNs(n, (q as { i18nKey?: unknown }).i18nKey, (q as { ns?: unknown }).ns);
-      return read(q, n);
-    }) as BoundT<NS>,
+    t: ((k: string, p?: Record<string, unknown>) => (
+      wait(i, (p?.ns as string) || n),
+      x.tr(s(), k, p, n)
+    )) as UseI18n<NS>["t"],
+    T: (Ts[n] ||= bound(n)) as BoundT<NS>,
     locale,
     dir,
     isReady,
     isLoading: () => !isReady() && isFetching(),
     isFetching,
-    isFallback: () => a.some((m) => x.r(s(), m) > 1),
+    isFallback: () => (all(), a.some((m) => x.r(s(), m) > 1)),
     setLocale: i.setLocale,
-    has: x.has(s, n),
+    has: ((k, o) => (wait(i, o?.ns || n), has(k, o))) as I18n["has"],
     i18n: i,
   };
 };

@@ -7,17 +7,13 @@
 import { hydrate } from "@solidjs/web";
 import { beforeAll, expect, it } from "vitest";
 import { createI18n, handover } from "../../src";
-import { make, manualLoader, received, tick } from "../helpers";
+import { make, manualLoader, markup, received, tick } from "../helpers";
 import { Global, Page } from "./app";
 
 let server: typeof import("./render.server");
 beforeAll(async () => {
   server = await import("./render.server");
 }, 30_000);
-/** The page's own markup: no hydration keys, no hydration scripts. */
-const markup = (html?: string) =>
-  html?.replace(/ _hk=\w+/g, "").replace(/<script>.*<\/script>/s, "");
-
 it("9: default inline, nav in flight: the server waits for nav, the browser hydrates the same text", async () => {
   const OPTS = { locale: "en", timeZone: "UTC", namespaces: ["default", "nav"] };
   const s = createI18n({
@@ -55,7 +51,7 @@ it("a server render waits for its own namespace only, not for an unrelated load 
   await l.answer("en:shop", { title: "Store" });
   await tick();
   await tick();
-  expect([markup(html), l.requested.includes("en:help")]).toEqual(["<p>Store</p>", true]);
+  expect([html && markup(html), l.requested.includes("en:help")]).toEqual(["<p>Store</p>", true]);
   await l.answer("en:help");
   await Promise.all([help, page]);
   i18n.destroy();
@@ -70,10 +66,10 @@ it("a server render waiting on its namespace ends when the instance is destroyed
   await tick();
   i18n.destroy();
   await page;
-  expect(markup(html)).toBe("<p>title</p>");
+  expect(html && markup(html)).toBe("<p>title</p>");
 });
 
-it("a server render's wait that i18n.ready ends leaves no listener on the instance", async () => {
+it("a render waiting on a load that a switch replaces follows the new one, and leaves no listener", async () => {
   const l = manualLoader();
   const { i18n } = make({
     locale: "en",
@@ -91,9 +87,12 @@ it("a server render's wait that i18n.ready ends leaves no listener on the instan
   };
   const page = server.page(i18n, "shop");
   await tick();
-  // A switch aborts en:shop, the flight the wait's i18n.ready covered; de:shop still loads.
+  // The switch aborts en:shop; the page waits for de:shop and never asks for en:shop again.
   void i18n.setLocale("de");
-  await page;
-  expect([live.size, l.requested.includes("de:shop")]).toEqual([0, true]);
+  await tick();
+  expect(l.requested).toEqual(["en:shop", "de:shop"]);
+  await l.answer("de:shop", { title: "Laden" });
+  expect([markup(await page), live.size]).toEqual(["<p>Laden</p>", 0]);
+  expect(handover(i18n).catalogs.shop).toEqual({ de: { title: "Laden" } });
   i18n.destroy();
 });

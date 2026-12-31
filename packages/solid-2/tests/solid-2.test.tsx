@@ -3,7 +3,7 @@
  * a write inside a component is refused unless the signal allows it, and its development build
  * prints a diagnostic for a reactive value read in a component's body.
  */
-import { createSignal, flush, Loading } from "solid-js";
+import { createMemo, createSignal, flush, Loading } from "solid-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, T, useI18n } from "../src";
 import { useFormat } from "../src/format";
@@ -84,5 +84,44 @@ describe("Solid 2", () => {
     await l.answer("en:shop", {});
     flush();
     expect(container.textContent).toBe("shown");
+  });
+
+  it("a bound <T> with a reactive key prints no diagnostic and follows the key", () => {
+    const { i18n } = make({ locale: "en", messages });
+    const [key, setKey] = createSignal("title");
+    const View = () => {
+      const { T: Bound } = useI18n();
+      return <Bound i18nKey={key()} name="Ann" components={{ b: "b" }} />;
+    };
+    const { container } = render(() => (
+      <I18nProvider i18n={i18n}>
+        <View />
+      </I18nProvider>
+    ));
+    expect(container.textContent).toBe("Title");
+    setKey("hi");
+    flush();
+    expect(container.textContent).toBe("Hello, Ann!");
+    expect(printed).toEqual([]);
+  });
+
+  it("a component removed before its mount leaves its flags at rest", async () => {
+    const l = manualLoader();
+    const { i18n } = make({ locale: "en", messages, loader: l.load });
+    const [shown, show] = createSignal(true);
+    let flags!: ReturnType<typeof useI18n>;
+    const Shop = () => {
+      flags = useI18n("shop");
+      const never = createMemo(() => new Promise<string>(() => {}));
+      return <p>{never()}</p>;
+    };
+    render(() => (
+      <I18nProvider i18n={i18n}>
+        <Loading fallback="waiting">{shown() && <Shop />}</Loading>
+      </I18nProvider>
+    ));
+    show(false);
+    flush();
+    expect([l.requested, flags.isFetching(), flags.isLoading()]).toEqual([[], false, false]);
   });
 });

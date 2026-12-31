@@ -84,3 +84,89 @@ export const Page = (p: { i18n: I18n; children: JSX.Element }) => (
     <I18nProvider i18n={p.i18n}>{p.children}</I18nProvider>
   </Loading>
 );
+
+/** A namespace of its own, asked for in the component's body. */
+export const Block = (p: { ns: string }) => {
+  const { t } = useI18n(p.ns);
+  return <p>{t("title") as string}</p>;
+};
+/** Two siblings with a namespace each, directly under the provider and its boundary. */
+export const Pair = (p: { i18n: I18n }) => (
+  <Loading fallback={<em>waiting</em>}>
+    <I18nProvider i18n={p.i18n}>
+      <Block ns="one" />
+      <Block ns="two" />
+    </I18nProvider>
+  </Loading>
+);
+
+/** `has()` alone reads the namespace. */
+export const Has = () => {
+  const { has } = useI18n("shop");
+  return <p>{has("title") ? "has it" : "has it not"}</p>;
+};
+
+/** The first component of a process to use its namespace's bound `<T>`. */
+export const Leak = () => {
+  const { T: Bound } = useI18n("leak");
+  return (
+    <p>
+      <Bound i18nKey="title" />
+    </p>
+  );
+};
+
+/** Reads another namespace once `shop` is in: a second render of its boundary changes the hook. */
+export const Swap = (p: { i18n: I18n }) => {
+  const ns = p.i18n.has("title", { ns: "shop" }) ? "detail" : "shop";
+  const { t, isReady } = useI18n(ns);
+  const text = isReady() ? (t("title") as string) : "not ready";
+  return <p>{text}</p>;
+};
+
+/** A `<T>` that holds nothing, after a boundary whose component holds its namespace. */
+export const Split = () => (
+  <main>
+    <Loading fallback={<em>waiting</em>}>
+      <Shop />
+    </Loading>
+    <T i18nKey="title" ns="shop" />
+  </main>
+);
+
+/** The provider above the boundary, the component directly in it. */
+export const Above = (p: { i18n: I18n }) => (
+  <I18nProvider i18n={p.i18n}>
+    <Loading fallback={<em>waiting</em>}>
+      <Block ns="shop" />
+    </Loading>
+  </I18nProvider>
+);
+/** The boundary above the provider, below the page's own markup. */
+export const Below = (p: { i18n: I18n }) => (
+  <main>
+    <Loading fallback={<em>waiting</em>}>
+      <I18nProvider i18n={p.i18n}>
+        <Block ns="shop" />
+      </I18nProvider>
+    </Loading>
+  </main>
+);
+
+/** A `<T>` that holds nothing, alone. */
+export const Passive = () => <T i18nKey="title" ns="shop" />;
+
+/** The same `<T>` before the boundary: nothing has asked for its namespace when it renders. */
+export const Leading = () => (
+  <main>
+    <T i18nKey="title" ns="shop" />
+    <Loading fallback={<em>waiting</em>}>
+      <Shop />
+    </Loading>
+  </main>
+);
+/** As `Leading`, with the namespace held above both. */
+export const Held = () => {
+  useI18n("shop");
+  return <Leading />;
+};

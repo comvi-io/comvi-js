@@ -49,8 +49,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@nuxt/*"
         update-types: ["version-update:semver-major"]
-      # Solid 2 changes the reactive core @comvi/solid is built on. Lift in the
-      # lot that adds Solid 2 support.
+      # @comvi/solid is built on Solid 1's reactive core and stays there; Solid 2
+      # has its own package, @comvi/solid-2, already on that major.
       - dependency-name: "solid-js"
         update-types: ["version-update:semver-major"]
       # @comvi/nuxt uses the h3 that Nuxt 3 and 4 ship (h3 1). Lift when a

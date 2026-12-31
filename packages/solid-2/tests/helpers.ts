@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { render as mount } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { vi } from "vitest";
@@ -76,4 +78,19 @@ export const received = (html: string) => {
   vi.spyOn(console, "error").mockImplementation(print);
   vi.spyOn(console, "warn").mockImplementation(print);
   return { container, complaints };
+};
+
+/** The page's own markup: no hydration keys, no hydration scripts. */
+export const markup = (html: string) =>
+  html
+    .replace(/ _hk=\w+/g, "")
+    .replace(/<script>.*?<\/script>/gs, "")
+    .replace(/<!--.*?-->/g, "");
+
+/** Runs a full garbage collection; what is unreachable is gone after it. */
+export const collect = async () => {
+  await tick();
+  setFlagsFromString("--expose-gc");
+  (runInNewContext("gc") as () => void)();
+  await tick();
 };
