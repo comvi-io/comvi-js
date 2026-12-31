@@ -4,36 +4,46 @@
  * renders the edit on the server.
  */
 import { realpathSync } from "node:fs";
+import path from "node:path";
 import { addVitePlugin } from "@nuxt/kit";
 import { catalogHot, LocalSource } from "@comvi/typegen";
 import type { CatalogDir } from "./catalogs";
+import type { NuxtI18nOptions } from "./types";
 
-/** `report`: say that a saved file does not parse; `comvi.types` says it when it is set. */
-export function setupHot({ dir, source }: CatalogDir, fileTemplate?: string, report = true): void {
+export function setupHot(
+  { dir, source }: CatalogDir,
+  { catalogs, types }: NuxtI18nOptions,
+  root: string,
+): void {
+  const fileTemplate = catalogs!.fileTemplate;
+  // The watcher of `comvi.types` over the same files says that one does not parse.
+  const reported =
+    types && path.resolve(root, types.from) === dir && types.fileTemplate === fileTemplate;
   // Vite names a file by its real path (a symlinked workspace).
   const layouts = [source, new LocalSource({ dir: realpathSync(dir), fileTemplate })];
   const hot = catalogHot(
-    () => layouts,
-    report ? (file, message) => console.error(`[@comvi/nuxt] ${file}: ${message}`) : undefined,
+    layouts,
+    reported ? undefined : (file, message) => console.error(`[@comvi/nuxt] ${file}: ${message}`),
   );
   addVitePlugin(
     {
       name: "comvi-catalogs",
       enforce: "pre",
       ...hot.hooks,
+      // Nuxt may run a server for the browser and one for the render: one record of what both serve.
+      configureServer: (server) => hot.open(server),
       hotUpdate: {
         order: "post",
         async handler(update) {
-          const env = this.environment;
-          if (env !== update.server.environments.client) return;
-          if (update.type === "delete") hot.forget(update.file);
-          if (update.type === "update" && (await hot.save(env.hot, update))) return [];
+          const { server, type } = update;
+          if (this.environment !== server.environments.client || type !== "update") return;
+          if (await hot.save(server, update)) return [];
         },
       },
       // Vite 5.
       async handleHotUpdate(update) {
-        const { environments, ws } = update.server;
-        if (!environments && (await hot.save(ws, update))) return [];
+        const { server } = update;
+        if (!server.environments && (await hot.save(server, update))) return [];
       },
     },
     { build: false },

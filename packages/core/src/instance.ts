@@ -1177,12 +1177,18 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     pub();
   });
   // Development, in a browser: where the script a dev server serves (typegen's `hot.ts`) finds the
-  // instances of the page, to put a saved catalog in place. `s`: the slots, the failed pairs.
-  if (__DEV__ && typeof window != "undefined") {
-    const w = window as { __COMVI_DEV__?: Set<unknown> };
+  // instances of the page, to put a saved catalog in place. `s`: the slots, the failed pairs. Only
+  // the instance itself (its teardown) holds the entry, so the list keeps no instance alive.
+  if (__DEV__ && typeof window != "undefined" && typeof document != "undefined") {
+    const l = ((window as { __COMVI_DEV__?: Set<WeakRef<object>> }).__COMVI_DEV__ ||= new Set());
     const e = { v: 1, i: i18n, s: () => ({ c: S.c, b: [...bad.keys()] }) };
-    (w.__COMVI_DEV__ ||= new Set()).add(e);
-    downs.push(() => void w.__COMVI_DEV__?.delete(e));
+    const r = new WeakRef(e);
+    l.forEach((x) => x.deref() || l.delete(x));
+    l.add(r);
+    downs.push(() => {
+      e.v = 0;
+      l.delete(r);
+    });
   }
   for (const p of o.plugins || [])
     try {

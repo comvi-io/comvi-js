@@ -27,7 +27,6 @@ import type { Plugin } from "vite";
 import {
   catalogHot,
   generate,
-  once,
   watch,
   LocalSource,
   type GenerateMessage,
@@ -70,6 +69,15 @@ function print({ level, text }: GenerateMessage): void {
   );
 }
 
+/** The last file event each channel was sent a reload for: one per event, however many instances. */
+const reloaded = new WeakMap<object, string>();
+function once(channel: object, { file, timestamp }: { file: string; timestamp: number }): boolean {
+  const event = `${timestamp}:${file}`;
+  if (reloaded.get(channel) === event) return false;
+  reloaded.set(channel, event);
+  return true;
+}
+
 export function comviTypes(options: ComviTypesOptions): Plugin {
   if (typeof options?.from !== "string" || options.from === "")
     throw new TypeError(
@@ -86,8 +94,7 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     layouts.some((layout) => layout.namespaceOf(file) !== undefined);
   /** Whether a server render on this dev server has imported a catalog through Vite. */
   let rendered = false;
-  // A catalog that does not parse is reported by the watcher.
-  const hot = catalogHot(() => (build ? [] : layouts));
+  let hot = catalogHot([]);
   const settings = () => ({
     from: options.from,
     out: options.out ?? "./src/types/i18n.d.ts",
@@ -159,6 +166,8 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       // Vitest merges vite.config and starts a server (VITEST is set before it reads the
       // config): there the declaration is generated once, as in a build, and not watched.
       build = config.command === "build" || !!process.env.VITEST;
+      // Each server has its own. A catalog that does not parse is reported by the watcher.
+      hot = catalogHot(build ? [] : layouts);
     },
 
     async buildStart() {
@@ -176,8 +185,9 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       }
     },
 
-    configureServer() {
+    configureServer(server) {
       rendered = false;
+      hot.open(server);
       // Only Vitest starts a server with `build` set. Said once, so a server started inside a
       // Vitest process (which inherits VITEST) does not go without a watcher unnoticed.
       if (build) {
@@ -197,10 +207,11 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     // page's script updates the instances, or reloads the page when it cannot tell that they
     // hold this very file. A new or deleted catalog reloads a page once a server render has
     // imported a catalog through Vite; until then Vite's own update runs.
-    ...hot.hooks,
+    resolveId: (id) => hot.hooks.resolveId(id),
+    load: (id) => hot.hooks.load(id),
     transform(code, id, opts) {
       if (!build && !rendered && opts?.ssr && isCatalog(id.split("?")[0]!)) rendered = true;
-      return build ? undefined : hot.hooks.transform.call(this, code, id, opts);
+      return hot.hooks.transform.call(this, code, id, opts);
     },
 
     // Vite 6 and later, one update per environment, after the other plugins' (`import.meta.glob`
@@ -214,11 +225,10 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
         const env = this.environment;
         const client = env.config.consumer === "client";
         if (client && env !== update.server.environments.client) return; // its websocket is the browser's
-        if (update.type === "delete") hot.forget(update.file);
         if (client && update.type === "update") {
           // The importers stay as they are: a module imported again under a new URL would create
           // a second instance.
-          return (await hot.save(env.hot, update, rendered)) ? [] : undefined;
+          return (await hot.save(update.server, update, rendered)) ? [] : undefined;
         }
         if (!rendered) return;
         // The browser too: a new or deleted catalog's glob importer would serve its old list.
@@ -248,7 +258,7 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       const { file, modules, server, timestamp } = update;
       if ((server as { environments?: unknown }).environments) return; // Vite 6+: `hotUpdate`
       if (build || !isCatalog(file)) return;
-      if (!(await hot.save(server.ws, update, rendered))) return;
+      if (!(await hot.save(server, update, rendered))) return;
       const seen = new Set<(typeof modules)[number]>();
       const invalidate = (mod: (typeof modules)[number]): void => {
         if (seen.has(mod)) return;

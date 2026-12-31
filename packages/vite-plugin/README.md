@@ -107,16 +107,24 @@ A call that leaves out `name` is an error too.
 On `vite dev`, saving a catalog puts the new texts on the open page in place: no reload, and what a
 visitor typed into a form stays. The next server render has the edit too. A key you remove from the
 file becomes a missing key. A file that does not parse changes nothing on the page until you repair
-it, and neither does a catalog the page has not loaded.
+it, and neither does a catalog the page has not loaded. After several quick saves the page has the
+last one.
 
-The page reloads instead when the plugin cannot tell that the page has exactly what is in your
-files:
+The page reloads instead when the plugin cannot tell that the page has exactly what was in your
+files, or was not connected yet when you saved:
 
 - the loader changes the messages, merges files, or reads some of them from elsewhere, such as the
   CDN;
-- the page has catalogs from outside `from`, such as inline messages;
+- the page has catalogs from outside `from`, such as inline messages, or ones under another locale
+  or namespace than the file's;
+- the page has no i18n instance: another page of the same dev server reloads too;
 - the page runs the production build of `@comvi/core`, or one older than this feature;
-- a web worker imports the catalog, or two files hold the same locale and namespace.
+- a web worker imports the catalog, or two files of one locale and namespace hold the same
+  messages.
+
+The plugin compares messages, not where they came from: a catalog from elsewhere with exactly the
+file's messages is taken for the file, and so is the result of a loader that changes messages but
+happened to leave these as they are.
 
 A catalog you add or delete reloads the page once a server render has imported a catalog; in an app
 rendered only in the browser Vite handles it. In that app Vite also handles an edit of a catalog

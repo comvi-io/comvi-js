@@ -68,7 +68,7 @@ namespace name contains `:`, or a path contains `#` or `?`; and when `comvi.name
 namespace that no file has (inline `comvi.messages` count as `default`). Under `nuxt prepare`, a
 directory that does not exist yet is a warning, and the map is empty. In `nuxt dev` a catalog you
 add or delete is picked up without a restart. An edit is put on the open page in place, without a
-reload; the page reloads when it has messages that are not in these files, such as inline
+reload; the page reloads when it has no i18n instance, or messages that are not in these files, such as inline
 `comvi.messages` or ones a loader of your own returns.
 
 ```json title="locales/en.json"

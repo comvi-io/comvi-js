@@ -19,6 +19,9 @@ const env = (name: string): string => {
 
 const START = env("E2E_START_PATH");
 const CATALOG = env("E2E_CATALOG");
+const SERVER_LOG = env("E2E_SERVER_LOG");
+/** The kinds whose dev server renders the page. */
+const rendered = ["sveltekit", "solidstart", "nuxt"].includes(env("E2E_KIND"));
 const committed = fs.readFileSync(CATALOG, "utf8");
 /** `/en/features` or `/features`: the gallery, whose name field the greeting repeats. */
 const gallery = START.endsWith("/features");
@@ -80,10 +83,20 @@ test("hot: a saved catalog is on the page in place; a reload has it too", async 
     save("Edited, {name}.");
     await expect(greeting(page)).toHaveText(`Edited, ${name}.`);
     await expectKept(page);
+    const html = await (await page.request.get(START)).text();
+    expect(html.includes("Edited, Ada.")).toBe(rendered);
   });
 
-  await test.step("a half-written file changes nothing; the last of quick saves wins", async () => {
+  await test.step("a half-written file changes nothing", async () => {
     fs.writeFileSync(CATALOG, '{ "greeting.hello": ');
+    await expect
+      .poll(() => fs.readFileSync(SERVER_LOG, "utf8"))
+      .toMatch(/@comvi\/.*en\.json: invalid JSON/);
+    await expect(greeting(page)).toHaveText(`Edited, ${name}.`);
+    await expectKept(page);
+  });
+
+  await test.step("the last of quick saves wins", async () => {
     save("First, {name}.");
     save("Second, {name}.");
     save("Last, {name}.");

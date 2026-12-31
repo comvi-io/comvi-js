@@ -277,12 +277,17 @@ async function startServer(kind, dir, extraEnv, logFile, dev = false) {
     detached: true,
   });
   let output = "";
-  child.stdout.on("data", (chunk) => (output += chunk));
-  child.stderr.on("data", (chunk) => (output += chunk));
+  // Written as it comes: step hot waits for what the dev server reports.
+  fs.writeFileSync(logFile, "");
+  const record = (chunk) => {
+    output += chunk;
+    fs.appendFileSync(logFile, chunk);
+  };
+  child.stdout.on("data", record);
+  child.stderr.on("data", record);
   const baseUrl = `http://127.0.0.1:${port}`;
   const stop = () =>
     new Promise((resolve) => {
-      fs.writeFileSync(logFile, output);
       if (child.exitCode !== null || child.signalCode !== null) return resolve();
       const timer = setTimeout(() => {
         try {
@@ -417,6 +422,7 @@ async function runScenario(
       E2E_OUTPUT_DIR: path.join(workDir, `e2e-artifacts-${phase}`),
       E2E_PHASE: phase,
       E2E_CATALOG: path.join(workDir, "src", "locales", "en.json"),
+      E2E_SERVER_LOG: path.join(workDir, `e2e-server-${phase}.log`),
       E2E_CDN_URL: cdnUrl ?? "",
       E2E_CDN_CONTROL: controlUrl ?? "",
       E2E_CDN_MARK: CDN_MARK,

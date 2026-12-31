@@ -16,4 +16,4 @@ export {
 } from "./augment";
 
 export * from "./v2";
-export { catalogHot, once, type CatalogUpdate } from "./hot";
+export { catalogHot, type CatalogUpdate } from "./hot";
