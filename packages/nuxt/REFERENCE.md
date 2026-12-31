@@ -463,11 +463,13 @@ needs two rules:
 export default defineNuxtConfig({
   modules: ["@comvi/nuxt"],
   routeRules: {
-    "/old-pricing": { redirect: { to: "/pricing", statusCode: 301 } },
-    "/de/old-pricing": { redirect: { to: "/de/preise", statusCode: 301 } },
+    "/old-pricing": { redirect: "/pricing" },
+    "/de/old-pricing": { redirect: "/de/preise" },
   },
 });
 ```
+
+The status is Nitro's: 307 for a string, or your own with `{ to: "/pricing", statusCode: 301 }`.
 
 One exception: on a prefix that only switch links use (the default locale's `/en/…` under
 `as-needed`, every locale's under `never`), a client navigation is the module's first, so a rule

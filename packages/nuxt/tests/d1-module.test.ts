@@ -526,9 +526,7 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     expect(() =>
       plain.hooks.get("nitro:config")!({ prerender: { crawlLinks: true } }),
     ).not.toThrow();
-    const nitro = { options: {}, hooks: { hook: vi.fn() } };
-    plain.hooks.get("nitro:init")!(nitro);
-    expect(nitro.hooks.hook).not.toHaveBeenCalled();
+    expect(plain.hooks.has("nitro:init")).toBe(false);
   });
 });
 

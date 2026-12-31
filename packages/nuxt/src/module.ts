@@ -11,6 +11,7 @@ import {
   addRouteMiddleware,
   extendPages,
   updateTemplates,
+  useNitro,
 } from "@nuxt/kit";
 import { mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
@@ -127,9 +128,6 @@ function normalizeLocales(locales: (string | LocaleObject)[]): {
 interface RouterOptionsContext {
   files: { path: string; optional?: boolean }[];
 }
-
-/** What the module reads of Nitro for the app's redirects. */
-type Rules = { options: { routeRules?: Record<string, { redirect?: unknown } | undefined> } };
 
 /**
  * The module's router options file. Spread last by Nuxt, so its `routes` wins: it runs the
@@ -817,6 +815,30 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           global: true,
         });
       });
+      // The app's `routeRules` redirects in a client navigation, as Nitro answers them on a
+      // server: before any middleware of the app and before the module's own redirects, which
+      // could go elsewhere. Nuxt's middleware for them runs after the module's, so it is run once
+      // more, right after the module's first one, where no navigation has waited yet
+      // (`runtime/route-rules.ts`). Only an app with such a rule gets it. Nuxt adds its
+      // middleware after `modules:done`: this hook is registered at `ready`.
+      nuxt.hook("ready", () => {
+        nuxt.hook("app:resolve", ({ middleware }) => {
+          const nuxtRules = middleware.find((entry) => entry.name === "manifest-route-rule");
+          const rules = Object.values(useNitro().options.routeRules);
+          if (!nuxtRules || !rules.some((rule) => rule.redirect)) return;
+          const dir = join(nuxt.options.buildDir, "comvi");
+          const file = join(dir, "route-rules.mjs");
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(
+            file,
+            `import rules from ${JSON.stringify(nuxtRules.path)};\n` +
+              `import { rulesFirst } from ${JSON.stringify(resolve("./runtime/route-rules"))};\n` +
+              `export default rulesFirst(rules, ${JSON.stringify(transitPrefixes).replace(/</g, "\\u003c")});\n`,
+          );
+          const first = middleware.findIndex((entry) => entry.name === "comvi-start");
+          middleware.splice(first + 1, 0, { name: "comvi-route-rules", path: file, global: true });
+        });
+      });
     });
     addRouteMiddleware({
       name: "comvi",
@@ -860,34 +882,6 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       domains,
     });
     const transit = transitPrefixes.map(transitPath);
-    // The app's `routeRules` redirects in a client navigation, as Nitro answers them on a server:
-    // before any middleware of the app and before the module's own redirects, which could go
-    // elsewhere. Nuxt's middleware for them runs after the module's, so it is run once more,
-    // right after the module's first one, where no navigation has waited yet
-    // (`runtime/route-rules.ts`). Only an app with such a rule gets it. Nuxt adds its middleware
-    // after `modules:done`: this hook is registered at `ready`.
-    let rules: Record<string, { redirect?: unknown } | undefined> = {};
-    (nuxt as unknown as { hook(name: "nitro:init", fn: (nitro: Rules) => void): void }).hook(
-      "nitro:init",
-      (nitro) => (rules = nitro.options.routeRules ?? {}),
-    );
-    nuxt.hook("ready", () => {
-      nuxt.hook("app:resolve", ({ middleware }) => {
-        const nuxtRules = middleware.find((entry) => entry.name === "manifest-route-rule");
-        if (!nuxtRules || !Object.values(rules).some((rule) => rule?.redirect)) return;
-        const dir = join(nuxt.options.buildDir, "comvi");
-        const file = join(dir, "route-rules.mjs");
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(
-          file,
-          `import rules from ${JSON.stringify(nuxtRules.path)};\n` +
-            `import { rulesFirst } from ${JSON.stringify(resolve("./runtime/route-rules"))};\n` +
-            `export default rulesFirst(rules, ${JSON.stringify(transitPrefixes).replace(/</g, "\\u003c")});\n`,
-        );
-        const first = middleware.findIndex((entry) => entry.name === "comvi-start");
-        middleware.splice(first + 1, 0, { name: "comvi-route-rules", path: file, global: true });
-      });
-    });
     if (pathnames || transit.length) {
       (
         nuxt as unknown as { hook(name: string, fn: (ctx: RouterOptionsContext) => void): void }

@@ -12,6 +12,7 @@ import type { NuxtPage } from "@nuxt/schema";
 
 const templates = new Map<string, () => string | Promise<string>>();
 const updateTemplates = vi.fn();
+const nitro: { options: { routeRules: Record<string, unknown> } } = { options: { routeRules: {} } };
 let extendPagesHandler: ((pages: NuxtPage[]) => void) | undefined;
 
 vi.mock("@nuxt/kit", () => ({
@@ -32,6 +33,7 @@ vi.mock("@nuxt/kit", () => ({
     extendPagesHandler = handler;
   },
   updateTemplates: (...args: unknown[]) => updateTemplates(...args),
+  useNitro: () => nitro,
 }));
 
 /** Temporary files the tests import live under the package (Vite serves files there only). */
@@ -383,7 +385,7 @@ describe("the redirects of `routeRules` in the browser", () => {
       { name: "manifest-route-rule", path: NUXT, global: true },
     ];
     hooks.get("modules:done")!();
-    hooks.get("nitro:init")!({ options: { routeRules } });
+    nitro.options.routeRules = routeRules;
     hooks.get("ready")!();
     hooks.get("app:resolve")!({ middleware });
     return { middleware, buildDir };
