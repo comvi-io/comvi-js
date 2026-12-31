@@ -35,7 +35,8 @@ const refresh = (url: string) =>
   `<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0; url=${url}"></head></html>`;
 
 beforeAll(async () => {
-  await Promise.all(
+  // Every build ends before a failure is reported: none is left running.
+  const failures = await Promise.all(
     (Object.keys(SETUPS) as Setup[]).map(async (setup) => {
       const dir = mkdtempSync(join(cache, `static-site-${setup}-`));
       dirs.set(setup, dir);
@@ -53,9 +54,10 @@ beforeAll(async () => {
         child.stderr.on("data", (chunk) => output.push(String(chunk)));
         child.on("close", resolve);
       });
-      if (code !== 0) throw new Error(`${setup} exited ${code}\n${output.join("")}`);
+      return code === 0 ? "" : `${setup} exited ${code}\n${output.join("")}`;
     }),
   );
+  if (failures.some(Boolean)) throw new Error(failures.join(""));
 }, 240_000);
 
 afterAll(() => {
