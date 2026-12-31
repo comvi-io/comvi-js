@@ -1459,31 +1459,43 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     expect(at(s)).toEqual(["/uk/plurals", "/uk/plurals", "uk"]);
   });
 
-  const here = { domain: window.location.host, defaultLocale: "en", locales: LOCALES };
+  const here = (defaultLocale: string) => ({
+    domains: [{ domain: window.location.host, defaultLocale, locales: LOCALES }],
+  });
   it.each([
-    ["as-needed", "/en/home", "/home", {}],
-    ["as-needed", "/EN/home", "/home", {}],
-    ["prefix-and-default", "/en/home", "/en/home", {}],
-    ["never", "/en/home", "/home", {}],
-    ["as-needed", "/en/home", "/home", { domains: [here] }],
+    ["as-needed", "/en/home", "/home", "en", {}],
+    ["as-needed", "/EN/home", "/home", "en", {}],
+    ["prefix-and-default", "/en/home", "/en/home", "en", {}],
+    ["never", "/en/home", "/home", "en", {}],
+    ["as-needed", "/en/home", "/home", "en", here("en")],
+    ["as-needed", "/uk/home", "/home", "uk", here("uk")],
   ] as const)(
     "%s, on the switch link %s of a locale without a prefix → the module's page %s, the locale and the cookie",
-    async (prefix, link, final, keys) => {
+    async (prefix, link, final, locale, keys) => {
       setHosts(keys as never, false);
       const s = await stand("/login", {
         lib,
         prefix,
         before: [rulesFirst(rules({ [link]: "/" })) as unknown as Mw],
       });
-      await s.i18n.setLocale("uk");
-      setMockCookie("comvi_locale", "uk");
+      const other = locale === "en" ? "uk" : "en";
+      await s.i18n.setLocale(other);
+      setMockCookie("comvi_locale", other);
 
       await s.router.push(link);
       await idle();
 
-      expect([...at(s), cookie()]).toEqual([final, final, "en", "en"]);
+      expect([...at(s), cookie()]).toEqual([final, final, locale, locale]);
     },
   );
+
+  it("on a switch link in an app without pages, whose router has no records → left to the module", async () => {
+    await stand("/home", { lib, prefix: "as-needed" });
+    setRouterOverride({ getRoutes: () => [], resolve: () => ({ matched: [] }) });
+    const first = rulesFirst(rules({ "/en/home": "/about" })) as unknown as Mw;
+
+    expect(await first({ path: "/en/home" } as never, {} as never)).toBeUndefined();
+  });
 
   it("on an old address under such a prefix, no page without it → the rule's own target", async () => {
     const s = await stand("/home", {

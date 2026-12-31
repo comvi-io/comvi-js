@@ -7,10 +7,11 @@ type Middleware = (to: never, from: never) => unknown;
 
 /**
  * Nuxt's middleware for the redirects of `routeRules`, run in the browser before the app's and the
- * module's own: a client navigation to a rule's path goes to the rule's target. Not on a switch
- * link of a locale without a prefix (the default locale's `/en/about` under `as-needed`, every
- * locale's under `never`), whatever the rule: the module's middleware reads the choice there,
- * records it and goes to the page. On a server Nitro has answered the rule.
+ * module's own: a client navigation to a rule's path goes to the rule's target. A switch link of a
+ * locale with URLs without a prefix (the default locale's `/en/about` under `as-needed`, every
+ * locale's under `never`) is left to the module's middleware, which reads the choice there and
+ * records it; an address with no page behind it is no such link. On a server Nitro has answered
+ * the rule.
  */
 export const rulesFirst =
   (rules: Middleware) =>
@@ -18,10 +19,12 @@ export const rulesFirst =
     if (import.meta.server) return;
     const { routing } = useRouting();
     const { locale, rest } = splitLocalePrefix(to.path, routing.locales, routing.localePrefixes);
+    const router = useRouter();
     if (
       locale &&
       prefixAt(routing, locale, routing.destOf && routing.destOf(locale, 0)) !== 1 &&
-      useRouter().resolve(rest).matched.length
+      // Nuxt's router of an app without pages has no records at all.
+      (!router.getRoutes().length || router.resolve(rest).matched.length)
     )
       return;
     const nuxtApp = useNuxtApp();
