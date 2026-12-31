@@ -92,9 +92,9 @@ const FULL_STACK = [
   "page.not_found.body",
   "stats.summary",
 ];
-/** The whole `unused` list of each example: a key the code starts to use leaves it. */
-const UNUSED: Record<string, string[]> = {
-  next: [],
+/** The whole `notInCode` list of each example: a key the code starts to use leaves it. */
+const LISTED: Record<string, string[]> = {
+  next: ["app.load_failed", "app.retry", ...DEMOS],
   nuxt: [...DEMOS, ...NOT_FOUND],
   react: [...ABOUT, ...NOT_FOUND],
   solid: [...DEMOS, ...ABOUT, ...NOT_FOUND],
@@ -111,11 +111,11 @@ const apps = readdirSync(EXAMPLES).filter((name) =>
 
 describe("comvi check --unused over examples/*", () => {
   it("every example has its list", () => {
-    expect(apps.sort()).toEqual(Object.keys(UNUSED));
+    expect(apps.sort()).toEqual(Object.keys(LISTED));
   });
 
   it.each(apps)(
-    "%s → every file is read, and its unused keys are the ones written nowhere in it",
+    "%s → every file is read, and the listed keys are the ones written nowhere in it",
     async (app) => {
       const own = join(EXAMPLES, app, "src/locales");
       const output = captureConsole();
@@ -135,9 +135,9 @@ describe("comvi check --unused over examples/*", () => {
       const { usage } = JSON.parse(output.stdout);
       expect(usage.unread).toEqual([]);
       expect(usage.files).toBeGreaterThan(5);
-      expect(usage.unused).toEqual(UNUSED[app]);
+      expect(usage.notInCode).toEqual(LISTED[app]);
       const code = await codeOf(join(EXAMPLES, app));
-      const written = (usage.unused as string[]).filter((key) =>
+      const written = (usage.notInCode as string[]).filter((key) =>
         [`"`, "'", "`"].some((quote) => code.includes(quote + key.replace(/^.*:/, "") + quote)),
       );
       expect(written).toEqual([]);

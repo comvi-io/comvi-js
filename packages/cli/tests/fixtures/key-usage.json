@@ -1,0 +1,464 @@
+{
+  "apps": {
+    "next": {
+      "files": {
+        "src/app/Search.tsx": "\"use client\";\nimport { useActionState } from \"react\";\nimport { useI18n } from \"@comvi/next\";\nimport { sendFeedback } from \"./actions\";\nexport function Search() {\n  const { t } = useI18n();\n  const [state, action] = useActionState(sendFeedback, null);\n  return (\n    <form action={action}>\n      <input placeholder={t(\"search.placeholder\")} />\n      {state && <p>{t(state.messageKey)}</p>}\n      <output>{t(\"search.empty\")}</output>\n    </form>\n  );\n}\n",
+        "src/app/actions.ts": "\"use server\";\nexport async function sendFeedback(_: unknown, data: FormData) {\n  const ok = await fetch(\"https://example.test/feedback\", { method: \"POST\", body: data }).then((r) => r.ok);\n  return { messageKey: ok ? \"feedback.sent\" : \"feedback.failed\" };\n}\n",
+        "src/app/layout.tsx": "import type { ReactNode } from \"react\";\nimport Link from \"next/link\";\nimport { getI18n } from \"@/i18n/server\";\nimport { NAV } from \"@/i18n/nav\";\nimport { Search } from \"./Search\";\nexport async function generateMetadata() {\n  const { t } = await getI18n();\n  return { title: t(\"site.title\"), description: t(\"site.tagline\") };\n}\nexport default async function Layout({ children }: { children: ReactNode }) {\n  const { t } = await getI18n();\n  return (\n    <html><body>\n      <nav>{NAV.map((item) => <Link key={item.href} href={item.href}>{t(item.labelKey)}</Link>)}</nav>\n      <Search />\n      {children}\n    </body></html>\n  );\n}\n",
+        "src/app/billing/page.tsx": "import { getBillingT } from \"@/i18n/server\";\nimport { getI18n } from \"@/i18n/server\";\nexport default async function Billing() {\n  const [label, { t }, invoices, user] = await Promise.all([getBillingT(), getI18n(), loadInvoices(), loadUser()]);\n  return (\n    <main>\n      <h1>{t(`plan.${user.plan}`)}</h1>\n      <ul>{invoices.map((invoice) => <li key={invoice.id}>{label(`invoice.${invoice.state}`)}</li>)}</ul>\n      <a href=\"/upgrade\">{label(\"upgrade.cta\")}</a>\n    </main>\n  );\n}\ndeclare function loadInvoices(): Promise<{ id: string; state: \"paid\" | \"due\" }[]>;\ndeclare function loadUser(): Promise<{ plan: \"free\" | \"pro\" }>;\n",
+        "src/i18n/nav.ts": "export const NAV = [{ href: \"/guide\", labelKey: \"nav.guide\" }, { href: \"/api\", labelKey: \"nav.api\" }] as const;\n",
+        "src/i18n/server.ts": "import { cache } from \"react\";\nimport { createGetI18n } from \"@comvi/next/server\";\nexport const getI18n = createGetI18n({ loader: (locale, ns) => import(`../locales/${ns}/${locale}.json`) });\n/** `t` of the billing namespace, once per request. */\nexport const getBillingT = cache(async () => (await getI18n({ ns: [\"billing\"] })).t);\n",
+        "src/locales/billing/en.json": "{ \"invoice\": { \"paid\": \"Paid\", \"due\": \"Due\" }, \"upgrade\": { \"cta\": \"Upgrade\" }, \"trial\": { \"ends\": \"x\" } }\n",
+        "src/locales/default/en.json": "{ \"site\": { \"title\": \"Docs\", \"tagline\": \"Read\" }, \"nav\": { \"guide\": \"Guide\", \"api\": \"API\" }, \"search\": { \"placeholder\": \"Search\", \"empty\": \"Nothing\" },\n  \"feedback\": { \"sent\": \"Thanks\", \"failed\": \"Try again\" }, \"plan\": { \"free\": \"Free\", \"pro\": \"Pro\" }, \"beta\": { \"banner\": \"x\" } }\n"
+      },
+      "used": [
+        "site.title",
+        "site.tagline",
+        "nav.guide",
+        "nav.api",
+        "search.placeholder",
+        "search.empty",
+        "feedback.sent",
+        "feedback.failed",
+        "plan.free",
+        "plan.pro",
+        "billing:invoice.paid",
+        "billing:invoice.due",
+        "billing:upgrade.cta"
+      ],
+      "dead": ["beta.banner", "billing:trial.ends"],
+      "deadPossiblyUsed": [],
+      "usedListed": []
+    },
+    "nuxt": {
+      "files": {
+        "nuxt.config.ts": "export default defineNuxtConfig({ modules: [\"@comvi/nuxt\"], comvi: { locales: [\"en\", \"uk\"] } });\n",
+        "components/ProductCard.vue": "<script setup lang=\"ts\">\nconst props = defineProps<{ product: { id: number; stock: number; badge?: string; carrier: string; unit: string } }>();\nconst label = useShopT();\n</script>\n<template>\n  <article>\n    <b v-if=\"props.product.badge\">{{ label(`badge.${props.product.badge}`) }}</b>\n    <!-- The carrier keys arrive whole from the API: \"shipping.dhl\", \"shipping.ups\". -->\n    <small>{{ label(props.product.carrier) }} · {{ unitLabel(props.product.unit) }}</small>\n    <button :disabled=\"props.product.stock === 0\">{{ label(props.product.stock ? \"product.add\" : \"product.sold_out\") }}</button>\n  </article>\n</template>\n",
+        "composables/useShopT.ts": "/** `t` of the shop namespace. Auto-imported by Nuxt. */\nexport const useShopT = () => useI18n(\"shop\").t;\n",
+        "pages/cart.vue": "<script setup lang=\"ts\">\ndefinePageMeta({ titleKey: \"seo.cart\" });\nconst route = useRoute();\nconst { t } = useI18n();\nuseHead({ title: () => t(route.meta.titleKey as string) });\n</script>\n<template><NuxtLink to=\"/\">{{ $t(\"nav.home\") }}</NuxtLink></template>\n",
+        "pages/index.vue": "<script setup lang=\"ts\">\ndefinePageMeta({ titleKey: \"seo.home\" });\nconst { t } = useI18n();\nconst { data: products } = await useFetch(\"/api/products\");\n</script>\n<template>\n  <h1>{{ t(\"home.title\") }}</h1>\n  <NuxtLink to=\"/cart\">{{ t(\"nav.cart\") }}</NuxtLink>\n  <ProductCard v-for=\"product in products\" :key=\"product.id\" :product=\"product\" />\n</template>\n",
+        "server/api/order.post.ts": "export default defineEventHandler(async (event) => {\n  const { t } = await useTranslation(event, { ns: \"errors\" });\n  const body = await readBody(event);\n  if (!body.id) throw createError({ statusCode: 404, statusMessage: t(\"not_found\") });\n  const stock = await $fetch<{ error?: string }>(\"/internal/stock\");\n  if (stock.error) throw createError({ statusCode: 409, statusMessage: t(stock.error) });\n  return { ok: true };\n});\n",
+        "src/locales/default/en.json": "{ \"nav\": { \"home\": \"Home\", \"cart\": \"Cart\" }, \"home\": { \"title\": \"Welcome\", \"old_hero\": \"x\" }, \"seo\": { \"home\": \"Shop\", \"cart\": \"Your cart\" } }\n",
+        "src/locales/errors/en.json": "{ \"not_found\": \"Not found\", \"out_of_stock\": \"Out of stock\", \"legacy\": \"x\" }\n",
+        "src/locales/shop/en.json": "{ \"product\": { \"add\": \"Add\", \"sold_out\": \"Sold out\" }, \"badge\": { \"new\": \"New\", \"sale\": \"Sale\" }, \"shipping\": { \"dhl\": \"DHL\", \"ups\": \"UPS\" }, \"unit\": { \"kg\": \"kg\", \"pcs\": \"pcs\" }, \"promo\": { \"old\": \"x\" } }\n",
+        "utils/unit.ts": "/** Auto-imported by Nuxt. The unit codes come from the product API. */\nexport const unitLabel = (unit: string) => useNuxtApp().$i18n.ns(\"shop\")(`unit.${unit}`);\n"
+      },
+      "used": [
+        "nav.home",
+        "nav.cart",
+        "home.title",
+        "seo.home",
+        "seo.cart",
+        "shop:product.add",
+        "shop:product.sold_out",
+        "shop:badge.new",
+        "shop:badge.sale",
+        "shop:shipping.dhl",
+        "shop:shipping.ups",
+        "shop:unit.kg",
+        "shop:unit.pcs",
+        "errors:not_found",
+        "errors:out_of_stock"
+      ],
+      "dead": ["home.old_hero", "shop:promo.old", "errors:legacy"],
+      "deadPossiblyUsed": [],
+      "usedListed": ["errors:out_of_stock"]
+    },
+    "react": {
+      "files": {
+        "packages/ui/src/Price.tsx": "import { useI18n } from \"@comvi/react\";\nexport function Price({ value }: { value: number }) {\n  const { t } = useI18n(\"shop\");\n  return <span>{t(\"price.from\", { price: value })}</span>;\n}\n",
+        "packages/ui/src/index.ts": "export * from \"./Price\";\n",
+        "src/i18n.ts": "import { createI18n } from \"@comvi/react\";\nexport const i18n = createI18n({ locale: \"en\", loader: (locale, ns) => import(`./locales/${ns}/${locale}.json`) });\n",
+        "src/main.tsx": "import { createRoot } from \"react-dom/client\";\nimport { RouterProvider, createBrowserRouter } from \"react-router-dom\";\nimport { I18nProvider } from \"@comvi/react\";\nimport { i18n } from \"./i18n\";\nimport { routes } from \"./routes\";\ncreateRoot(document.getElementById(\"root\")!).render(\n  <I18nProvider i18n={i18n}><RouterProvider router={createBrowserRouter(routes)} /></I18nProvider>,\n);\n",
+        "src/routes.tsx": "import { Layout } from \"./components/Layout\";\nimport { Orders } from \"./pages/Orders\";\nimport { Admin } from \"./pages/Admin\";\nimport { Login } from \"./pages/Login\";\nexport const routes = [\n  { path: \"/\", element: <Layout />, handle: { titleKey: \"nav.home\" }, children: [\n    { path: \"orders\", element: <Orders />, handle: { titleKey: \"nav.orders\" } },\n    { path: \"settings\", element: <Admin />, handle: { titleKey: \"nav.settings\" } },\n    { path: \"login\", element: <Login /> },\n  ] },\n];\n",
+        "src/api/client.ts": "import { i18n } from \"../i18n\";\nconst errors = i18n.ns(\"errors\");\nexport class ApiError extends Error { constructor(readonly code: string) { super(code); } }\nexport function messageOf(error: unknown): string {\n  if (error instanceof ApiError && i18n.has(`api.${error.code}`, { ns: \"errors\" })) return errors(`api.${error.code}`);\n  return errors(\"unknown\");\n}\n",
+        "src/components/Layout.tsx": "import { Outlet, useMatches } from \"react-router-dom\";\nimport { useUi } from \"../hooks/useUi\";\nimport footer from \"../config/footer.json\";\nimport { ShopLabels } from \"../shop/labels\";\nexport function Layout() {\n  const { t, isLoading } = useUi();\n  const matches = useMatches() as { handle?: { titleKey?: string } }[];\n  if (isLoading) return <p>{t(\"app.loading\")}</p>;\n  return (\n    <ShopLabels>\n      <h1>{t(\"app.title\")}</h1>\n      <nav>{matches.filter((m) => m.handle?.titleKey).map((m) => <span key={m.handle!.titleKey}>{t(m.handle!.titleKey!)}</span>)}</nav>\n      <Outlet />\n      <footer>{footer.links.map((link) => <a key={link.href} href={link.href}>{t(link.labelKey)}</a>)}</footer>\n    </ShopLabels>\n  );\n}\n",
+        "src/config/footer.json": "{ \"links\": [{ \"href\": \"/legal\", \"labelKey\": \"footer.copyright\" }] }\n",
+        "src/config/roles.ts": "export type Role = \"admin\" | \"editor\" | \"viewer\";\nexport const ROLE_LABEL: Record<Role, string> = { admin: \"roles.admin\", editor: \"roles.editor\", viewer: \"roles.viewer\" };\nexport enum OrderStatus { Paid = \"paid\", Sent = \"sent\", Refunded = \"refunded\" }\n",
+        "src/hooks/useUi.ts": "import { useI18n } from \"@comvi/react\";\nexport function useUi() {\n  const { t, locale, isLoading } = useI18n();\n  return { t, locale, isLoading };\n}\n",
+        "src/locales/admin/en.json": "{ \"users\": { \"title\": \"Users\", \"empty\": \"None\" }, \"roles\": { \"title\": \"Roles\", \"empty\": \"None\" }, \"audit\": { \"title\": \"x\", \"empty\": \"x\" } }\n",
+        "src/locales/default/en.json": "{ \"app\": { \"title\": \"Shop\", \"loading\": \"Loading…\" },\n  \"nav\": { \"home\": \"Home\", \"orders\": \"Orders\", \"settings\": \"Settings\", \"legacy\": \"Old\" },\n  \"cart\": { \"items\": \"{count, plural, one {# item} other {# items}}\", \"empty\": \"Empty\", \"old_banner\": \"x\" },\n  \"status\": { \"paid\": \"Paid\", \"sent\": \"Sent\", \"refunded\": \"Refunded\" },\n  \"roles\": { \"admin\": \"Admin\", \"editor\": \"Editor\", \"viewer\": \"Viewer\" },\n  \"steps\": { \"1\": \"Cart\", \"2\": \"Pay\", \"3\": \"Done\" },\n  \"footer\": { \"copyright\": \"©\", \"legacy_link\": \"x\" } }\n",
+        "src/locales/errors/en.json": "{ \"required\": \"Required\", \"min\": \"Too short\", \"email\": \"Bad email\", \"api\": { \"E_TIMEOUT\": \"Timeout\", \"E_FORBIDDEN\": \"No\" }, \"unknown\": \"?\", \"obsolete\": \"x\" }\n",
+        "src/locales/shop/en.json": "{ \"badge\": { \"new\": \"New\", \"sale\": \"Sale\" }, \"price\": { \"from\": \"from {price}\" }, \"promo\": { \"spring\": \"x\" } }\n",
+        "src/pages/Admin.tsx": "import { useI18n } from \"@comvi/react\";\nconst SECTIONS = [\"users\", \"roles\"] as const;\nexport function Admin({ counts }: { counts: Record<(typeof SECTIONS)[number], number> }) {\n  const { t } = useI18n(\"admin\");\n  return (\n    <>\n      {SECTIONS.map((section) => (\n        <section key={section}>\n          <h2>{t(`${section}.title`)}</h2>\n          {counts[section] === 0 && <p>{t(section + \".empty\")}</p>}\n        </section>\n      ))}\n    </>\n  );\n}\n",
+        "src/pages/Login.tsx": "import { useState } from \"react\";\nimport { useI18n } from \"@comvi/react\";\nimport { loginSchema } from \"../schemas/login\";\nimport { messageOf } from \"../api/client\";\nexport function Login() {\n  const { t } = useI18n(\"errors\");\n  const [issues, setIssues] = useState<string[]>([]);\n  const submit = async (data: FormData) => {\n    const parsed = loginSchema.safeParse(Object.fromEntries(data));\n    if (!parsed.success) return setIssues(parsed.error.issues.map((issue) => issue.message));\n    try { await fetch(\"/login\"); } catch (error) { setIssues([messageOf(error)]); }\n  };\n  return <form action={submit}>{issues.map((issue) => <p key={issue}>{t(issue)}</p>)}</form>;\n}\n",
+        "src/pages/Orders.tsx": "import { useI18n } from \"@comvi/react\";\nimport { OrderStatus, ROLE_LABEL, type Role } from \"../config/roles\";\nimport { useShopLabel } from \"../shop/labels\";\nimport { Price } from \"@shop/ui\";\nconst STEPS = [\"cart\", \"pay\", \"done\"];\nexport function Orders({ orders, role }: { orders: { id: string; status: OrderStatus; badge?: string; items: number }[]; role: Role }) {\n  const { t } = useI18n();\n  const label = useShopLabel();\n  if (orders.length === 0) return <p>{t(\"cart.empty\")}</p>;\n  return (\n    <>\n      <ol>{STEPS.map((step, i) => <li key={step}>{t(`steps.${i + 1}`)}</li>)}</ol>\n      <p>{t(ROLE_LABEL[role])}</p>\n      {orders.map((order) => (\n        <article key={order.id}>\n          <b>{t(`status.${order.status}`)}</b>\n          {order.badge && <i>{label(`badge.${order.badge}`)}</i>}\n          <span>{t(\"cart.items\", { count: order.items })}</span>\n          <Price value={10} />\n        </article>\n      ))}\n    </>\n  );\n}\n",
+        "src/schemas/login.ts": "import { z } from \"zod\";\nexport const loginSchema = z.object({\n  email: z.string().min(1, \"required\").email({ message: \"email\" }),\n  password: z.string().min(8, { message: \"min\" }),\n});\n",
+        "src/shop/labels.tsx": "import { createContext, useContext, type ReactNode } from \"react\";\nimport { useI18n } from \"@comvi/react\";\ntype Label = (key: string, params?: Record<string, unknown>) => string;\nconst Labels = createContext<Label>((key) => key);\nexport function ShopLabels({ children }: { children: ReactNode }) {\n  const { t } = useI18n(\"shop\");\n  return <Labels.Provider value={t as Label}>{children}</Labels.Provider>;\n}\nexport const useShopLabel = () => useContext(Labels);\n"
+      },
+      "used": [
+        "app.title",
+        "app.loading",
+        "nav.home",
+        "nav.orders",
+        "nav.settings",
+        "cart.items",
+        "cart.empty",
+        "status.paid",
+        "status.sent",
+        "status.refunded",
+        "roles.admin",
+        "roles.editor",
+        "roles.viewer",
+        "steps.1",
+        "steps.2",
+        "steps.3",
+        "footer.copyright",
+        "errors:required",
+        "errors:min",
+        "errors:email",
+        "errors:api.E_TIMEOUT",
+        "errors:api.E_FORBIDDEN",
+        "errors:unknown",
+        "admin:users.title",
+        "admin:users.empty",
+        "admin:roles.title",
+        "admin:roles.empty",
+        "shop:badge.new",
+        "shop:badge.sale",
+        "shop:price.from"
+      ],
+      "dead": [
+        "nav.legacy",
+        "cart.old_banner",
+        "footer.legacy_link",
+        "errors:obsolete",
+        "admin:audit.title",
+        "admin:audit.empty",
+        "shop:promo.spring"
+      ],
+      "deadPossiblyUsed": ["admin:audit.title", "admin:audit.empty"],
+      "usedListed": ["footer.copyright"]
+    },
+    "solid": {
+      "files": {
+        "src/Board.tsx": "import { For, Index, Show, createSignal } from \"solid-js\";\nimport { Dynamic } from \"solid-js/web\";\nimport { T, useI18n } from \"@comvi/solid\";\nimport { useMenu } from \"./i18n\";\nconst COLUMNS = [{ id: \"todo\", titleKey: \"column.todo\" }, { id: \"doing\", titleKey: \"column.doing\" }, { id: \"done\", titleKey: \"column.done\" }];\nconst FILTERS = [\"all\", \"mine\"];\nexport function Board(props: { cards: { id: number; column: string; due?: string; late?: boolean }[] }) {\n  const { t } = useI18n();\n  const menu = useMenu();\n  const [filter, setFilter] = createSignal(\"all\");\n  return (\n    <main>\n      <h1>{t(\"board.title\")}</h1>\n      <Index each={FILTERS}>{(name) => <button onClick={() => setFilter(name())}>{t(\"filter.\" + name())}</button>}</Index>\n      <Show when={props.cards.length} fallback={<T i18nKey=\"board.empty\" />}>\n        <For each={COLUMNS}>\n          {(column) => (\n            <section>\n              <h2>{t(column.titleKey)}</h2>\n              <For each={props.cards.filter((card) => card.column === column.id)}>\n                {(card) => (\n                  <article>\n                    <Dynamic component={T} i18nKey={card.late ? \"card.overdue\" : \"card.due\"} params={{ date: card.due }} />\n                    <button title={menu.label(\"rename\")}>…</button><button title={menu.label(\"archive\")}>×</button>\n                  </article>\n                )}\n              </For>\n            </section>\n          )}\n        </For>\n      </Show>\n    </main>\n  );\n}\n",
+        "src/i18n.tsx": "import { createContext, useContext, type ParentProps } from \"solid-js\";\nimport { createI18n, I18nProvider, useI18n } from \"@comvi/solid\";\nexport const i18n = createI18n({ locale: \"en\" });\nconst Menu = createContext<{ label: (action: string) => string }>();\nexport function App(props: ParentProps) {\n  return <I18nProvider i18n={i18n}><MenuLabels>{props.children}</MenuLabels></I18nProvider>;\n}\nfunction MenuLabels(props: ParentProps) {\n  const { t } = useI18n();\n  return <Menu.Provider value={{ label: (action) => t(`menu.${action}`) }}>{props.children}</Menu.Provider>;\n}\nexport const useMenu = () => useContext(Menu)!;\n",
+        "src/locales/default/en.json": "{ \"board\": { \"title\": \"Board\", \"empty\": \"No cards\" }, \"column\": { \"todo\": \"To do\", \"doing\": \"Doing\", \"done\": \"Done\" },\n  \"card\": { \"due\": \"Due {date}\", \"overdue\": \"Overdue\" }, \"filter\": { \"all\": \"All\", \"mine\": \"Mine\" }, \"menu\": { \"rename\": \"Rename\", \"archive\": \"Archive\" }, \"v1\": { \"sidebar\": \"x\" } }\n"
+      },
+      "used": [
+        "board.title",
+        "board.empty",
+        "column.todo",
+        "column.doing",
+        "column.done",
+        "card.due",
+        "card.overdue",
+        "filter.all",
+        "filter.mine",
+        "menu.rename",
+        "menu.archive"
+      ],
+      "dead": ["v1.sidebar"],
+      "deadPossiblyUsed": [],
+      "usedListed": []
+    },
+    "svelte": {
+      "files": {
+        "src/hooks.server.ts": "import type { Handle } from \"@sveltejs/kit\";\nimport { i18n } from \"$lib/i18n\";\nexport const handle: Handle = async ({ event, resolve }) => {\n  event.locals.tError = i18n.ns(\"errors\");\n  return resolve(event);\n};\n",
+        "src/lib/NoteRow.svelte": "<script lang=\"ts\">\n  let { note, label, onsave, ondelete } = $props();\n</script>\n{#snippet badge(text)}<span class=\"badge\">{text}</span>{/snippet}\n<li>\n  {#if note.pinned}{@render badge(label(\"note.pinned\"))}{/if}\n  {@render badge(label(\"kind.\" + note.kind))}\n  <button onclick={onsave}>✓</button><button onclick={ondelete}>✕</button>\n</li>\n",
+        "src/lib/i18n.ts": "import { createI18n } from \"@comvi/svelte\";\nexport const i18n = createI18n({ locale: \"en\" });\n",
+        "src/lib/toast.svelte.ts": "import { i18n } from \"./i18n\";\nexport const toasts = $state<string[]>([]);\n/** `kind` is \"saved\" or \"deleted\". */\nexport function toast(kind: string) { toasts.push(i18n.t([\"toast\", kind].join(\".\"))); }\n",
+        "src/locales/default/en.json": "{ \"app\": { \"title\": \"Notes\" }, \"nav\": { \"notes\": \"Notes\", \"tags\": \"Tags\" }, \"note\": { \"empty\": \"No notes\", \"count\": \"{n} notes\", \"pinned\": \"Pinned\" },\n  \"sort\": { \"newest\": \"Newest\", \"oldest\": \"Oldest\" }, \"toast\": { \"saved\": \"Saved\", \"deleted\": \"Deleted\" }, \"kind\": { \"text\": \"Text\", \"todo\": \"To-do\" }, \"old\": { \"import\": \"x\" } }\n",
+        "src/locales/errors/en.json": "{ \"E401\": \"Sign in\", \"E404\": \"Not found\", \"generic\": \"Error\", \"retired\": \"x\" }\n",
+        "src/routes/+error.svelte": "<script lang=\"ts\">\n  import { page } from \"$app/state\";\n  import { useI18n } from \"@comvi/svelte\";\n  const ui = useI18n(\"errors\");\n  const key = $derived(`E${page.status}`);\n</script>\n<h1>{ui.has(key) ? ui.t(key) : ui.t(\"generic\")}</h1>\n",
+        "src/routes/+layout.svelte": "<script lang=\"ts\">\n  import { setContext } from \"svelte\";\n  import { useI18n } from \"@comvi/svelte\";\n  let { children } = $props();\n  const ui = useI18n();\n  const links = [{ href: \"/\", label: \"nav.notes\" }, { href: \"/tags\", label: \"nav.tags\" }];\n  setContext(\"ui\", ui);\n</script>\n<svelte:head><title>{ui.t(\"app.title\")}</title></svelte:head>\n<nav>{#each links as link}<a href={link.href}>{ui.t(link.label)}</a>{/each}</nav>\n{@render children()}\n",
+        "src/routes/+page.svelte": "<script lang=\"ts\">\n  import { getContext } from \"svelte\";\n  import NoteRow from \"$lib/NoteRow.svelte\";\n  import { toast } from \"$lib/toast.svelte\";\n  let { data } = $props();\n  const ui = getContext<any>(\"ui\");\n  const SORTS = [\"newest\", \"oldest\"] as const;\n  let sort = $state<(typeof SORTS)[number]>(\"newest\");\n</script>\n<select bind:value={sort}>{#each SORTS as option}<option value={option}>{ui.t(`sort.${option}`)}</option>{/each}</select>\n{#if data.notes.length === 0}\n  <p>{ui.t(\"note.empty\")}</p>\n{:else}\n  <p>{ui.t(\"note.count\", { n: data.notes.length })}</p>\n  {#each data.notes as note (note.id)}\n    <NoteRow {note} label={ui.t} onsave={() => toast(\"saved\")} ondelete={() => toast(\"deleted\")} />\n  {/each}\n{/if}\n"
+      },
+      "used": [
+        "app.title",
+        "nav.notes",
+        "nav.tags",
+        "note.empty",
+        "note.count",
+        "note.pinned",
+        "sort.newest",
+        "sort.oldest",
+        "toast.saved",
+        "toast.deleted",
+        "kind.text",
+        "kind.todo",
+        "errors:E401",
+        "errors:E404",
+        "errors:generic"
+      ],
+      "dead": ["old.import", "errors:retired"],
+      "deadPossiblyUsed": [],
+      "usedListed": ["toast.saved", "toast.deleted"]
+    },
+    "vue": {
+      "files": {
+        "src/App.vue": "<script setup lang=\"ts\">\nimport { storeToRefs } from \"pinia\";\nimport NoticeBar from \"./components/NoticeBar.vue\";\nimport { useNotices } from \"./stores/notices\";\nconst { notices } = storeToRefs(useNotices());\n</script>\n<template>\n  <NoticeBar v-for=\"notice in notices\" :key=\"notice.id\" :notice=\"notice\" :translate=\"$t\" />\n  <RouterView />\n</template>\n",
+        "src/i18n.ts": "import { createI18n } from \"@comvi/vue\";\nexport const i18n = createI18n({ locale: \"en\" });\n",
+        "src/main.ts": "import { createApp } from \"vue\";\nimport { createPinia } from \"pinia\";\nimport App from \"./App.vue\";\nimport { i18n } from \"./i18n\";\nimport { router } from \"./router\";\ncreateApp(App).use(createPinia()).use(router).use(i18n).mount(\"#app\");\n",
+        "src/components/NoticeBar.vue": "<script setup lang=\"ts\">\nconst props = defineProps<{ notice: { id: number; key: string }; translate: (key: string) => string }>();\n</script>\n<template><p class=\"notice\">{{ props.translate(props.notice.key) }}</p></template>\n",
+        "src/composables/useFieldLabels.ts": "import { useI18n } from \"@comvi/vue\";\nexport function useFieldLabels() {\n  const { t } = useI18n(\"forms\");\n  const label = (name: string) => t(`field.${name}`);\n  const hint = (name: string) => (name === \"email\" ? t(\"hint.email\") : \"\");\n  return { label, hint, t };\n}\n",
+        "src/locales/default/en.json": "{ \"nav\": { \"home\": \"Home\", \"profile\": \"Profile\" }, \"profile\": { \"title\": \"Profile\", \"saved\": \"Saved\" },\n  \"table\": { \"empty\": \"Nothing\", \"rows\": \"{count} rows\" }, \"status\": { \"open\": \"Open\", \"closed\": \"Closed\" },\n  \"notice\": { \"welcome\": \"Welcome\", \"maintenance\": \"Maintenance\" }, \"tabs\": { \"all\": \"All\", \"mine\": \"Mine\" },\n  \"legacy\": { \"banner\": \"x\", \"tour\": \"x\" } }\n",
+        "src/locales/forms/en.json": "{ \"field\": { \"email\": \"Email\", \"password\": \"Password\" }, \"hint\": { \"email\": \"We never share it\" }, \"submit\": \"Save\", \"old\": { \"captcha\": \"x\" } }\n",
+        "src/pages/Home.vue": "<script setup lang=\"ts\">\nimport { ref } from \"vue\";\nimport { useI18n } from \"@comvi/vue\";\nconst { t } = useI18n();\nconst tabs = [{ id: \"all\", labelKey: \"tabs.all\" }, { id: \"mine\", labelKey: \"tabs.mine\" }];\nconst rows = ref<{ id: number; status: \"open\" | \"closed\" }[]>([]);\nconst tab = ref(\"all\");\n</script>\n<template>\n  <button v-for=\"item in tabs\" :key=\"item.id\" @click=\"tab = item.id\">{{ t(item.labelKey) }}</button>\n  <p v-if=\"rows.length === 0\">{{ t(\"table.empty\") }}</p>\n  <template v-else>\n    <p>{{ t(\"table.rows\", { count: rows.length }) }}</p>\n    <li v-for=\"row in rows\" :key=\"row.id\">{{ t(`status.${row.status}`) }}</li>\n  </template>\n</template>\n",
+        "src/pages/Profile.vue": "<script lang=\"ts\">\nimport { defineComponent } from \"vue\";\nimport { T } from \"@comvi/vue\";\nimport { useFieldLabels } from \"../composables/useFieldLabels\";\nexport default defineComponent({\n  components: { T },\n  setup() {\n    const { label, hint, t } = useFieldLabels();\n    return { label, hint, t, fields: [\"email\", \"password\"] };\n  },\n  data: () => ({ saved: false }),\n});\n</script>\n<template>\n  <h1>{{ $t(\"profile.title\") }}</h1>\n  <label v-for=\"field in fields\" :key=\"field\">{{ label(field) }} <small>{{ hint(field) }}</small></label>\n  <button @click=\"saved = true\">{{ t(\"submit\") }}</button>\n  <T v-if=\"saved\" i18n-key=\"profile.saved\" />\n</template>\n",
+        "src/router/index.ts": "import { createRouter, createWebHistory } from \"vue-router\";\nimport { i18n } from \"../i18n\";\nexport const router = createRouter({\n  history: createWebHistory(),\n  routes: [\n    { path: \"/\", component: () => import(\"../pages/Home.vue\"), meta: { titleKey: \"nav.home\" } },\n    { path: \"/profile\", component: () => import(\"../pages/Profile.vue\"), meta: { titleKey: \"nav.profile\" } },\n  ],\n});\nrouter.afterEach((to) => {\n  if (typeof to.meta.titleKey === \"string\") document.title = i18n.t(to.meta.titleKey);\n});\n",
+        "src/stores/notices.ts": "import { defineStore } from \"pinia\";\n// The keys come from GET /api/notices: \"notice.welcome\", \"notice.maintenance\".\nexport const useNotices = defineStore(\"notices\", {\n  state: () => ({ notices: [] as { id: number; key: string }[] }),\n  actions: { async load() { this.notices = await (await fetch(\"/api/notices\")).json(); } },\n});\n"
+      },
+      "used": [
+        "nav.home",
+        "nav.profile",
+        "profile.title",
+        "profile.saved",
+        "table.empty",
+        "table.rows",
+        "status.open",
+        "status.closed",
+        "notice.welcome",
+        "notice.maintenance",
+        "tabs.all",
+        "tabs.mine",
+        "forms:field.email",
+        "forms:field.password",
+        "forms:hint.email",
+        "forms:submit"
+      ],
+      "dead": ["legacy.banner", "legacy.tour", "forms:old.captcha"],
+      "deadPossiblyUsed": [],
+      "usedListed": []
+    }
+  },
+  "cases": {
+    "c01": {
+      "files": {
+        "composables/useT.ts": "export const useT = () => useI18n(\"shop\").t;\n",
+        "pages/index.vue": "<script setup lang=\"ts\">\nconst translate = useT();\nconst props = defineProps<{ code: string }>();\n</script>\n<template><p>{{ translate(props.code) }}</p></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c01b": {
+      "files": {
+        "composables/useT.ts": "import { useI18n } from \"@comvi/vue\";\nexport const useT = () => useI18n(\"shop\").t;\n",
+        "pages/index.vue": "<script setup lang=\"ts\">\nimport { useT } from \"../composables/useT\";\nconst translate = useT();\nconst props = defineProps<{ code: string }>();\n</script>\n<template><p>{{ translate(props.code) }}</p></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c03": {
+      "files": {
+        "lib/i18n.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\nexport const useShop = () => i18n.ns(\"shop\");\n",
+        "pages/index.astro": "---\nimport { useShop } from \"../lib/i18n\";\nconst tr = useShop();\nconst { code } = Astro.props;\n---\n<p>{tr(code)}</p>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c04": {
+      "files": {
+        "i18n.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\nexport const tShop = i18n.ns(\"shop\");\n",
+        "post.mdx": "import { tShop as s } from \"./i18n\";\n\n# {s(props.code)}\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c04b": {
+      "files": {
+        "i18n.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\nexport const tShop = i18n.ns(\"shop\");\n",
+        "post.mdx": "import { tShop } from \"./i18n\";\n\n# {tShop(props.code)}\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c06": {
+      "files": {
+        "A.tsx": "import { useUi } from \"./useUi\";\nexport function A() { const { t } = useUi(); return <p>{t(\"k.a\")}</p>; }\n",
+        "useUi.ts": "import { useI18n } from \"@comvi/react\";\nexport function useUi() { const { t, locale } = useI18n(); return { t, locale }; }\n"
+      },
+      "listed": ["dead", "k.b", "k.c", "shop:dead", "shop:k.b", "shop:k.c"]
+    },
+    "c07": {
+      "files": {
+        "A.vue": "<script>\nimport { useI18n } from \"@comvi/vue\";\nexport default { setup() { const { t } = useI18n(); return { t }; } };\n</script>\n<template><p>{{ t('k.a') }}</p></template>\n"
+      },
+      "listed": ["dead", "k.b", "k.c", "shop:dead", "shop:k.b", "shop:k.c"]
+    },
+    "c08": {
+      "files": {
+        "ctx.tsx": "import { createContext, useContext } from \"react\";\nimport { useI18n } from \"@comvi/react\";\nconst Ctx = createContext<any>(null);\nexport function Provider({ children }: any) { const { t } = useI18n(\"shop\"); return <Ctx.Provider value={t}>{children}</Ctx.Provider>; }\nexport function Label({ code }: { code: string }) { const tr = useContext(Ctx); return <b>{tr(code)}</b>; }\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c23": {
+      "files": {
+        "composables/useShopI18n.ts": "import { useI18n as base } from \"@comvi/vue\";\nexport function useShopI18n() { return base(\"shop\"); }\n",
+        "pages/index.vue": "<script setup lang=\"ts\">\nconst { t } = useShopI18n();\nconst props = defineProps<{ code: string }>();\n</script>\n<template><p>{{ t(props.code) }}</p></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c31": {
+      "files": {
+        "a.ts": "import shop from \"../locales/shop/en.json\";\nexport const rows = Object.entries(shop).map(([key, text]) => ({ key, text }));\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c31b": {
+      "files": {
+        "a.tsx": "import shop from \"../locales/shop/en.json\";\nexport const Faq = () => <ul>{Object.values(shop.k).map((text) => <li>{text}</li>)}</ul>;\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c51": {
+      "files": {
+        "page.tsx": "import { getShopT } from \"@/c51/server\";\nexport default async function Page({ params }: any) {\n  const { code } = await params;\n  return getShopT().then((tr) => <h1>{tr(code)}</h1>);\n}\n",
+        "server.ts": "import { createGetI18n } from \"@comvi/next/server\";\nexport const getI18n = createGetI18n({ messages: {} });\nexport async function getShopT() { const { t } = await getI18n({ ns: [\"shop\"] }); return t; }\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c51b": {
+      "files": {
+        "page.tsx": "import { getI18n } from \"@/c51b/server\";\nexport default async function Page({ params }: any) {\n  const [{ code }, { t }] = await Promise.all([params, getI18n({ ns: [\"shop\"] })]);\n  return <h1>{t(code)}</h1>;\n}\nexport async function generateMetadata({ params }: any) {\n  const i = await getI18n({ ns: \"shop\" });\n  return { title: i.t((await params).code) };\n}\n",
+        "server.ts": "import { createGetI18n } from \"@comvi/next/server\";\nexport const getI18n = createGetI18n({ messages: {} });\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c60": {
+      "files": {
+        "Parent.vue": "<script setup lang=\"ts\">\nimport Row from \"./Row.vue\";\ndefineProps<{ rows: { key: string }[] }>();\n</script>\n<template><Row v-for=\"row in rows\" :key=\"row.key\" :row=\"row\" :format=\"$t\" /></template>\n",
+        "Row.vue": "<script setup lang=\"ts\">\nconst props = defineProps<{ row: { key: string }; format: (key: string) => string }>();\n</script>\n<template><li>{{ props.format(props.row.key) }}</li></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c61": {
+      "files": {
+        "pages/a.vue": "<script setup lang=\"ts\">\nconst props = defineProps<{ code: string }>();\n</script>\n<template><p>{{ tShop(props.code) }}</p></template>\n",
+        "utils/tr.ts": "export const tShop = useNuxtApp().$i18n.ns(\"shop\");\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c62": {
+      "files": {
+        "A.vue": "<script setup lang=\"ts\">\nconst label = useShopT();\nconst props = defineProps<{ status: string }>();\n</script>\n<template><p>{{ label(`k.${props.status}`) }}</p></template>\n",
+        "stores/labels.ts": "import { useI18n } from \"@comvi/vue\";\nexport function useLabels() { const { t } = useI18n(\"shop\"); return (code: string) => t(code); }\nexport function useShopT() { return useI18n(\"shop\").t; }\n"
+      },
+      "listed": ["dead", "shop:dead"]
+    },
+    "c65": {
+      "files": {
+        "i18n.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\n",
+        "service.ts": "import { i18n } from \"./i18n\";\nimport type { I18n } from \"@comvi/core\";\nexport class Mailer {\n  constructor(private readonly translator: I18n) {}\n  subject(code: string) { return this.translator.ns(\"shop\")(code); }\n}\nexport const mailer = new Mailer(i18n);\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c66": {
+      "files": {
+        "i18n.ts": "import type { I18n } from \"@comvi/core\";\nlet current: I18n;\nexport function setI18n(i18n: I18n) { current = i18n; }\nexport function label(code: string) { return current.ns(\"shop\")(code); }\n",
+        "main.ts": "import { createI18n } from \"@comvi/core\";\nimport { setI18n } from \"./i18n\";\nsetI18n(createI18n({ locale: \"en\" }));\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c67": {
+      "files": {
+        "Root.svelte": "<script lang=\"ts\">\n  import { setContext } from \"svelte\";\n  import { useI18n } from \"@comvi/svelte\";\n  import Row from \"./Row.svelte\";\n  const ui = useI18n(\"shop\");\n  setContext(\"labels\", { tr: ui.t });\n</script>\n<Row code=\"a\" />\n",
+        "Row.svelte": "<script lang=\"ts\">\n  import { getContext } from \"svelte\";\n  let { code } = $props();\n  const { tr } = getContext<{ tr: (k: string) => string }>(\"labels\");\n</script>\n<b>{tr(code)}</b>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c68": {
+      "files": {
+        "A.tsx": "import { useI18n } from \"@comvi/solid\";\nimport { createContext, useContext } from \"solid-js\";\nconst Ctx = createContext<{ shop: (k: string) => string }>();\nexport function Root(props: any) {\n  const shop = useI18n(\"shop\");\n  return <Ctx.Provider value={{ shop: shop.t }}>{props.children}</Ctx.Provider>;\n}\nexport function Row(props: { code: string }) { const c = useContext(Ctx)!; return <i>{c.shop(props.code)}</i>; }\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c69": {
+      "files": {
+        "A.tsx": "import { useShop } from \"./useShop\";\nexport function A({ code }: { code: string }) { const [tr] = useShop(); return <b>{tr(code)}</b>; }\n",
+        "useShop.ts": "import { useI18n } from \"@comvi/react\";\nexport function useShop() { const { t, locale } = useI18n(\"shop\"); return [t, locale] as const; }\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c70": {
+      "files": {
+        "A.tsx": "import { useCallback } from \"react\";\nimport { useI18n } from \"@comvi/react\";\nexport function useLabel() {\n  const { t } = useI18n(\"shop\");\n  return useCallback((code: string) => t(`k.${code}`), [t]);\n}\nexport function A({ code }: { code: string }) { const label = useLabel(); return <b>{label(code)}</b>; }\n"
+      },
+      "listed": ["dead", "shop:dead"]
+    },
+    "c71": {
+      "files": {
+        "A.ts": "import { i18n } from \"./i18n\";\nconst byNs = { shop: i18n.ns(\"shop\"), main: i18n.t };\nexport const label = (ns: \"shop\" | \"main\", code: string) => byNs[ns](code);\n",
+        "i18n.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c72": {
+      "files": {
+        "i18n.cjs": "const { createI18n } = require(\"@comvi/core\");\nconst i18n = createI18n({ locale: \"en\" });\nmodule.exports = { translate: i18n.ns(\"shop\"), i18n };\n",
+        "use.cjs": "const { translate } = require(\"./i18n.cjs\");\nmodule.exports.label = (code) => translate(code);\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c73": {
+      "files": {
+        "i18n.ts": "import { createI18n } from \"@comvi/core\";\nconst i18n = createI18n({ locale: \"en\" });\nconst shop = i18n.ns(\"shop\");\nexport { shop as translate };\nexport default i18n;\n",
+        "use.ts": "import intl, { translate as tr } from \"./i18n\";\nexport const a = (code: string) => tr(code);\nexport const b = (code: string) => intl.t(code);\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "c74": {
+      "files": {
+        "apps/web/a.ts": "import { shopLabel as label } from \"@acme/i18n\";\nexport const a = (code: string) => label(code);\n",
+        "packages/i18n/src/index.ts": "export * from \"./shop\";\n",
+        "packages/i18n/src/shop.ts": "import { createI18n } from \"@comvi/core\";\nexport const i18n = createI18n({ locale: \"en\" });\nexport const shopLabel = i18n.ns(\"shop\");\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "p1": {
+      "files": {
+        "Leaf.vue": "<script>\nexport default { inject: [\"translate\"], props: [\"code\"] };\n</script>\n<template><b>{{ translate(code) }}</b></template>\n",
+        "Root.vue": "<script>\nexport default { provide() { return { translate: this.$t }; } };\n</script>\n<template><slot /></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "p3": {
+      "files": {
+        "nav.tsx": "import { useI18n } from \"@comvi/react\";\nexport const NAV = [{ href: \"/\", labelKey: \"k.a\" }, { href: \"/b\", labelKey: \"k.b\" }];\nexport function Nav() { const { t } = useI18n(); return <nav>{NAV.map((item) => <a href={item.href}>{t(item.labelKey)}</a>)}</nav>; }\n"
+      },
+      "listed": ["dead", "k.c", "shop:dead", "shop:k.c"]
+    },
+    "p3b": {
+      "files": {
+        "nav.tsx": "import { useI18n } from \"@comvi/react\";\nconst NAV = [{ href: \"/\", labelKey: \"k.a\" }, { href: \"/b\", labelKey: \"k.b\" }];\nexport function Nav() { const { t } = useI18n(); return <nav>{NAV.map((item) => <a href={item.href}>{t(item.labelKey)}</a>)}</nav>; }\n"
+      },
+      "listed": ["dead", "k.c", "shop:dead", "shop:k.c"]
+    },
+    "p9": {
+      "files": {
+        "a.ts": "import pkg from \"../../package.json\";\nexport const version = pkg.version;\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "q10": {
+      "files": {
+        "i18n.ts": "import { createI18n, type I18n } from \"@comvi/core\";\nlet shared: I18n | undefined;\nexport function getIntl() { return (shared ??= createI18n({ locale: \"en\" })); }\n",
+        "use.ts": "import { getIntl } from \"./i18n\";\nconst intl = getIntl();\nexport const label = (code: string) => intl.ns(\"shop\")(code);\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "q11": {
+      "files": {
+        "Cart.vue": "<script setup lang=\"ts\">\nconst props = defineProps<{ lines: { labelKey: string }[] }>();\n</script>\n<template><li v-for=\"line in props.lines\" :key=\"line.labelKey\">{{ shopText(line.labelKey) }}</li></template>\n",
+        "i18n.ts": "import { createI18n } from \"@comvi/vue\";\nexport const i18n = createI18n({ locale: \"en\" });\n",
+        "stores/cart.ts": "import { defineStore } from \"pinia\";\nimport { i18n } from \"../i18n\";\nexport const shopText = i18n.ns(\"shop\");\nexport const useCart = defineStore(\"cart\", () => ({ }));\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "q4": {
+      "files": {
+        "composables/useShopT.ts": "import { useI18n } from \"#imports\";\nexport const useShopT = () => useI18n(\"shop\").t;\n",
+        "pages/index.vue": "<script setup lang=\"ts\">\nimport { useShopT } from \"#imports\";\nconst label = useShopT();\nconst props = defineProps<{ code: string }>();\n</script>\n<template><p>{{ label(props.code) }}</p></template>\n"
+      },
+      "listed": ["dead", "k.a", "k.b", "k.c", "shop:dead", "shop:k.a", "shop:k.b", "shop:k.c"]
+    },
+    "z1": {
+      "files": {
+        "A.svelte": "<script context=\"module\" lang=\"ts\">\n  export const prerender = true;\n</script>\n<script lang=\"ts\">\n  import { fade } from \"svelte/transition\";\n  import { writable } from \"svelte/store\";\n  import { useI18n, T } from \"@comvi/svelte\";\n  export let items: { id: number; key: string }[] = [];\n  export let kind = \"a\";\n  const ui = useI18n();\n  const store = writable(\"k.b\");\n  let el: HTMLElement;\n  let open = false;\n  $: label = ui.t(`k.${kind}`);\n  $: if (open) console.log($store);\n  function tip(node: HTMLElement, text: string) { return { destroy() {} }; }\n</script>\n<svelte:window on:keydown|preventDefault={() => (open = !open)} />\n<svelte:head><title>{label}</title></svelte:head>\n<div bind:this={el} class:open style:color=\"red\" use:tip={ui.t(\"k.c\")} transition:fade={{ duration: 100 }} {...$$restProps}>\n  {#await fetch(\"/x\") then res}{res.status}{:catch error}{error.message}{/await}\n  {#key kind}<span>{@html ui.t($store)}</span>{/key}\n  {#each items as { id, key }, i (id)}\n    {@const text = ui.t(key)}\n    <slot name=\"row\" {text} index={i}><T i18nKey={key} /></slot>\n  {:else}\n    <svelte:component this={T} i18nKey=\"k.a\" />\n  {/each}\n  <svelte:element this={open ? \"b\" : \"i\"}>{$$slots.row ? \"y\" : \"n\"}</svelte:element>\n  <Child let:item on:select={(e) => (kind = e.detail)}>{ui.t(item.key)}</Child>\n</div>\n<style lang=\"postcss\">div { @apply p-1; }</style>\n"
+      },
+      "listed": ["dead", "shop:dead"]
+    },
+    "z2": {
+      "files": {
+        "A.vue": "<script lang=\"ts\">\nexport default { inheritAttrs: false };\n</script>\n<script setup lang=\"ts\">\nimport { computed, ref } from \"vue\";\nimport { useI18n, T } from \"@comvi/vue\";\nconst { t, has } = useI18n(\"shop\");\nconst rows = ref([{ id: 1, key: \"k.a\" }]);\nconst handlers = { click: () => {} };\nconst name = ref(\"cell\");\nconst label = computed(() => (code: string) => (has(code) ? t(code) : code));\ndefineSlots<{ default(props: { row: { key: string } }): any }>();\nconst emit = defineEmits<{ pick: [key: string] }>();\n</script>\n<template>\n  <template v-for=\"({ id, key }, index) of rows\" :key=\"id\">\n    <p v-if=\"index % 2\" v-memo=\"[key]\" v-on=\"handlers\" @click=\"emit('pick', key); name = 'x'\">{{ label(key) }}</p>\n    <p v-else-if=\"index > 9\" @click.stop.prevent=\"() => { name = key }\">{{ t(key as string) }}</p>\n    <slot v-else :row=\"{ key }\">{{ $t(`k.${index}`) }}</slot>\n  </template>\n  <span v-for=\"n in 3\" :key=\"n\" v-text=\"t('k.' + n)\" />\n  <Table><template #[name]=\"{ row }: { row: { key: string } }\"><T :i18n-key=\"row.key\" :params=\"{ n: 1 }\" /></template></Table>\n  <input v-model.number=\"rows[0].id\" :class=\"[{ on: !!name }, name]\" :style=\"{ color: name ? 'red' : '' }\" />\n  <KeepAlive><component :is=\"name === 'cell' ? T : 'div'\" i18n-key=\"k.c\" /></KeepAlive>\n  <p v-html=\"t('k.b')\" v-show=\"name\" v-once v-pre>{{ raw }}</p>\n  <!-- {{ t('dead') }} -->\n</template>\n<i18n lang=\"json\">{ \"en\": { \"x\": \"y\" } }</i18n>\n<style scoped lang=\"scss\">.a { &:hover { color: v-bind(name); } }</style>\n"
+      },
+      "listed": []
+    }
+  }
+}

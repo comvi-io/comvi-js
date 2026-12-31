@@ -116,9 +116,9 @@ It exits with code `1`, so a script that runs it stops there.
 
 ## Find the keys the code no longer uses
 
-`comvi check --unused` also reads the source code and lists the keys of the source catalog that look
-unused. The list has candidates for deletion, not a guarantee. The command only reports: it never
-deletes a key or edits a file, and by default no unused key fails the run.
+`comvi check --unused` also searches your source code for the keys of the source catalog, and lists
+the ones it does not find. The list is for you to check by hand. The command never deletes a key or
+edits a file, and a listed key does not fail the run, not even with `--strict`.
 
 ```bash title="Terminal"
 npx comvi check --unused
@@ -129,48 +129,42 @@ Reading ./src/locales…
 comvi check  ./src/locales  source=en  2 locales  5 keys
 en  source: ok
 uk  ok
-code  1 unused, 1 unnamed, 2 possibly used  (12 files in .)
-unused  shop:old_title
-the unused keys are candidates for deletion, not a guarantee: look before you delete
-unnamed  legacy.banner
-check the unnamed keys by hand: no text in the code names them, but 1 place may read any of them: src/Nav.tsx:12
-A place in a file that is not yours? Leave it out: --exclude "src/Nav.tsx"
-possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
-✓ 1 unused — exit 0
+code  2 not in the code, 2 possibly used  (2 files in .)
+not in the code  legacy.banner
+not in the code  shop:old_title
+check these keys by hand before you delete one: the code may put a key together
+1 place reads a key known only at run time: src/Nav.tsx:2
+possibly used  src/Order.tsx:2  status.*  status.paid, status.sent
+✓ no findings — exit 0
 ```
 
-A key that a call reads by its text, as in `t("cart.title")`, is in use and is not listed. The others
-are in one of three groups:
+A key in quotes right after `t(` or `i18nKey=` is in use and is not printed. The others are in one of
+two lists:
 
-- **`unused`**: a candidate for deletion. The code does not contain the key or a part of it, and the
-  CLI found no place that could read it.
-- **`unnamed`**: check by hand. The code does not contain the key or a part of it, but some places read keys known
-  only at run time: `t(item.labelKey)`, or a `t` that is passed to a function or a component. The
-  key may come from a server, a database or a JSON file.
-- **`possibly used`**: the key is written somewhere outside a call, or the code writes a part of it.
-  ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and
-  what is written there.
+- **`not in the code`**: the code names neither the key nor a part of it. Before you delete such a
+  key, check whether it comes from a server, a database or a JSON file, or whether another project
+  uses it.
+- **`possibly used`**: the key is in quotes somewhere else, or the code writes a part of it.
+  ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and what
+  is written there.
 
-Read the lists before you delete anything. The CLI sees only the files it is given, and in some cases
-it can call a key unused although the app uses it:
+The places that read a key known only at run time, such as `t(item.labelKey)`, are printed too. They
+are the first places to look at. A `t` under another name is not among them.
 
-- The key is put together at run time and given to a library that calls `t` itself:
-  ``render(`${group}.${name}`)``, `render(["status", code].join("."))`, or a sum whose known part
-  is imported from another file.
-- The key is used by code outside these files, such as a server.
-- A package outside these files gives you a `t` under another name.
+The command searches text and does not run or parse your code, so it can be wrong both ways. A key
+you do use is listed when the code only reads the catalog as data (`Object.values(messages.steps)`)
+or puts the whole key together (`["status", code].join(".")`). A key nothing uses is missing from
+the list when the same text is in quotes elsewhere: a plain word such as `"title"`, a commented-out
+`t("old.key")`, or a key of the same name in another namespace.
 
-Name such keys with `--keep "errors.*,shop:*"`, where `*` is any text.
-
-- **Files.** It reads the JavaScript, TypeScript, `.vue` and `.svelte` files of the project, and
-  looks for keys in the text of `.astro`, `.mdx` and `.html` files. It skips `node_modules`, build
-  output, type declarations and everything `.gitignore` names. `--src src,../shared` names other
-  folders, files or globs, and `--exclude "*.test.ts"` leaves files out.
-- **Exit code.** An unused key is a warning: it fails the run only with `--strict`. An unnamed or a
-  possibly used key is not a finding, and does not fail the run with `--strict` either.
-- **A file that cannot be opened or parsed** is listed as `unread`, which is a warning too. It may
-  use any key, so the run then calls no key unused and lists those keys as unnamed. When there is
-  nothing to read at all, the run ends with exit code 4.
+- **Files.** It reads the JavaScript, TypeScript, `.vue`, `.svelte`, `.astro`, `.mdx` and `.html`
+  files of the project. It skips `node_modules`, build output, type declarations and everything
+  `.gitignore` names. `--src src,../shared` names other folders, files or globs, and
+  `--exclude "*.test.ts"` leaves files out.
+- **Keys to leave out.** `--keep "errors.*,shop:*"` does not list these keys. `*` is any text.
+- **A file that cannot be opened** is printed as `unread`. It may use any key, so this is a warning,
+  and it fails the run with `--strict`. When there is nothing to read at all, the run ends with exit
+  code 4.
 
 The same settings in `.comvirc.json`:
 
@@ -185,9 +179,8 @@ The same settings in `.comvirc.json`:
 }
 ```
 
-With `--format json`, the report has a `usage` object with the full lists: `unused`, `unnamed` (its
-`keys` and the `places`), `possiblyUsed` and `unread`. `summary` has the number of `unused` and
-`unread`.
+With `--format json`, the report has a `usage` object with the full lists: `notInCode`, `openReads`
+(the places), `possiblyUsed` and `unread`. `summary.unread` is the number of unread files.
 
 ## With a Comvi project
 
@@ -208,7 +201,7 @@ npx comvi pull   # the project's translations come back into src/locales
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.                                                               |
 | `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
-| `comvi check`                 | Compares local catalogs with the source language, offline. With `--unused`, also lists keys the code does not use.               |
+| `comvi check`                 | Compares local catalogs with the source language, offline. With `--unused`, also lists keys it does not find in the code.        |
 | `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
 | `comvi pull`                  | Downloads the project's translations into local JSON files, keeping their key order and nesting.                                 |
 | `comvi push`                  | Uploads local JSON files to the project.                                                                                         |

@@ -170,7 +170,7 @@ export interface ComviConfig {
   check?: {
     identical?: boolean;
     strict?: boolean;
-    /** Report the keys of the source catalog that the source code does not use. */
+    /** List the keys of the source catalog that the source code does not name. */
     unused?: boolean;
     /**
      * The folders, files or globs `unused` reads, relative to this file.
@@ -179,7 +179,7 @@ export interface ComviConfig {
     src?: string[];
     /** Files `unused` leaves out: patterns written as in a `.gitignore`. */
     exclude?: string[];
-    /** Keys used where `unused` cannot see them: `errors.*`, `shop:*` (`*` is any text). */
+    /** Keys `unused` does not list: `errors.*`, `shop:*` (`*` is any text). */
     keep?: string[];
   };
 }

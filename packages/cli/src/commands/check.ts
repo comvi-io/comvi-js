@@ -10,7 +10,7 @@ import {
   type CatalogCheckUnclosedTagFinding,
 } from "../core/CatalogCheck";
 import { listSourceFiles } from "../core/SourceFiles";
-import type { UnusedKeysReport } from "../core/UnusedKeys";
+import { findKeyUsage, type KeyUsageReport } from "../core/KeyUsage";
 import {
   DEFAULT_FILE_TEMPLATE,
   DEFAULT_OUTPUT_PATH,
@@ -71,10 +71,10 @@ export function createCheckCommand(): Command {
       .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
       .option("--format <format>", "Output format: text or json", "text")
       .option("--identical", "Warn when a translation equals its source")
-      .option("--unused", "Warn about keys the source code does not use")
+      .option("--unused", "List the keys the source code does not name, to check by hand")
       .option("--src <paths>", "Source folders, files or globs for --unused (default: the project)")
       .option("--exclude <patterns>", "Files --unused leaves out, as in .gitignore")
-      .option("--keep <patterns>", "Keys used elsewhere, e.g. errors.*,shop:* (for --unused)")
+      .option("--keep <patterns>", "Keys --unused does not list, e.g. errors.*,shop:*")
       .option("--no-fail", "Exit 0 even when there are findings")
       .option("--strict", "Fail on warnings too")
       .action(async (options: CheckCommandOptions) => {
@@ -183,7 +183,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
     return fail(error, exitCodeFor(error));
   }
 
-  let unused: UnusedKeysReport | undefined;
+  let usage: KeyUsageReport | undefined;
   if (settings.unused) {
     const { src, exclude, keep, base } = settings.unused;
     try {
@@ -193,28 +193,23 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
         base,
         skip: [config.outputPath ?? DEFAULT_OUTPUT_PATH],
       });
-      // Loaded here only: the parser is 0.5 MB, and no other run needs it.
-      const { findUnusedKeys } = await import("../core/UnusedKeys");
-      unused = await findUnusedKeys({
+      usage = await findKeyUsage({
         keys: Object.fromEntries(
           local.namespaces.map((ns) => [ns, Object.keys(local.translations[source][ns] ?? {})]),
         ),
         files,
         base,
         keep,
-        catalogs: new Map(
-          (await sync.listCatalogFiles()).map((file) => [resolve(file.filePath), file.namespace]),
-        ),
       });
     } catch (error) {
       // Never 1, which says "ran and found something".
       return fail(error, EXIT_VALIDATION);
     }
-    for (const pattern of unused.unmatchedKeep)
+    for (const pattern of usage.unmatchedKeep)
       process.stderr.write(`ℹ  keep pattern "${pattern}" matches no key\n`);
-    const found = unused.unused.length + unused.unread.length;
-    report.warnings += found;
-    if (found > 0 && settings.strict) report.ok = false;
+    // A listed key is no finding, also under --strict: the list is there to be checked by hand.
+    report.warnings += usage.unread.length;
+    if (usage.unread.length > 0 && settings.strict) report.ok = false;
   }
 
   // Findings are the scheme's "ran and found a problem" (1), as for
@@ -238,21 +233,19 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             keys: report.keys,
             locales: report.locales,
             // With --unused only, as `usage` below.
-            summary: unused
-              ? { ...report.summary, unused: unused.unused.length, unread: unused.unread.length }
-              : report.summary,
+            summary: usage ? { ...report.summary, unread: usage.unread.length } : report.summary,
             errors: report.errors,
             warnings: report.warnings,
             ok: report.ok,
-            ...(unused && settings.unused
+            ...(usage && settings.unused
               ? {
                   usage: {
                     src: settings.unused.src,
-                    files: unused.files,
-                    unused: unused.unused,
-                    unnamed: unused.unnamed,
-                    possiblyUsed: unused.possiblyUsed,
-                    unread: unused.unread,
+                    files: usage.files,
+                    notInCode: usage.notInCode,
+                    openReads: usage.openReads,
+                    possiblyUsed: usage.possiblyUsed,
+                    unread: usage.unread,
                   },
                 }
               : {}),
@@ -260,7 +253,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
           null,
           2,
         )
-      : formatText(report, translationsPath, code, options.fail, unused, settings.unused?.src),
+      : formatText(report, translationsPath, code, options.fail, usage, settings.unused?.src),
   );
   return code;
 }
@@ -398,36 +391,24 @@ function nameLines(
   ];
 }
 
-function usageCounts({ unused, unread }: UnusedKeysReport): string {
-  return [
-    unused.length > 0 && `${unused.length} unused`,
-    unread.length > 0 && `${counted(unread.length, "unread file")}`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
+const unreadCount = ({ unread }: KeyUsageReport) =>
+  unread.length > 0 && counted(unread.length, "unread file");
 
 /** How many keys of one place, and how many places, are named: `--format json` has them all. */
 const NAMED = 20;
 const more = (count: number) =>
   count > NAMED ? `, and ${count - NAMED} more (--format json lists them)` : "";
 
-/** The lines of `--unused`: a doubt is printed once per place, not once per key. */
-function usageLines({ unused, unnamed, possiblyUsed, unread }: UnusedKeysReport): string[] {
-  const lines = unused.map((key) => `unused  ${key}`);
-  if (unused.length > 0)
-    lines.push(
-      "the unused keys are candidates for deletion, not a guarantee: look before you delete",
-    );
-  for (const key of unnamed.keys) lines.push(`unnamed  ${key}`);
-  const [place] = unnamed.places;
-  if (place) {
-    const places = unnamed.places.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
-    lines.push(
-      `check the unnamed keys by hand: no text in the code names them, but ` +
-        `${counted(unnamed.places.length, "place")} may read any of them: ${places.join(", ")}${more(unnamed.places.length)}`,
-      `A place in a file that is not yours? Leave it out: --exclude "${place.file}"`,
-    );
+/** The lines of `--unused`: a possible use is printed once per place, not once per key. */
+function usageLines({ notInCode, openReads, possiblyUsed, unread }: KeyUsageReport): string[] {
+  const lines = notInCode.map((key) => `not in the code  ${key}`);
+  if (notInCode.length > 0) {
+    lines.push("check these keys by hand before you delete one: the code may put a key together");
+    const reads = openReads.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
+    if (reads.length > 0)
+      lines.push(
+        `${counted(openReads.length, "place")} ${openReads.length === 1 ? "reads" : "read"} a key known only at run time: ${reads.join(", ")}${more(openReads.length)}`,
+      );
   }
   const places = new Map<string, string[]>();
   for (const { key, file, line, pattern } of possiblyUsed) {
@@ -438,11 +419,10 @@ function usageLines({ unused, unnamed, possiblyUsed, unread }: UnusedKeysReport)
   }
   for (const [place, keys] of places)
     lines.push(`possibly used  ${place}  ${keys.slice(0, NAMED).join(", ")}${more(keys.length)}`);
-  for (const { file, line, message } of unread)
-    lines.push(`unread  ${file}${line === undefined ? "" : `:${line}`}  ${message}`);
+  for (const { file, message } of unread) lines.push(`unread  ${file}  ${message}`);
   if (unread.length > 0)
     lines.push(
-      "incomplete: an unread file may use any key, so none is called unused. Fix it, or leave it out with --exclude",
+      "incomplete: an unread file may use any key. Fix it, or leave it out with --exclude",
     );
   return lines;
 }
@@ -452,7 +432,7 @@ function formatText(
   translationsPath: string,
   code: number,
   failOnFindings: boolean,
-  unused?: UnusedKeysReport,
+  usage?: KeyUsageReport,
   src: string[] = [],
 ): string {
   const { source } = report;
@@ -528,21 +508,21 @@ function formatText(
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
 
-  if (unused) {
-    const found = usageCounts(unused);
-    const doubts = [
-      unused.unnamed.keys.length > 0 && `${unused.unnamed.keys.length} unnamed`,
-      unused.possiblyUsed.length > 0 && `${unused.possiblyUsed.length} possibly used`,
+  if (usage) {
+    const found = [
+      usage.notInCode.length > 0 && `${usage.notInCode.length} not in the code`,
+      usage.possiblyUsed.length > 0 && `${usage.possiblyUsed.length} possibly used`,
+      unreadCount(usage),
     ];
     lines.push(
-      `code  ${[found, ...doubts].filter(Boolean).join(", ") || "every key is used"}` +
-        `  (${counted(unused.files, "file")} in ${src.join(", ")})`,
+      `code  ${found.filter(Boolean).join(", ") || "every key is used"}` +
+        `  (${counted(usage.files, "file")} in ${src.join(", ")})`,
     );
-    for (const line of usageLines(unused)) details.push(line);
+    for (const line of usageLines(usage)) details.push(line);
   }
 
   const total =
-    [counts((rule) => report.summary[rule]), unused && usageCounts(unused)]
+    [counts((rule) => report.summary[rule]), usage && unreadCount(usage)]
       .filter(Boolean)
       .join(", ") || "no findings";
   const suffix = !report.ok && !failOnFindings ? " (--no-fail)" : "";
