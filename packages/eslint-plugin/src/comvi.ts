@@ -1,7 +1,16 @@
 /** Where a name comes from: which calls and elements of a file are Comvi's. */
 import fs from "node:fs";
 import path from "node:path";
-import { bare, definition, isRewritten, texts, variable, type Context, type Node } from "./ast";
+import {
+  bare,
+  definition,
+  isRewritten,
+  texts,
+  variable,
+  WRAPPERS,
+  type Context,
+  type Node,
+} from "./ast";
 
 /** `#imports` and `#components` are how a Nuxt app names its auto-imports in an import. */
 const isComvi = (source: string) => /^(@comvi\/|#imports$|#components$)/.test(source);
@@ -60,6 +69,17 @@ function origin(context: Context, name: string, node: Node): Origin | undefined 
   return { kind: "property", of: init, name: "", rewritten };
 }
 
+/** `useI18n`, imported, auto-imported or of `import * as comvi`. */
+function isHook(context: Context, callee: Node): boolean {
+  const member = callee.type === "MemberExpression" && !callee.computed;
+  const head = member ? callee.object : callee;
+  if (head.type !== "Identifier") return false;
+  const from = origin(context, head.name, head);
+  if (!from) return !member && head.name === "useI18n";
+  if (from.kind !== "import" || !isComvi(from.source)) return false;
+  return member ? from.name === "*" && callee.property.name === "useI18n" : from.name === "useI18n";
+}
+
 /** The namespaces of the `useI18n(…)` a value is, straight or through a variable. */
 function hook(context: Context, input: Node): { namespaces: string[] | undefined } | undefined {
   let node = bare(input);
@@ -70,12 +90,7 @@ function hook(context: Context, input: Node): { namespaces: string[] | undefined
     node = bare(from.of);
     rewritten = from.rewritten;
   }
-  if (node.type !== "CallExpression" || node.callee.type !== "Identifier") return undefined;
-  const from = origin(context, node.callee.name, node);
-  const name = from
-    ? from.kind === "import" && isComvi(from.source) && from.name
-    : node.callee.name;
-  if (name !== "useI18n") return undefined;
+  if (node.type !== "CallExpression" || !isHook(context, bare(node.callee))) return undefined;
   return { namespaces: rewritten ? undefined : namespacesOf(context, node.arguments[0]) };
 }
 
@@ -147,12 +162,16 @@ const inNuxt = (() => {
   return (file: string) => look(path.dirname(file));
 })();
 
-/** Whether a Vue file gives some name `T` a component of its own: `components: { T: Table }`. */
+/** Whether a Vue file registers a `T` of its own: `components: { T: Table }`, or a map so named. */
 const registers = ({ sourceCode }: Context) =>
   sourceCode.ast.tokens.some((token) => {
     if (token.value !== "T") return false;
-    const { parent } = sourceCode.getNodeByRangeIndex(token.range[0]) as Node;
-    return parent?.type === "Property" && parent.parent?.type === "ObjectExpression";
+    const property = (sourceCode.getNodeByRangeIndex(token.range[0]) as Node).parent;
+    const map = property?.type === "Property" ? property.parent : undefined;
+    if (map?.type !== "ObjectExpression") return false;
+    let owner = map.parent;
+    while (owner && WRAPPERS.has(owner.type)) owner = owner.parent;
+    return (owner?.key ?? owner?.id)?.name === "components";
   });
 
 export interface Translation {

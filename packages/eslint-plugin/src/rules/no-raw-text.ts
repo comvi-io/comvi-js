@@ -33,9 +33,10 @@ function* literals(input: Node): Generator<{ node: Node; text: string }> {
   const node = bare(input);
   if (node.type === "Literal") {
     if (typeof node.value === "string") yield { node, text: node.value };
-  } else if (node.type === "TemplateLiteral")
+  } else if (node.type === "TemplateLiteral") {
     yield { node, text: node.quasis.map((q: Node) => q.value.cooked ?? "").join(" ") };
-  else if (node.type === "ConditionalExpression") {
+    for (const part of node.expressions) yield* literals(part);
+  } else if (node.type === "ConditionalExpression") {
     yield* literals(node.consequent);
     yield* literals(node.alternate);
   } else if (node.type === "LogicalExpression") {
@@ -83,18 +84,15 @@ export const noRawText: Rule.RuleModule = {
       if (expression) for (const { node, text } of literals(expression)) check(text, node);
     };
 
-    /** In an element left alone, or under the standard `translate="no"`. */
+    /** In an element left alone, or where the nearest standard `translate` attribute says "no". */
     const untouched = (from: Node): boolean => {
+      let translate: string[] | undefined;
       for (let node: Node | null | undefined = from; node; node = node.parent)
         if (ELEMENTS.includes(node.type as never)) {
           if (leftAlone.has(nameOf(node).text)) return true;
-          const { attributes: own } = element(node);
-          if (
-            own.some(
-              (a) => a.name === "translate" && valuesOf(context, a)?.every((v) => v === "no"),
-            )
-          )
-            return true;
+          const own = element(node).attributes.find((a) => a.name === "translate");
+          translate ??= own && valuesOf(context, own);
+          if (translate?.every((v) => v === "no")) return true;
         }
       return false;
     };
@@ -141,7 +139,8 @@ export const noRawText: Rule.RuleModule = {
         )
           continue;
         if (a.text !== undefined) check(a.text, a.node);
-        if (a.expression && a.expression !== a.node) checkExpression(a.expression);
+        if (a.parts) a.parts.forEach(checkExpression);
+        else checkExpression(a.expression);
       }
     };
 

@@ -1,6 +1,5 @@
 import tsParser from "@typescript-eslint/parser";
 import { RuleTester, type Linter, type Rule } from "eslint";
-// @ts-expect-error -- 9.0.0 ships no types of its own
 import eslint9 from "eslint-9";
 import svelteParser from "svelte-eslint-parser";
 import vueParser from "vue-eslint-parser";
@@ -14,7 +13,7 @@ const tester = (languageOptions: Linter.LanguageOptions) => ({
   run(name: string, rule: Rule.RuleModule, cases: Cases) {
     new RuleTester({ languageOptions }).run(name, rule, cases);
     const Oldest = eslint9.RuleTester as unknown as typeof RuleTester;
-    new Oldest({ languageOptions }).run(`${name}, ESLint 9.0.0`, rule, cases);
+    new Oldest({ languageOptions }).run(`${name}, ESLint 9.10.0`, rule, cases);
   },
 });
 

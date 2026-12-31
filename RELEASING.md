@@ -91,9 +91,19 @@ that path today.
       a version the train will publish. The old name is no longer in the workspace or the `fixed`
       group and must never receive a 0.8 version.
 - [ ] **`@comvi/eslint-plugin` is a new npm name.** It is in the `fixed` group, so the train stops at
-      it until the name exists on npm with this repository's `release.yml` as its trusted publisher
-      (environment `npm-publish`, **`npm stage publish`** and **`npm dist-tag`** allowed), as
-      `@comvi/editor` was set up for 0.8.0.
+      it until the name is set up. npm gives a name's first version `latest` whatever tag it is
+      published with, and `latest` cannot be removed: a first version from an RC run would leave
+      that RC on `latest` until GA. So, in this order, before the first run that publishes it:
+
+      1. By hand, publish a placeholder `0.0.0`, a version the train never publishes: a directory
+         with a `package.json` (name, version, license, repository) and a README that says what it
+         is, then `npm publish --access public`. It takes `latest`.
+      2. On npmjs.com, set this repository's `release.yml` as its trusted publisher (environment
+         `npm-publish`, **`npm stage publish`** and **`npm dist-tag`** allowed).
+      3. `npm view @comvi/eslint-plugin dist-tags` shows `latest: 0.0.0`. An RC then moves `next`
+         only, and GA moves `latest` to the release.
+      4. After GA, `npm deprecate @comvi/eslint-plugin@0.0.0 "Placeholder: install latest"`.
+
 - [ ] Read the pending changesets. `pnpm exec changeset status --verbose` shows the version the cut
       will produce. With `@changesets/cli` 3, a plugin peer range that the next version falls
       outside of makes changesets bump the peer dependents by patch, no longer by major (cli 2

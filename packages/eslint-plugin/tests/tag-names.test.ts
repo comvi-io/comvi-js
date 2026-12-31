@@ -23,6 +23,11 @@ const react = (body: string) => `import { T, useI18n } from "@comvi/react";\n${b
 jsx.run("tag-names in JSX", tagNames, {
   valid: [
     inJsx(
+      "a const of itself",
+      react(`const x = x; <T i18nKey="terms" components={{ link: x }} />`),
+    ),
+
+    inJsx(
       "a useI18n() in a variable written again",
       react(
         `let ui = useI18n("shop"); ui = useI18n(); <ui.T i18nKey="terms" components={{ link: "a" }} />`,
@@ -213,6 +218,18 @@ jsx.run("tag-names with requireAll in JSX", tagNames, {
     inJsx("a message without tags", react(`<T i18nKey="title" />`)),
   ].map((c) => ({ ...c, options: all })),
   invalid: [
+    ...['"a"', "{null}", "{false}"].map((value) => ({
+      ...inJsx(`the attribute policy=${value}`, react(`<T i18nKey="privacy" policy=${value} />`)),
+      errors: [missing("privacy", "policy")],
+    })),
+    {
+      ...inJsx(
+        "a comment for content",
+        react(`<T i18nKey="slots" default={(c) => c}>{/* b */}</T>`),
+      ),
+      errors: [missing("slots", "children")],
+    },
+
     {
       ...inJsx("a renderer that is undefined", react(`<T i18nKey="privacy" policy={undefined} />`)),
       errors: [missing("privacy", "policy")],
@@ -324,6 +341,14 @@ vue.run("tag-names in Vue", tagNames, {
   ].map((c) => ({ ...c, options: catalogs })),
   invalid: [
     {
+      ...inNuxt(
+        "the auto-imported T beside an object that has a T",
+        `<script setup>const registry = { T: Widget };</script><template><T i18n-key="terms"><template #body>x</template></T></template>`,
+      ),
+      errors: [unknown("terms", "body", TERMS)],
+      options: catalogs,
+    },
+    {
       ...inVue("a misspelt slot", page(`<T i18n-key="terms"><template #lnk>x</template></T>`)),
       errors: [{ ...unknown("terms", "lnk", TERMS), line: 5 }],
     },
@@ -346,6 +371,11 @@ vue.run("tag-names in Vue", tagNames, {
 
 vue.run("tag-names with requireAll in Vue", tagNames, {
   valid: [
+    inVue(
+      "the shorthand of a handler with the attribute's name",
+      page(`<T i18n-key="privacy" :policy />`),
+    ),
+
     inVue(
       "a slot by name",
       page(`<T i18n-key="privacy"><template #policy="{ children }">{{ children }}</template></T>`),
@@ -425,6 +455,15 @@ svelte.run("tag-names with requireAll in Svelte", tagNames, {
     },
   ],
   invalid: [
+    {
+      ...inSvelte(
+        "a comment for content",
+        `<script>import { T } from "@comvi/svelte";</script><T i18nKey="slots" default={(c) => c}><!-- b --></T>`,
+      ),
+      options: all,
+      errors: [missing("slots", "children")],
+    },
+
     {
       ...inSvelte("a tag nothing renders", markup(`<T i18nKey="privacy" />`)),
       errors: [missing("privacy", "policy")],

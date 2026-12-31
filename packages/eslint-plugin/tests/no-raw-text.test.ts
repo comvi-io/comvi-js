@@ -8,6 +8,11 @@ const raw = (text: string) => ({
 jsx.run("no-raw-text in JSX", noRawText, {
   valid: [
     inJsx(
+      "a param of the T of a namespace import's useI18n()",
+      'import * as comvi from "@comvi/react"; const { T } = comvi.useI18n(); <T i18nKey="a" title="Dr" />',
+    ),
+
+    inJsx(
       "params of a T written again",
       `import { useI18n } from "@comvi/react"; let { T: Rich } = useI18n("shop"); Rich = useI18n().T; <Rich i18nKey="a" title="Dr" />`,
     ),
@@ -52,6 +57,18 @@ jsx.run("no-raw-text in JSX", noRawText, {
     },
   ],
   invalid: [
+    {
+      ...inJsx("a choice inside a template", '<p>{`${n} ${on ? "Yes" : t("no")}`}</p>'),
+      errors: [raw("Yes")],
+    },
+    {
+      ...inJsx(
+        "translate=yes inside translate=no",
+        `<p translate="no">Comvi <b translate="yes">Hello</b></p>`,
+      ),
+      errors: [raw("Hello")],
+    },
+
     {
       ...inJsx("a submit button in braces", `<input type={"submit"} value="Send" />`),
       errors: [raw("Send")],
@@ -147,6 +164,14 @@ svelte.run("no-raw-text in Svelte", noRawText, {
     ),
   ],
   invalid: [
+    {
+      ...inSvelte(
+        "a choice in an attribute with text",
+        `<p title="{n} {on ? 'Yes' : t('no')}"></p>`,
+      ),
+      errors: [raw("Yes")],
+    },
+
     { ...inSvelte("text at the top", `Hello`), errors: [raw("Hello")] },
     {
       ...inSvelte("text in a block", `{#if on}<p>Hello</p>{:else}Bye{/if}`),

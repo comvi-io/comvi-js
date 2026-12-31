@@ -10,6 +10,8 @@ export interface Attribute {
   text?: string;
   /** The expression of a computed one. */
   expression?: Node;
+  /** The expressions in Svelte's `title="Hello {name}"`, whose `expression` is the attribute. */
+  parts?: Node[];
 }
 
 export interface Element {
@@ -71,8 +73,11 @@ function readJsx(node: Node, out: Element): void {
   out.content = node.children.some((c: Node) => !isBlank(c, c.value));
 }
 
-/** Line breaks between elements. */
-const isBlank = (node: Node, text: string) => /Text$/.test(node.type) && !text.trim();
+/** Line breaks between elements, and comments. */
+const isBlank = (node: Node, text: string) =>
+  node.type === "SvelteHTMLComment" ||
+  node.expression?.type === "JSXEmptyExpression" ||
+  (/Text$/.test(node.type) && !text.trim());
 
 const slotOf = (directive: Node): Attribute => {
   const { argument } = directive.key;
@@ -125,7 +130,10 @@ function readSvelte(node: Node, out: Element): void {
       // `title="Hello {name}"`: the text around the expressions.
       else attribute.text = parts.map((p) => (p.type === "SvelteLiteral" ? p.value : "")).join("");
       // Text with an expression in it is no value the code gives: `i18nKey="status.{code}"`.
-      if (parts.length > 1) attribute.expression = a;
+      if (parts.length > 1) {
+        attribute.expression = a;
+        attribute.parts = parts.flatMap((p) => p.expression ?? []);
+      }
       out.attributes.push(attribute);
     }
   }

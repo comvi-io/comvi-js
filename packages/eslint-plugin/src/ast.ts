@@ -34,7 +34,7 @@ export function listen(context: Context, visitor: Visitor): Rule.RuleListener {
 }
 
 /** Wrappers that change no value: TypeScript's `as`, `satisfies`, `<X>` and `!`, and `?.`. */
-const WRAPPERS = new Set([
+export const WRAPPERS = new Set([
   "TSAsExpression",
   "TSSatisfiesExpression",
   "TSTypeAssertion",
@@ -74,6 +74,7 @@ const binds = (pattern: Node | null, name: string): boolean => {
 /** Whether a function or a block of a template expression declares `name`. */
 const declares = (node: Node, name: string): boolean =>
   node.params?.some((p: Node) => binds(p, name)) ||
+  (node.type === "CatchClause" && binds(node.param, name)) ||
   (node.type === "BlockStatement" &&
     node.body.some((s: Node) =>
       s.type === "VariableDeclaration"
@@ -163,11 +164,17 @@ function values(context: Context, input: Node, depth: number): Primitive[] | und
   return value && read(value);
 }
 
+/** `1n + 1` throws at run time, so it is no value of the expression. */
+const adds = (x: Primitive, y: Primitive) =>
+  typeof x === "string" ||
+  typeof y === "string" ||
+  (typeof x === "bigint") === (typeof y === "bigint");
+
 /** At most 64 values: a longer list says no more, and three nested choices are eight. */
 const sums = (a?: Primitive[], b?: Primitive[]): Primitive[] | undefined =>
   a && b && a.length * b.length <= 64
     ? // JavaScript's own `+`: `1 + 2` is 3, `"1" + 2` is "12".
-      a.flatMap((x) => b.map((y) => (x as string) + (y as string)))
+      a.flatMap((x) => b.filter((y) => adds(x, y)).map((y) => (x as string) + (y as string)))
     : undefined;
 
 /**

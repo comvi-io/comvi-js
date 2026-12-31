@@ -22,7 +22,7 @@ cannot find, and slots of `<T>` that no tag of the message has.
 ## Install
 
 ```bash
-npm install -D @comvi/eslint-plugin # peer: eslint ^9 || ^10
+npm install -D @comvi/eslint-plugin # peer: eslint ^9.10 || ^10
 ```
 
 ## Configure

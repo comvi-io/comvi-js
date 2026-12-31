@@ -5,6 +5,11 @@ const errors = [{ messageId: "dynamic" }];
 
 jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
   valid: [
+    inJsx(
+      "a sum that mixes a BigInt with a number in some branches",
+      'import { t } from "@comvi/react"; t("item." + ((flag ? 1n : 1) + (flag ? 2n : 2)));',
+    ),
+
     inJsx("a sum of constants", "t('k' + (1 + 2))"),
     inJsx(
       "another package's t from an array or import =",
@@ -27,6 +32,14 @@ jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
     inJsx("a T that is not Comvi's", "import { T } from './T'; <T i18nKey={`a.${b}`} />"),
   ],
   invalid: [
+    {
+      ...inJsx(
+        "t of a namespace import's useI18n()",
+        'import * as comvi from "@comvi/react"; const { t: tr } = comvi.useI18n(); tr(`a.${b}`)',
+      ),
+      errors,
+    },
+
     {
       ...inJsx(
         "t and has in a const",
@@ -70,6 +83,11 @@ jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
 
 vue.run("no-dynamic-keys in Vue", noDynamicKeys, {
   valid: [
+    inVue(
+      "a catch parameter named like a const of the script",
+      '<script setup>const key = `a.${b}`;</script><template><p @click="() => { try { go() } catch (key) { t(key) } }" /></template>',
+    ),
+
     inVue(
       "a callback's own const named like the script's",
       "<script setup>const key = `a.${b}`</script><template>{{ rows.map((row) => { const key = row.key; return t(key) }) }}</template>",

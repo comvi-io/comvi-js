@@ -20,14 +20,21 @@ interface Options extends CatalogOptions {
 /** Vue reads every attribute name camelized, in templates and in JSX. */
 const camelize = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
-function isUndefined(context: Context, input: Node | undefined): boolean {
+function isUndefined(context: Context, input: Node | undefined, depth = 0): boolean {
   const node = input && bare(input);
-  if (!node) return false;
+  // `const x = x`
+  if (!node || depth > 20) return false;
   if (node.type === "UnaryExpression") return node.operator === "void";
   if (node.type !== "Identifier") return false;
   const value = constant(context, node);
-  return value ? isUndefined(context, value) : node.name === "undefined";
+  return value ? isUndefined(context, value, depth + 1) : node.name === "undefined";
 }
+
+/** Whether an attribute can be a function, which is what renders a tag: not `link="a"`. */
+const canRender = (context: Context, { expression, text }: Attribute): boolean =>
+  expression
+    ? bare(expression).type !== "Literal" && !isUndefined(context, expression)
+    : text === undefined;
 
 /** The entries of an inline `components` map, and whether they are all of it. */
 function entries(context: Context, map: Node | undefined): { names: Attribute[]; all: boolean } {
@@ -146,8 +153,7 @@ export const tagNames: Rule.RuleModule = {
       if (!options.requireAll || !all || read.slots.some((s) => s.name === undefined)) return;
       const rendered = new Set(given.map((g) => g.name));
       for (const a of read.attributes)
-        if (a.name && !isUndefined(context, a.expression))
-          rendered.add(a.name).add(camelize(a.name));
+        if (a.name && canRender(context, a)) rendered.add(a.name).add(camelize(a.name));
       // Vue's default slot, and `children` of the others.
       if (read.content || read.slots.length > given.length - names.length)
         rendered.add("default").add("children");
