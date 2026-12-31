@@ -361,6 +361,22 @@ describe("generate() from a wire schema v2 file (`comvi pull` → .comvi/schema.
   });
 });
 
+describe("LocalSource.messages()", () => {
+  it("a tag of one language → in that language's message, not in the source's", () => {
+    const root = app({
+      "en.json": { terms: "Read the <link>terms</link>" },
+      "de.json": { terms: "Lies <em>die</em> <link>AGB</link>" },
+    });
+    const source = new LocalSource({ dir: path.join(root, "locales"), sourceLocale: "en" });
+    source.refresh();
+
+    const tags = [...source.messages("default")!].map(([l, m]) => [l, [...m.terms.tags].sort()]);
+
+    expect(Object.fromEntries(tags)).toEqual({ en: ["link"], de: ["em", "link"] });
+    expect(source.messages("shop")).toBeUndefined();
+  });
+});
+
 describe("LocalSource.refresh()", () => {
   it("re-reads only the namespaces it is told, and parses only files whose text changed", () => {
     const root = app(CATALOGS);

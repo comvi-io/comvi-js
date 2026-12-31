@@ -36,4 +36,5 @@ export const TYPED_PACKAGES = [
   "nuxt",
   "cli",
   "vite-plugin",
+  "eslint-plugin",
 ];

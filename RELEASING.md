@@ -3,17 +3,17 @@
 The release captain (repo owner) runs this checklist. It covers the parts of a cut that live in this
 repository; the gates themselves are documented in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-The publishable set is 10 packages, and all 10 are in the `fixed` group of `.changeset/config.json`:
+The publishable set is 11 packages, and all 11 are in the `fixed` group of `.changeset/config.json`:
 one release train, one version, one tag. They are `@comvi/cli`, `@comvi/core`, `@comvi/editor`,
-`@comvi/next`, `@comvi/nuxt`, `@comvi/react`, `@comvi/solid`, `@comvi/svelte`, `@comvi/vite-plugin`
-and `@comvi/vue`. `packages/locale-routing` and `packages/typegen` are WORKSPACE-PRIVATE
+`@comvi/eslint-plugin`, `@comvi/next`, `@comvi/nuxt`, `@comvi/react`, `@comvi/solid`,
+`@comvi/svelte`, `@comvi/vite-plugin` and `@comvi/vue`. `packages/locale-routing` and `packages/typegen` are WORKSPACE-PRIVATE
 (`"private": true`, and in the config's `ignore` list) and publish nothing: they are the single
 copy of code that other packages carry. `@comvi/typegen` is inlined into `@comvi/cli`,
-`@comvi/vite-plugin`, `@comvi/next` and `@comvi/nuxt` at build time; `@comvi/locale-routing` is
+`@comvi/eslint-plugin`, `@comvi/vite-plugin`, `@comvi/next` and `@comvi/nuxt` at build time; `@comvi/locale-routing` is
 inlined into `@comvi/next` and vendored into `@comvi/nuxt`'s runtime. Every gate that enumerates
 packages derives the set from the `private` flag or from that config, except
-`tooling/typed-packages.mjs`, the one hand-written list: it holds the 9 published packages that
-ship type declarations, every one of the 10 except `@comvi/editor`, whose only export is a classic
+`tooling/typed-packages.mjs`, the one hand-written list: it holds the 10 published packages that
+ship type declarations, every one of the 11 except `@comvi/editor`, whose only export is a classic
 script.
 
 The browser extension (`apps/chrome-extension`, `@comvi/chrome-extension`) is private as well and
@@ -65,13 +65,13 @@ that path today.
 - [ ] **The four jobs that stage and promote (`rc-stage`, `rc-promote`, `stage`, `promote`) run
       in the GitHub environment `npm-publish`.** Its rules: it runs
       from `main` and `release/*` only, the owner approves every job in the Actions UI before it
-      starts, and administrators cannot bypass it. On npmjs.com every one of the 10 published
+      starts, and administrators cannot bypass it. On npmjs.com every one of the 11 published
       packages' trusted publisher names the same environment (**Environment name**:
       `npm-publish`), so npm refuses a token from any run outside it: a changed `release.yml`
       dispatched from another branch publishes nothing. A release candidate is therefore
       dispatched from `main` or a `release/*` branch. Tags are protected by a ruleset of their
       own: they can be created, not moved or deleted.
-- [ ] On npmjs.com, every one of the 10 published packages' trusted publisher (this repository,
+- [ ] On npmjs.com, every one of the 11 published packages' trusted publisher (this repository,
       `release.yml`) allows two actions: **`npm stage publish`** and **`npm dist-tag`**. A trusted
       publisher created before 2026-05-20 allows only `npm publish`. Without `npm stage publish`
       the stage job fails for that package. Without `npm dist-tag` the promote job cannot move
@@ -90,6 +90,20 @@ that path today.
       publish by hand to create the name, decide its version and dist-tag beforehand: it cannot be
       a version the train will publish. The old name is no longer in the workspace or the `fixed`
       group and must never receive a 0.8 version.
+- [ ] **`@comvi/eslint-plugin` is a new npm name.** It is in the `fixed` group, so the train stops at
+      it until the name is set up. npm gives a name's first version `latest` whatever tag it is
+      published with, and `latest` cannot be removed: a first version from an RC run would leave
+      that RC on `latest` until GA. So, in this order, before the first run that publishes it:
+
+      1. By hand, publish a placeholder `0.0.0`, a version the train never publishes: a directory
+         with a `package.json` (name, version, license, repository) and a README that says what it
+         is, then `npm publish --access public`. It takes `latest`.
+      2. On npmjs.com, set this repository's `release.yml` as its trusted publisher (environment
+         `npm-publish`, **`npm stage publish`** and **`npm dist-tag`** allowed).
+      3. `npm view @comvi/eslint-plugin dist-tags` shows `latest: 0.0.0`. An RC then moves `next`
+         only, and GA moves `latest` to the release.
+      4. After GA, `npm deprecate @comvi/eslint-plugin@0.0.0 "Placeholder: install latest"`.
+
 - [ ] Read the pending changesets. `pnpm exec changeset status --verbose` shows the version the cut
       will produce. With `@changesets/cli` 3, a plugin peer range that the next version falls
       outside of makes changesets bump the peer dependents by patch, no longer by major (cli 2
@@ -408,7 +422,7 @@ notice in the popup, the release notes or the store description.
   npm dist-tag rm @comvi/<pkg> next
   ```
 
-      The 10 published names are `cli`, `core`, `editor`, `next`, `nuxt`, `react`, `solid`,
+      The 11 published names are `cli`, `core`, `editor`, `eslint-plugin`, `next`, `nuxt`, `react`, `solid`,
       `svelte`, `vite-plugin`, `vue`.
 
 - [ ] **Deprecate the names that left in 0.8**, with the owner's confirmation.

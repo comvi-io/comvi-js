@@ -173,11 +173,12 @@ path such as `/de/ueber-uns`. The [Next.js](packages/next/README.md) and
 
 ## Tooling
 
-| Package                                                                  | What it does                                                                     | Docs                                                                      |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`@comvi/vite-plugin`](https://www.npmjs.com/package/@comvi/vite-plugin) | Generate the typed-keys declaration from local JSON at dev and build time        | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
-| [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli)                 | Generate types and check catalogs from the terminal; pull and push translations  | [Comvi CLI](https://comvi.io/docs/cli)                                    |
-| [`@comvi/editor`](https://www.npmjs.com/package/@comvi/editor)           | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
+| Package                                                                      | What it does                                                                     | Docs                                                                      |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`@comvi/vite-plugin`](https://www.npmjs.com/package/@comvi/vite-plugin)     | Generate the typed-keys declaration from local JSON at dev and build time        | [Vite plugin](https://comvi.io/docs/i18n/plugins/vite-plugin)             |
+| [`@comvi/eslint-plugin`](https://www.npmjs.com/package/@comvi/eslint-plugin) | Find text that is not translated and misspelt tag names in `<T>` while you write | [README](packages/eslint-plugin/README.md)                                |
+| [`@comvi/cli`](https://www.npmjs.com/package/@comvi/cli)                     | Generate types and check catalogs from the terminal; pull and push translations  | [Comvi CLI](https://comvi.io/docs/cli)                                    |
+| [`@comvi/editor`](https://www.npmjs.com/package/@comvi/editor)               | Edit translations inside the running app (loaded by the Comvi browser extension) | [In-context editor](https://comvi.io/docs/i18n/plugins/in-context-editor) |
 
 ## Limits
 
