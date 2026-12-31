@@ -1,0 +1,24 @@
+{
+  // Type-checks the runtime tests (tests/**) that the build tsconfig leaves out. The type
+  // tests (tests/types*) are their own programs (tsconfig.test-types*.json).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "lib": ["ES2023", "DOM"],
+    "rootDir": "../..",
+    "types": ["vitest/globals", "node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/**/*", "tests/**/*.ts", "tests/**/*.tsx", "vite.entries.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/types/**",
+    "tests/types-untyped/**",
+    "tests/types-nodefault/**"
+  ]
+}
