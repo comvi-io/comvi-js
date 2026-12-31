@@ -526,7 +526,9 @@ describe("fix round B1/S6: no page rendered once for every host under domains", 
     expect(() =>
       plain.hooks.get("nitro:config")!({ prerender: { crawlLinks: true } }),
     ).not.toThrow();
-    expect(plain.hooks.has("nitro:init")).toBe(false);
+    const nitro = { options: {}, hooks: { hook: vi.fn() } };
+    plain.hooks.get("nitro:init")!(nitro);
+    expect(nitro.hooks.hook).not.toHaveBeenCalled();
   });
 });
 
@@ -834,6 +836,21 @@ describe("domain_shared_render: one rule, no guessing", () => {
     const error = await build(pages, { [rule]: { swr: 60 } });
     expect(error?.code).toBe("domain_shared_render");
     expect(error?.message).toContain("defineCachedEventHandler");
+  });
+
+  it.each([
+    ["with a map", { pathnames: { "/about": { de: "/ueber" } } }],
+    ["without a map", {}],
+  ])("%s: Nuxt's record for a redirect under /api is no page, /api/** stands", async (_, o) => {
+    const stub = {
+      _sync: true,
+      path: "/api/old",
+      file: "/app/node_modules/nuxt/dist/pages/runtime/component-stub.js",
+    } as NuxtPage;
+    const error = await build([page("/"), page("/about")], { "/api/**": { swr: 60 } }, [], o, [
+      stub,
+    ]);
+    expect(error).toBeUndefined();
   });
 
   it("pages switched off: no rule shares a render", async () => {

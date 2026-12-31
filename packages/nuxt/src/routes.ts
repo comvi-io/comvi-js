@@ -987,12 +987,13 @@ function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
 }
 
 /**
- * Nuxt's own record for a `routeRules` redirect whose path no page answers: a page without a name
- * on Nuxt's `component-stub`, so that a client navigation there finds a record. Nuxt redirects it
- * before the module's middleware; it is no page of the app (a page has a name).
+ * Nuxt's own record for a `routeRules` redirect whose path no page answers, on Nuxt's
+ * `component-stub`: a client navigation there finds a record. It is no page of the app and is
+ * never rendered. Nuxt marks it `_sync`, which no page read from a file is.
  */
-const isRedirectStub = (page: NuxtPage): boolean =>
-  !page.name && /\/pages\/runtime\/component-stub\.\w+$/.test(page.file ?? "");
+export const isRedirectStub = (page: NuxtPage): boolean =>
+  !!(page as { _sync?: boolean })._sync &&
+  /\/pages\/runtime\/component-stub\.\w+$/.test(page.file ?? "");
 
 /**
  * The route table for `always` and `as-needed` with a map, in place of `pages`'

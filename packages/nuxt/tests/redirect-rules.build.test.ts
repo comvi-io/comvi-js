@@ -4,8 +4,8 @@
  * this package's `dist/`: from a path under a locale's prefix, from an unprefixed path, from
  * another locale's path of a page, and from a wildcard. Each answers with its own target and
  * status on the Node server and with its own target in the files of `nuxt generate`; Nuxt's
- * record for the redirect gets no locale variants; and in the browser Nuxt's own middleware
- * redirects before the module's, so a client navigation goes to the same target.
+ * record for the redirect gets no locale variants; and in the browser the rules run before the
+ * module's own redirects.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -115,7 +115,9 @@ beforeAll(async () => {
 afterAll(() => {
   for (const { child } of servers.values()) child.kill();
   for (const out of outs.values()) rmSync(out, { recursive: true, force: true });
-  rmSync(join(fixture, "node_modules"), { recursive: true, force: true });
+  // What Nuxt writes into the app's own folder (`dist` links to the generated site).
+  for (const path of ["node_modules", "dist"])
+    rmSync(join(fixture, path), { recursive: true, force: true });
 });
 
 describe("the Node server", () => {
@@ -164,21 +166,22 @@ describe("nuxt generate", () => {
     );
   });
 
-  it.each(["de/old-pricing", "de/archive/2019"])("/%s → no file", (path) => {
-    expect(existsSync(generated(path))).toBe(false);
+  it("/de/old-pricing, a locale variant of a redirect → no file", () => {
+    expect(existsSync(generated("de/old-pricing"))).toBe(false);
   });
 });
 
 describe("the browser", () => {
-  it.each(SETUPS)("%s: Nuxt's route-rule middleware runs before the module's", (setup) => {
-    const names = JSON.parse(readFileSync(join(outs.get(setup)!, "middleware.json"), "utf8"));
+  // What the middleware does there: `superseded-navigation.test.ts`, on the real router.
+  it.each(SETUPS)("%s: the rules run before the module's own redirects", (setup) => {
+    const names: string[] = JSON.parse(
+      readFileSync(join(outs.get(setup)!, "middleware.json"), "utf8"),
+    );
 
-    expect(names).toEqual([
+    expect(names.filter((name) => /^comvi(-start|-route-rules)?$/.test(name))).toEqual([
       "comvi-start",
-      "validate",
-      "manifest-route-rule",
+      "comvi-route-rules",
       "comvi",
-      "comvi-locale-params",
     ]);
   });
 });

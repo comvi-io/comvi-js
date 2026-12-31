@@ -21,6 +21,7 @@ import type { RouteLocationNormalized, RouteRecordRaw, RouterHistory } from "vue
 import { createI18n } from "@comvi/core";
 import middleware from "../src/runtime/middleware/i18n.global";
 import start from "../src/runtime/middleware/start.global";
+import { rulesFirst } from "../src/runtime/route-rules";
 import { anchorPops } from "./anchor-pop";
 import {
   mockRuntimeConfig,
@@ -1437,4 +1438,100 @@ describe.each(LIBS)("a retry after an aborted navigation, vue-router %s", (_, li
       expect([s.router.currentRoute.value.fullPath, s.i18n.locale, cookie()]).toEqual(want);
     },
   );
+});
+
+describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_, lib) => {
+  /** Nuxt's middleware for the rules: the target, or `false` for another site. */
+  const rules = (table: Record<string, string | false>) =>
+    ((to: RouteLocationNormalized) => table[to.path]) as never;
+
+  it("on a path the module would redirect elsewhere → the rule's own target", async () => {
+    const s = await stand("/en/home", {
+      lib,
+      before: [rulesFirst(rules({ "/about": "/uk/plurals" }), []) as unknown as Mw],
+    });
+
+    await s.router.push("/about");
+    await idle();
+
+    expect(at(s)).toEqual(["/uk/plurals", "/uk/plurals", "uk"]);
+  });
+
+  it.each(["/en/home", "/EN/home"])(
+    "on the switch link %s of the default locale → the module's: the locale and the cookie",
+    async (link) => {
+      const s = await stand("/uk/home", {
+        lib,
+        prefix: "as-needed",
+        before: [rulesFirst(rules({ [link]: "/" }), ["en"]) as unknown as Mw],
+      });
+      await s.i18n.setLocale("uk");
+      setMockCookie("comvi_locale", "uk");
+
+      await s.router.push(link);
+      await idle();
+
+      expect([...at(s), cookie()]).toEqual(["/home", "/home", "en", "en"]);
+    },
+  );
+
+  it("then a newer navigation while the app's middleware holds the redirected one → the newer one stays", async () => {
+    const slow = gate();
+    const s = await stand("/en/home", {
+      lib,
+      before: [
+        rulesFirst(rules({ "/en/x": "/en/admin" }), []) as unknown as Mw,
+        async (to) => void (to.path === "/en/admin" && (await slow.wait())),
+      ],
+    });
+    const older = s.router.push("/en/x").catch((e) => e);
+    await slow.reached;
+
+    await s.router.push("/en/about");
+    slow.open();
+    await older;
+    await idle();
+
+    expect([...at(s), s.errors.length]).toEqual(["/en/about", "/en/about", "en", 0]);
+  });
+
+  it("whose rules arrive after a newer navigation landed → the newer one stays", async () => {
+    const fetched = gate();
+    const late = async (to: RouteLocationNormalized) => {
+      if (to.path !== "/en/x") return;
+      await fetched.wait();
+      return "/en/admin";
+    };
+    const s = await stand("/en/home", {
+      lib,
+      before: [rulesFirst(late as never, []) as unknown as Mw],
+    });
+    const older = s.router.push("/en/x").catch((e) => e);
+    await fetched.reached;
+
+    await s.router.push("/en/about");
+    fetched.open();
+    await older;
+    await idle();
+
+    expect([...at(s), s.errors.length]).toEqual(["/en/about", "/en/about", "en", 0]);
+  });
+
+  it("to another site while a switch loads → the locale on screen stays", async () => {
+    const uk = gate();
+    const s = await stand("/en/home", {
+      lib,
+      gates: { uk },
+      before: [rulesFirst(rules({ "/en/x": false }), []) as unknown as Mw],
+    });
+    const older = s.router.push("/uk/home").catch((e) => e);
+    await uk.reached;
+
+    await s.router.push("/en/x").catch((e) => e);
+    uk.open();
+    await older;
+    await idle();
+
+    expect([...at(s), cookie()]).toEqual(["/en/home", "/en/home", "en", "en"]);
+  });
 });

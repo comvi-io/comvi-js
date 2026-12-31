@@ -1,6 +1,6 @@
 /**
  * Nuxt's own records for `routeRules` redirects in the route table of `comvi.pathnames`: for a
- * rule whose path no page answers Nuxt adds a page without a name, on its `component-stub`, so
+ * rule whose path no page answers Nuxt adds a page on its `component-stub`, marked `_sync`, so
  * that a client navigation there finds a record. It is no page of the app: it stands at the
  * rule's path as written, in no locale. (The redirects themselves: `redirect-rules.build.test.ts`.)
  */
@@ -10,7 +10,7 @@ import { generateRoutes, type GenerateState, type RouteOptions } from "../src/ro
 
 const STUB = "/app/node_modules/nuxt/dist/pages/runtime/component-stub.js";
 
-const stub = (path: string): NuxtPage => ({ path, file: STUB });
+const stub = (path: string) => ({ _sync: true, path, file: STUB }) as NuxtPage;
 
 const scan = (): NuxtPage[] => [
   { name: "index", path: "/", file: "/app/pages/index.vue" },
@@ -44,7 +44,7 @@ describe("a redirect stub beside comvi.pathnames", () => {
 
     generateRoutes(pages, options(), {});
 
-    expect(pages.filter((page) => page.file === STUB)).toEqual([{ path, file: STUB }]);
+    expect(pages.filter((page) => page.file === STUB)).toEqual([stub(path)]);
     expect(pages.filter((page) => page.file !== STUB).map((page) => page.path)).toEqual(
       APP_PATHS["as-needed"],
     );
@@ -81,15 +81,24 @@ describe("a redirect stub beside comvi.pathnames", () => {
     const page = { name: "de-pricing", path: "/de/pricing", file: "/app/pages/de/pricing.vue" };
 
     expect(() => generateRoutes([...scan(), stub("/de/old"), page], options(), {})).toThrow(
-      '[@comvi/nuxt] The path "/de/pricing" of `pages/de/pricing.vue` is the first segment of a page\'s path',
+      expect.objectContaining({
+        code: "prefix_page",
+        message: expect.stringContaining('The path "/de/pricing" of `pages/de/pricing.vue` is'),
+      }),
     );
   });
 
-  it("a page of the app whose own file is named like the stub → a page like any other", () => {
+  it("a page of the app in a file named like the stub, without a name → a page like any other", () => {
     const page = {
-      name: "runtime-component-stub",
       path: "/runtime/component-stub",
-      file: "/app/pages/runtime/component-stub.ts",
+      file: "/app/pages/runtime/component-stub.vue",
+      children: [
+        {
+          name: "runtime-component-stub",
+          path: "",
+          file: "/app/pages/runtime/component-stub/index.vue",
+        },
+      ],
     };
     const pages = [...scan(), page];
 

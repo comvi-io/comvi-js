@@ -4,7 +4,7 @@
  * the runtime template, the case transport through `pages:routerOptions` (probe #3), and an
  * app without a map keeping lot A's generator.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -365,5 +365,67 @@ describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, prob
       ["x", false],
     ]);
     expect(routes[1].children[0].sensitive).toBe(true);
+  });
+});
+
+describe("the redirects of `routeRules` in the browser", () => {
+  const NUXT = "/nuxt/app/middleware/route-rules";
+  /** The global middleware after `app:resolve`, as Nuxt fires the hooks. */
+  async function middlewareOf(routeRules: Record<string, unknown>, options = {}) {
+    const buildDir = mkdtempSync(join(HERE, ".tmp-rules-"));
+    dirs.push(buildDir);
+    const { nuxt, hooks } = nuxtStub(buildDir);
+    await setup(options, nuxt);
+    const middleware = [
+      { name: "validate", path: "/nuxt/validate", global: true },
+      { name: "app", path: "/app/middleware/app.global.ts", global: true },
+      { name: "comvi", path: "/comvi/i18n.global", global: true },
+      { name: "manifest-route-rule", path: NUXT, global: true },
+    ];
+    hooks.get("modules:done")!();
+    hooks.get("nitro:init")!({ options: { routeRules } });
+    hooks.get("ready")!();
+    hooks.get("app:resolve")!({ middleware });
+    return { middleware, buildDir };
+  }
+
+  it("an app with a redirect → Nuxt's middleware also runs right after the module's first one", async () => {
+    const { middleware } = await middlewareOf({ "/old": { redirect: { to: "/new" } } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "comvi-route-rules",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
+  });
+
+  it.each([
+    ["as-needed", {}, ["en"]],
+    ["always", { localePrefix: "always" }, []],
+    ["never", { localePrefix: "never" }, ["en", "de"]],
+    ["as-needed with a custom prefix", { localePrefixes: { en: "/uk" } }, ["uk"]],
+  ])("%s → it leaves the switch links' prefixes to the module", async (_, options, prefixes) => {
+    const { buildDir } = await middlewareOf({ "/old": { redirect: "/new" } }, options);
+
+    expect(readFileSync(join(buildDir, "comvi/route-rules.mjs"), "utf8")).toBe(
+      `import rules from "${NUXT}";\n` +
+        `import { rulesFirst } from "/resolved/./runtime/route-rules";\n` +
+        `export default rulesFirst(rules, ${JSON.stringify(prefixes)});\n`,
+    );
+  });
+
+  it("an app without a redirect → its middleware as before", async () => {
+    const { middleware } = await middlewareOf({ "/cached": { swr: 60 } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
   });
 });

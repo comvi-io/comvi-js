@@ -456,16 +456,22 @@ redirect's status; the browser's next request, for the `Location`, writes the co
 browser a client navigation has no status: the router follows any redirect alike.
 
 A redirect of your own in Nuxt's `routeRules` comes before the module's, on the server and in a
-client navigation. It keeps its own target and status and covers only the path it names, with or
-without a locale's prefix, so an old URL of two locales needs two rules:
+client navigation. It covers the path it names and no other locale's, so an old URL of two locales
+needs two rules:
 
-```ts
-// nuxt.config.ts
-routeRules: {
-  "/old-pricing": { redirect: { to: "/pricing", statusCode: 301 } },
-  "/de/old-pricing": { redirect: { to: "/de/preise", statusCode: 301 } },
-},
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  routeRules: {
+    "/old-pricing": { redirect: { to: "/pricing", statusCode: 301 } },
+    "/de/old-pricing": { redirect: { to: "/de/preise", statusCode: 301 } },
+  },
+});
 ```
+
+One exception: on a prefix that only switch links use (the default locale's `/en/…` under
+`as-needed`, every locale's under `never`), a client navigation is the module's first, so a rule
+such as `/en/**` does not stop a language switch.
 
 `nuxt generate` writes `about/index.html` for every page. With `trailingSlash: true` every link
 (`/about/`) loads that file on any static server. With `false` (or unset) a link is `/about`: a
@@ -531,7 +537,7 @@ stops the build when:
 - a page's path begins with a locale's prefix, its custom prefix or else its code (`prefix_page`,
   with or without a map, in every prefix mode): move the page, or give the locale another prefix
   in `localePrefixes`. Under `never` there are no prefixes, so the check is by code and the only
-  fix is to move the page. A `routeRules` redirect from such a path is no page and is allowed;
+  fix is to move the page. A `routeRules` redirect from such a path is not a page and is allowed;
 - a locale's prefix is one the middleware leaves alone, `api`, `_nuxt` or one starting with
   `__nuxt` (`prefix_reserved`), with or without a map;
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
