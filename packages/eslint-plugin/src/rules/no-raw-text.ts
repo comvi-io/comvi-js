@@ -127,7 +127,7 @@ export const noRawText: Rule.RuleModule = {
       own.some(
         (a) =>
           a.name === "type" &&
-          valuesOf(context, a)?.some((value) => /^(submit|button|reset)$/i.test(value)),
+          valuesOf(context, a)?.every((value) => /^(submit|button|reset)$/i.test(value)),
       );
 
     const checkElement = (node: Node) => {

@@ -1,7 +1,7 @@
 /** Where a name comes from: which calls and elements of a file are Comvi's. */
 import fs from "node:fs";
 import path from "node:path";
-import { bare, definition, texts, variable, type Context, type Node } from "./ast";
+import { bare, definition, isRewritten, texts, variable, type Context, type Node } from "./ast";
 
 /** `#imports` and `#components` are how a Nuxt app names its auto-imports in an import. */
 const isComvi = (source: string) => /^(@comvi\/|#imports$|#components$)/.test(source);
@@ -11,21 +11,29 @@ const isPackage = (source: string) => /^(@[\w.-]+\/)?[\w-]/.test(source);
 export const DEFAULT_NAMESPACE = "default";
 
 /** What a name is: an import, a property taken off a value, or a value. `other`: not known. */
-type Origin =
+type Origin = (
   | { kind: "import"; source: string; name: string }
   | { kind: "property"; of: Node; name: string }
   | { kind: "value"; of: Node }
-  | { kind: "other" };
+  | { kind: "other" }
+) & {
+  /** The name gets another value later. */
+  rewritten?: boolean;
+};
 
 function origin(context: Context, name: string, node: Node): Origin | undefined {
   const found = variable(context, name, node);
   if (found === undefined) return undefined;
   const def = found && definition(found);
   if (!def) return { kind: "other" };
+  const rewritten = isRewritten(found);
   if (def.type === "ImportBinding") {
     const specifier = def.node as unknown as Node;
-    // `import x = require("x")` and `import x = N.y` of TypeScript.
-    if (specifier.type === "TSImportEqualsDeclaration") return { kind: "other" };
+    // TypeScript's `import x = require("x")`, and `import x = N.y`.
+    if (specifier.type === "TSImportEqualsDeclaration") {
+      const source = specifier.moduleReference.expression?.value;
+      return source === undefined ? { kind: "other" } : { kind: "import", source, name: "*" };
+    }
     return {
       kind: "import",
       source: String((def.parent as unknown as Node).source.value),
@@ -37,32 +45,38 @@ function origin(context: Context, name: string, node: Node): Origin | undefined 
   if (id.type === "Identifier") {
     const value = bare(init);
     return value.type === "MemberExpression" && !value.computed
-      ? { kind: "property", of: value.object, name: value.property.name }
-      : { kind: "value", of: init };
+      ? { kind: "property", of: value.object, name: value.property.name, rewritten }
+      : { kind: "value", of: init, rewritten };
   }
   if (id.type === "ObjectPattern")
     for (const p of id.properties as Node[]) {
       const target = p.value?.type === "AssignmentPattern" ? p.value.left : p.value;
-      if (p.type === "Property" && !p.computed && target.name === name)
-        return { kind: "property", of: init, name: p.key.name ?? String(p.key.value) };
+      if (p.type === "Property" && !p.computed && target.name === name) {
+        const property = p.key.name ?? String(p.key.value);
+        return { kind: "property", of: init, name: property, rewritten };
+      }
     }
-  return { kind: "other" };
+  // `const [t] = useTranslation()`
+  return { kind: "property", of: init, name: "", rewritten };
 }
 
-/** The `useI18n(…)` call a value is, straight or through a `const`. */
-function useI18nCall(context: Context, input: Node): Node | undefined {
+/** The namespaces of the `useI18n(…)` a value is, straight or through a variable. */
+function hook(context: Context, input: Node): { namespaces: string[] | undefined } | undefined {
   let node = bare(input);
+  let rewritten: boolean | undefined;
   if (node.type === "Identifier") {
     const from = origin(context, node.name, node);
     if (from?.kind !== "value") return undefined;
     node = bare(from.of);
+    rewritten = from.rewritten;
   }
   if (node.type !== "CallExpression" || node.callee.type !== "Identifier") return undefined;
   const from = origin(context, node.callee.name, node);
   const name = from
     ? from.kind === "import" && isComvi(from.source) && from.name
     : node.callee.name;
-  return name === "useI18n" ? node : undefined;
+  if (name !== "useI18n") return undefined;
+  return { namespaces: rewritten ? undefined : namespacesOf(context, node.arguments[0]) };
 }
 
 /** Whether a value comes from an npm package that is not Comvi's: `useTranslation().t`. */
@@ -98,12 +112,12 @@ export function isTranslate(context: Context, input: Node): boolean {
   } else if (callee.type === "Identifier") {
     name = callee.name;
     const from = origin(context, name, callee);
-    if (from?.kind === "property" && useI18nCall(context, from.of)) {
+    if (from?.kind === "property" && hook(context, from.of)) {
       name = from.name;
       owner = from.of;
     }
   } else return false;
-  if (name === "has") return owner !== undefined && useI18nCall(context, owner) !== undefined;
+  if (name === "has") return owner !== undefined && hook(context, owner) !== undefined;
   return (name === "t" || name === "$t") && !isForeign(context, callee);
 }
 
@@ -133,22 +147,13 @@ const inNuxt = (() => {
   return (file: string) => look(path.dirname(file));
 })();
 
-/** `components: { T: … }` of a Vue file's own options. */
-function registers(context: Context, name: string): boolean {
-  const property = (object: Node | undefined, key: string): Node | undefined =>
-    object?.type === "ObjectExpression"
-      ? object.properties.find(
-          (p: Node) => p.type === "Property" && (p.key.name ?? p.key.value) === key,
-        )?.value
-      : undefined;
-  for (const statement of context.sourceCode.ast.body as Node[]) {
-    if (statement.type !== "ExportDefaultDeclaration") continue;
-    const value = bare(statement.declaration);
-    const options = value.type === "CallExpression" ? value.arguments[0] : value;
-    if (property(property(options, "components"), name)) return true;
-  }
-  return false;
-}
+/** Whether a Vue file gives some name `T` a component of its own: `components: { T: Table }`. */
+const registers = ({ sourceCode }: Context) =>
+  sourceCode.ast.tokens.some((token) => {
+    if (token.value !== "T") return false;
+    const { parent } = sourceCode.getNodeByRangeIndex(token.range[0]) as Node;
+    return parent?.type === "Property" && parent.parent?.type === "ObjectExpression";
+  });
 
 export interface Translation {
   /** The namespaces it reads: `undefined` when the file does not say. */
@@ -167,21 +172,20 @@ export function translation(
   { text, node }: ElementName,
 ): Translation | undefined {
   const exported: Translation = { namespaces: [DEFAULT_NAMESPACE], bound: false };
-  const boundTo = (owner: Node) => {
-    const call = useI18nCall(context, owner);
-    return call && { namespaces: namespacesOf(context, call.arguments[0]), bound: true };
-  };
   const [head, member, more] = text.split(".");
   if (more !== undefined || (member !== undefined && member !== "T")) return undefined;
   const from = origin(context, head, node);
   if (!from) {
-    if (text !== "T" || node.type !== "VElement" || registers(context, "T")) return undefined;
+    if (text !== "T" || node.type !== "VElement" || registers(context)) return undefined;
     return inNuxt(context.physicalFilename) ? exported : { namespaces: undefined, bound: true };
   }
   if (from.kind === "import")
     return isComvi(from.source) && from.name === (member ? "*" : "T") ? exported : undefined;
-  if (member) return from.kind === "value" ? boundTo(from.of) : undefined;
-  return from.kind === "property" && from.name === "T" ? boundTo(from.of) : undefined;
+  if (from.kind === "other" || (!member && !(from.kind === "property" && from.name === "T")))
+    return undefined;
+  if (member && from.kind !== "value") return undefined;
+  const owner = hook(context, from.of);
+  return owner && { namespaces: from.rewritten ? undefined : owner.namespaces, bound: true };
 }
 
 /** The namespaces an `ns` argument or prop names; without one, `default`. */

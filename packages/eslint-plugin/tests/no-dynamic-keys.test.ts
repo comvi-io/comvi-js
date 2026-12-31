@@ -5,6 +5,11 @@ const errors = [{ messageId: "dynamic" }];
 
 jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
   valid: [
+    inJsx("a sum of constants", "t('k' + (1 + 2))"),
+    inJsx(
+      "another package's t from an array or import =",
+      "import { useTranslation } from 'react-i18next'; const [t] = useTranslation(); t(`a.${b}`); import i18next = require('i18next'); i18next.t(`a.${b}`)",
+    ),
     inJsx(
       "t of another package's object",
       "import * as other from 'other-lib'; import { useTranslation } from 'react-i18next'; other.t(`a.${b}`); const { t } = useTranslation(); t(`a.${b}`); const i = useTranslation(); i.t(`a.${b}`)",
@@ -65,6 +70,10 @@ jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
 
 vue.run("no-dynamic-keys in Vue", noDynamicKeys, {
   valid: [
+    inVue(
+      "a callback's own const named like the script's",
+      "<script setup>const key = `a.${b}`</script><template>{{ rows.map((row) => { const key = row.key; return t(key) }) }}</template>",
+    ),
     inVue(
       "a callback's parameter named like a const",
       "<script setup>const key = `a.${b}`</script><template>{{ keys.map((key) => t(key)) }}{{ keys.map(({ key }) => t(key)) }}{{ keys.map(([, key = 1, ...rest]) => t(key)) }}</template>",

@@ -7,7 +7,7 @@
  * the code states is judged: a key, a namespace or a map it does not spell out is let through.
  */
 import type { Rule } from "eslint";
-import { bare, listen, type Node } from "../ast";
+import { bare, constant, listen, type Context, type Node } from "../ast";
 import { readCatalogs, type CatalogOptions, type MessageTags } from "../catalogs";
 import { DEFAULT_NAMESPACE, translation, type Translation } from "../comvi";
 import { element, ELEMENTS, valuesOf, type Attribute, type Element } from "../markup";
@@ -17,19 +17,20 @@ interface Options extends CatalogOptions {
   requireAll?: boolean;
 }
 
-/** Vue reads every attribute name camelized; the others take it as written. */
-const nameIn = (read: Element, { name }: Attribute) =>
-  read.name.node.type === "VElement"
-    ? name?.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())
-    : name;
+/** Vue reads every attribute name camelized, in templates and in JSX. */
+const camelize = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
-const isUndefined = (node: Node | undefined) => {
-  const value = node && bare(node);
-  return value?.type === "Identifier" && value.name === "undefined";
-};
+function isUndefined(context: Context, input: Node | undefined): boolean {
+  const node = input && bare(input);
+  if (!node) return false;
+  if (node.type === "UnaryExpression") return node.operator === "void";
+  if (node.type !== "Identifier") return false;
+  const value = constant(context, node);
+  return value ? isUndefined(context, value) : node.name === "undefined";
+}
 
 /** The entries of an inline `components` map, and whether they are all of it. */
-function entries(map: Node | undefined): { names: Attribute[]; all: boolean } {
+function entries(context: Context, map: Node | undefined): { names: Attribute[]; all: boolean } {
   const node = map && bare(map);
   if (node?.type !== "ObjectExpression") return { names: [], all: false };
   const names = new Map<string, Attribute>();
@@ -43,7 +44,7 @@ function entries(map: Node | undefined): { names: Attribute[]; all: boolean } {
     }
     const name = p.key.name ?? String(p.key.value);
     // `link: undefined` leaves the tag to its slot.
-    if (isUndefined(p.value)) names.delete(name);
+    if (isUndefined(context, p.value)) names.delete(name);
     else names.set(name, { name, node: p.key });
   }
   return { names: [...names.values()], all };
@@ -84,7 +85,7 @@ export const tagNames: Rule.RuleModule = {
     /** The messages an element can render, or `undefined` when the code or a catalog leaves it open. */
     const messagesOf = (read: Element, t: Translation) => {
       const valuesIn = (name: string) => {
-        const attribute = read.attributes.find((a) => nameIn(read, a) === name);
+        const attribute = read.attributes.find((a) => a.name && camelize(a.name) === name);
         return attribute && (valuesOf(context, attribute) ?? null);
       };
       const keys = valuesIn("i18nKey");
@@ -126,7 +127,7 @@ export const tagNames: Rule.RuleModule = {
       const open = new Set(found.flatMap((m) => [...m.unclosed]));
 
       const map = read.attributes.find((a) => a.name === "components");
-      const { names, all } = map ? entries(map.expression) : { names: [], all: true };
+      const { names, all } = map ? entries(context, map.expression) : { names: [], all: true };
       const given = [...read.slots.filter((s) => s.name !== "default"), ...names];
       for (const { name, node: at } of given)
         if (name !== undefined && !tags.has(name) && !open.has(name))
@@ -145,7 +146,8 @@ export const tagNames: Rule.RuleModule = {
       if (!options.requireAll || !all || read.slots.some((s) => s.name === undefined)) return;
       const rendered = new Set(given.map((g) => g.name));
       for (const a of read.attributes)
-        if (!isUndefined(a.expression)) rendered.add(a.name).add(nameIn(read, a));
+        if (a.name && !isUndefined(context, a.expression))
+          rendered.add(a.name).add(camelize(a.name));
       // Vue's default slot, and `children` of the others.
       if (read.content || read.slots.length > given.length - names.length)
         rendered.add("default").add("children");

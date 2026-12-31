@@ -71,6 +71,22 @@ const binds = (pattern: Node | null, name: string): boolean => {
   }
 };
 
+/** Whether a function or a block of a template expression declares `name`. */
+const declares = (node: Node, name: string): boolean =>
+  node.params?.some((p: Node) => binds(p, name)) ||
+  (node.type === "BlockStatement" &&
+    node.body.some((s: Node) =>
+      s.type === "VariableDeclaration"
+        ? s.declarations.some((d: Node) => binds(d.id, name))
+        : s.type === "FunctionDeclaration" && s.id.name === name,
+    ));
+
+/** Whether a definition gives a value: `type T`, `<T>` of a generic and `import type` do not. */
+const isValue = ({ type, node, parent }: Scope.Definition) =>
+  (type as string) !== "Type" &&
+  (node as Node).importKind !== "type" &&
+  (parent as Node | null)?.importKind !== "type";
+
 /**
  * The variable `name` means at `node`: `undefined` for one the file does not declare, `null` for
  * one a Vue template declares, whose value is never known.
@@ -83,12 +99,12 @@ export function variable(
   const { sourceCode } = context;
   let scope: Scope.Scope | null | undefined;
   if (inTemplate(node)) {
-    // vue-eslint-parser gives a template no scopes: `v-for`, `v-slot`, and a callback's parameters.
+    // vue-eslint-parser gives a template no scopes.
     for (let n: Node | null | undefined = node; n; n = n.parent)
       if (
         n.type === "VElement"
           ? n.variables.some((v: Node) => v.id.name === name)
-          : n.params?.some((p: Node) => binds(p, name))
+          : declares(n, name)
       )
         return null;
     // The template sees the top level of the script.
@@ -96,18 +112,18 @@ export function variable(
   } else scope = sourceCode.getScope(node as never);
   for (; scope; scope = scope.upper) {
     const found = scope.set.get(name);
-    // In `function Row<T>(…)` the `<T>` of the markup is still the import: a type is no value.
-    if (found?.defs.some((d) => (d.type as string) !== "Type")) return found;
+    if (found?.defs.some(isValue)) return found;
   }
   return undefined;
 }
 
-/** Where a variable gets the one value it ever has; `undefined` for one that is written again. */
-export function definition(found: Scope.Variable): Scope.Definition | undefined {
-  const defs = found.defs.filter((d) => (d.type as string) !== "Type");
-  const rewritten = found.references.some((r) => r.isWrite() && !r.init);
-  return defs.length === 1 && !rewritten ? defs[0] : undefined;
-}
+/** Where a variable gets its value. */
+export const definition = (found: Scope.Variable): Scope.Definition | undefined =>
+  found.defs.find(isValue);
+
+/** Whether a variable gets another value later. */
+export const isRewritten = (found: Scope.Variable): boolean =>
+  found.defs.filter(isValue).length > 1 || found.references.some((r) => r.isWrite() && !r.init);
 
 /** The value a variable is given where it is declared (`const x = …`, not a pattern). */
 export function constant(context: Context, node: Node): Node | undefined {
@@ -119,44 +135,44 @@ export function constant(context: Context, node: Node): Node | undefined {
   return declarator.id.type === "Identifier" ? (declarator.init ?? undefined) : undefined;
 }
 
-/** Whether a `+` with this operand puts texts together: `1 + 2` is no text. */
-function isText(context: Context, input: Node, depth = 0): boolean {
+type Primitive = string | number | bigint | boolean;
+
+/** Every value an expression can have, or `undefined` when the code does not say. */
+function values(context: Context, input: Node, depth: number): Primitive[] | undefined {
   const node = bare(input);
-  if (node.type === "Literal") return typeof node.value === "string";
-  if (node.type === "TemplateLiteral") return true;
+  if (depth > 20) return undefined;
+  const read = (n: Node) => values(context, n, depth + 1);
+  if (node.type === "Literal")
+    return node.value === null || node.regex ? undefined : [node.value as Primitive];
+  if (node.type === "ConditionalExpression") {
+    const yes = read(node.consequent);
+    const no = yes && read(node.alternate);
+    return no && [...yes, ...no];
+  }
+  if (node.type === "TemplateLiteral") {
+    let out: Primitive[] | undefined = [node.quasis[0].value.cooked ?? ""];
+    for (let i = 0; i < node.expressions.length; i++) {
+      out = sums(out, read(node.expressions[i])?.map(String));
+      out = sums(out, [node.quasis[i + 1].value.cooked ?? ""]);
+    }
+    return out;
+  }
   if (node.type === "BinaryExpression" && node.operator === "+")
-    return isText(context, node.left, depth) || isText(context, node.right, depth);
-  const value = depth < 20 && constant(context, node);
-  return value ? isText(context, value, depth + 1) : false;
+    return sums(read(node.left), read(node.right));
+  const value = constant(context, node);
+  return value && read(value);
 }
+
+/** At most 64 values: a longer list says no more, and three nested choices are eight. */
+const sums = (a?: Primitive[], b?: Primitive[]): Primitive[] | undefined =>
+  a && b && a.length * b.length <= 64
+    ? // JavaScript's own `+`: `1 + 2` is 3, `"1" + 2` is "12".
+      a.flatMap((x) => b.map((y) => (x as string) + (y as string)))
+    : undefined;
 
 /**
  * Every text an expression can have, or `undefined` when the code does not say: literals, both
  * branches of a choice, literals put together, and a `const` of any of these.
  */
-export function texts(context: Context, input: Node, depth = 0): string[] | undefined {
-  const node = bare(input);
-  if (depth > 20) return undefined;
-  const read = (n: Node) => texts(context, n, depth + 1);
-  if (node.type === "Literal")
-    return node.value === null || node.regex ? undefined : [String(node.value)];
-  if (node.type === "ConditionalExpression")
-    return both(read(node.consequent), read(node.alternate));
-  if (node.type === "TemplateLiteral") {
-    let out: string[] | undefined = [node.quasis[0].value.cooked ?? ""];
-    for (let i = 0; i < node.expressions.length; i++)
-      out = product(product(out, read(node.expressions[i])), [
-        node.quasis[i + 1].value.cooked ?? "",
-      ]);
-    return out;
-  }
-  if (node.type === "BinaryExpression" && node.operator === "+")
-    return isText(context, node) ? product(read(node.left), read(node.right)) : undefined;
-  const value = constant(context, node);
-  return value && read(value);
-}
-
-const both = (a?: string[], b?: string[]) => a && b && [...a, ...b];
-/** At most 64 texts: a longer list says no more, and three nested choices are eight. */
-const product = (a?: string[], b?: string[]) =>
-  a && b && a.length * b.length <= 64 ? a.flatMap((x) => b.map((y) => x + y)) : undefined;
+export const texts = (context: Context, node: Node): string[] | undefined =>
+  values(context, node, 0)?.map(String);

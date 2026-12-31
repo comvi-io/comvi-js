@@ -23,10 +23,18 @@ const react = (body: string) => `import { T, useI18n } from "@comvi/react";\n${b
 jsx.run("tag-names in JSX", tagNames, {
   valid: [
     inJsx(
-      "an ns prop on the bound T, which stays in its namespace",
+      "a useI18n() in a variable written again",
       react(
-        `const { T } = useI18n("shop"); <><T ns="default" i18nKey="terms" components={{ offer: "a" }} /><T ns={undefined} i18nKey="terms" components={{ offer: "a" }} /></>`,
+        `let ui = useI18n("shop"); ui = useI18n(); <ui.T i18nKey="terms" components={{ link: "a" }} />`,
       ),
+    ),
+    inJsx(
+      "an entry that is undefined in other words",
+      react(`const off = undefined; <T i18nKey="terms" components={{ x: off, y: void 0 }} />`),
+    ),
+    inJsx(
+      "an ns prop on the bound T, which stays in its namespace",
+      `import { useI18n } from "@comvi/react"; const { T } = useI18n("shop"); <><T ns="default" i18nKey="terms" components={{ offer: "a" }} /><T ns={undefined} i18nKey="terms" components={{ offer: "a" }} /></>`,
     ),
     inJsx(
       "a bound T written again",
@@ -117,6 +125,13 @@ jsx.run("tag-names in JSX", tagNames, {
   invalid: [
     {
       ...inJsx(
+        "a sum in the key",
+        react(`<T i18nKey={"k" + (1 + 2)} components={{ twelve: "b" }} />`),
+      ),
+      errors: [unknown("k3", "twelve", "Its tags: <three>.")],
+    },
+    {
+      ...inJsx(
         "T beside a type parameter of its name",
         react(`function Row<T>(p: T) { return <T i18nKey="terms" components={{ x: "a" }} />; }`),
       ),
@@ -182,6 +197,10 @@ jsx.run("tag-names in JSX", tagNames, {
 jsx.run("tag-names with requireAll in JSX", tagNames, {
   valid: [
     inJsx(
+      "a name with dashes in Vue's JSX",
+      `import { T } from "@comvi/vue"; <T i18nKey="nested-name" my-tag={(c) => c} />`,
+    ),
+    inJsx(
       "children for a tag named children",
       react(`<T i18nKey="slots" default={(c) => c}>{(c) => <b>{c}</b>}</T>`),
     ),
@@ -197,13 +216,6 @@ jsx.run("tag-names with requireAll in JSX", tagNames, {
     {
       ...inJsx("a renderer that is undefined", react(`<T i18nKey="privacy" policy={undefined} />`)),
       errors: [missing("privacy", "policy")],
-    },
-    {
-      ...inJsx(
-        "a name with dashes, which React takes as written",
-        react(`<T i18nKey="nested-name" my-tag={(c) => c} />`),
-      ),
-      errors: [missing("nested-name", "myTag")],
     },
     {
       ...inJsx(
@@ -247,6 +259,10 @@ const page = (template: string, script = `import { T } from "@comvi/vue";`) =>
 
 vue.run("tag-names in Vue", tagNames, {
   valid: [
+    inNuxt(
+      "a T of defineOptions",
+      `<script setup>defineOptions({ components: { T: Table } })</script><template><T i18n-key="terms"><template #body>x</template></T></template>`,
+    ),
     inVue(
       "a global T outside Nuxt",
       `<template><T i18n-key="terms"><template #body>x</template></T></template>`,

@@ -7,6 +7,18 @@ const raw = (text: string) => ({
 
 jsx.run("no-raw-text in JSX", noRawText, {
   valid: [
+    inJsx(
+      "params of a T written again",
+      `import { useI18n } from "@comvi/react"; let { T: Rich } = useI18n("shop"); Rich = useI18n().T; <Rich i18nKey="a" title="Dr" />`,
+    ),
+    inJsx(
+      "params of a T beside a type import",
+      `import type { T } from "./types"; import { useI18n } from "@comvi/react"; const { T } = useI18n(); <T i18nKey="a" title="Dr" />`,
+    ),
+    inJsx(
+      "a value that is hidden at times",
+      `<input type={on ? "submit" : "hidden"} value={on ? t("a") : "internal"} />`,
+    ),
     inJsx("a script", "<Script id='x'>{`window.dataLayer = [];`}</Script>"),
     inJsx(
       "attributes in braces",
