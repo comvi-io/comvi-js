@@ -7,39 +7,46 @@
  * the code states is judged: a key, a namespace or a map it does not spell out is let through.
  */
 import type { Rule } from "eslint";
-import { bare, listen, texts, type Context, type Node } from "../ast";
+import { bare, listen, type Node } from "../ast";
 import { readCatalogs, type CatalogOptions, type MessageTags } from "../catalogs";
-import { namespacesOf, translation } from "../comvi";
-import { element, ELEMENTS, type Attribute, type Element } from "../markup";
+import { DEFAULT_NAMESPACE, translation, type Translation } from "../comvi";
+import { element, ELEMENTS, valuesOf, type Attribute, type Element } from "../markup";
 import { docs } from "./docs";
 
 interface Options extends CatalogOptions {
   requireAll?: boolean;
 }
 
-/** Vue reads every attribute name camelized. */
-const camelize = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+/** Vue reads every attribute name camelized; the others take it as written. */
+const nameIn = (read: Element, { name }: Attribute) =>
+  read.name.node.type === "VElement"
+    ? name?.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())
+    : name;
 
-/** The texts an attribute can have; `undefined` for what the code does not say. */
-const values = (context: Context, attribute: Attribute): string[] | undefined =>
-  attribute.expression
-    ? texts(context, attribute.expression)
-    : attribute.text === undefined
-      ? undefined
-      : [attribute.text];
+const isUndefined = (node: Node | undefined) => {
+  const value = node && bare(node);
+  return value?.type === "Identifier" && value.name === "undefined";
+};
 
 /** The entries of an inline `components` map, and whether they are all of it. */
 function entries(map: Node | undefined): { names: Attribute[]; all: boolean } {
   const node = map && bare(map);
   if (node?.type !== "ObjectExpression") return { names: [], all: false };
-  const out = { names: [] as Attribute[], all: true };
+  const names = new Map<string, Attribute>();
+  let all = true;
   for (const p of node.properties as Node[]) {
-    if (p.type !== "Property" || (p.computed && p.key.type !== "Literal")) out.all = false;
+    if (p.type !== "Property" || (p.computed && p.key.type !== "Literal")) {
+      // What follows may replace what came before, with `undefined` too.
+      names.clear();
+      all = false;
+      continue;
+    }
+    const name = p.key.name ?? String(p.key.value);
     // `link: undefined` leaves the tag to its slot.
-    else if (p.value.type !== "Identifier" || p.value.name !== "undefined")
-      out.names.push({ name: p.key.name ?? String(p.key.value), node: p.key });
+    if (isUndefined(p.value)) names.delete(name);
+    else names.set(name, { name, node: p.key });
   }
-  return out;
+  return { names: [...names.values()], all };
 }
 
 export const tagNames: Rule.RuleModule = {
@@ -75,17 +82,15 @@ export const tagNames: Rule.RuleModule = {
     let failed = false;
 
     /** The messages an element can render, or `undefined` when the code or a catalog leaves it open. */
-    const messagesOf = (read: Element, defaults: string[] | undefined) => {
-      const named = (name: string) =>
-        read.attributes.find((a) => a.name && camelize(a.name) === name);
-      const key = named("i18nKey");
-      const ns = named("ns");
-      const keys = key && values(context, key);
-      const namespaces = !ns
-        ? defaults
-        : ns.expression
-          ? namespacesOf(context, ns.expression)
-          : [ns.text || "default"];
+    const messagesOf = (read: Element, t: Translation) => {
+      const valuesIn = (name: string) => {
+        const attribute = read.attributes.find((a) => nameIn(read, a) === name);
+        return attribute && (valuesOf(context, attribute) ?? null);
+      };
+      const keys = valuesIn("i18nKey");
+      const ns = t.bound ? undefined : valuesIn("ns");
+      const namespaces =
+        ns === undefined ? t.namespaces : ns?.map((name) => name || DEFAULT_NAMESPACE);
       if (!keys || !namespaces) return undefined;
       const catalogs = readCatalogs(context.cwd, options);
       const found: MessageTags[] = [];
@@ -105,7 +110,7 @@ export const tagNames: Rule.RuleModule = {
       if (!t || read.spread || failed) return;
       let messages: ReturnType<typeof messagesOf>;
       try {
-        messages = messagesOf(read, t.namespaces);
+        messages = messagesOf(read, t);
       } catch (error) {
         failed = true;
         context.report({
@@ -137,18 +142,13 @@ export const tagNames: Rule.RuleModule = {
             },
           });
 
-      const attributes = read.attributes.map((a) => a.name);
-      if (
-        !options.requireAll ||
-        !all ||
-        [...given.map((g) => g.name), ...attributes].includes(undefined)
-      )
-        return;
-      const rendered = new Set([
-        ...given.map((g) => g.name),
-        ...attributes,
-        ...attributes.map((name) => camelize(name!)),
-      ]);
+      if (!options.requireAll || !all || read.slots.some((s) => s.name === undefined)) return;
+      const rendered = new Set(given.map((g) => g.name));
+      for (const a of read.attributes)
+        if (!isUndefined(a.expression)) rendered.add(a.name).add(nameIn(read, a));
+      // Vue's default slot, and `children` of the others.
+      if (read.content || read.slots.length > given.length - names.length)
+        rendered.add("default").add("children");
       for (const name of tags)
         if (!rendered.has(name))
           context.report({ node: node as never, messageId: "missing", data: { key, name } });

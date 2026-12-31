@@ -5,7 +5,7 @@ import { Linter } from "eslint";
 import tsParser from "@typescript-eslint/parser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tagNames } from "../src/rules/tag-names";
-import { inJsx, inSvelte, inVue, jsx, svelte, vue } from "./tester";
+import { espree, inJsx, inSvelte, inVue, jsx, svelte, vue } from "./tester";
 
 const from = path.resolve(import.meta.dirname, "fixtures/locales");
 const catalogs = [{ from }];
@@ -22,6 +22,44 @@ const react = (body: string) => `import { T, useI18n } from "@comvi/react";\n${b
 
 jsx.run("tag-names in JSX", tagNames, {
   valid: [
+    inJsx(
+      "an ns prop on the bound T, which stays in its namespace",
+      react(
+        `const { T } = useI18n("shop"); <><T ns="default" i18nKey="terms" components={{ offer: "a" }} /><T ns={undefined} i18nKey="terms" components={{ offer: "a" }} /></>`,
+      ),
+    ),
+    inJsx(
+      "a bound T written again",
+      react(
+        `let { T: Rich } = useI18n("shop"); Rich = useI18n().T; <Rich i18nKey="terms" components={{ link: "a" }} />`,
+      ),
+    ),
+    inJsx(
+      "a T that is a parameter",
+      react(`const Row = ({ T }) => <T i18nKey="terms" components={{ x: "a" }} />;`),
+    ),
+    inJsx(
+      "a key named like an outer const",
+      react(`const key = "terms"; keys.map((key) => <T i18nKey={key} components={{ x: "a" }} />)`),
+    ),
+    inJsx(
+      "a sum of numbers in the key",
+      react(`<T i18nKey={"k" + (1 + 2)} components={{ three: "b" }} />`),
+    ),
+    inJsx(
+      "an entry that is undefined in the end",
+      react(
+        `<T i18nKey="terms" components={{ x: "a", ["y"]: undefined as undefined, x: undefined }} />`,
+      ),
+    ),
+    inJsx(
+      "an entry a later spread may replace",
+      react(`<T i18nKey="terms" components={{ x: "a", ...map }} />`),
+    ),
+    inJsx(
+      "TypeScript's import =",
+      `import T = require("@acme/ui"); import U = N.T; <><T i18nKey="terms" components={{ x: "a" }} /><U i18nKey="terms" components={{ x: "a" }} /></>`,
+    ),
     inJsx("each entry is a tag", react(`<T i18nKey="terms" components={{ link: "a", b: "b" }} />`)),
     inJsx("a tag of another language", react(`<T i18nKey="terms" components={{ em: "em" }} />`)),
     inJsx("a nested key", react(`<T i18nKey="legal.note" components={{ doc: "a" }} />`)),
@@ -78,6 +116,22 @@ jsx.run("tag-names in JSX", tagNames, {
   ].map((c) => ({ ...c, options: catalogs })),
   invalid: [
     {
+      ...inJsx(
+        "T beside a type parameter of its name",
+        react(`function Row<T>(p: T) { return <T i18nKey="terms" components={{ x: "a" }} />; }`),
+      ),
+      errors: [unknown("terms", "x", TERMS)],
+    },
+    {
+      ...inJsx(
+        "T taken off useI18n() in a const",
+        react(
+          `const Shop = useI18n("shop").T; <Shop i18nKey="terms" components={{ link: "a" }} />`,
+        ),
+      ),
+      errors: [unknown("terms", "link", "Its tags: <offer>.")],
+    },
+    {
       ...inJsx("a misspelt name", react(`<T i18nKey="terms" components={{ lnk: "a" }} />`)),
       errors: [{ ...unknown("terms", "lnk", TERMS), line: 2, column: 34, endColumn: 37 }],
     },
@@ -110,15 +164,6 @@ jsx.run("tag-names in JSX", tagNames, {
     },
     {
       ...inJsx(
-        "an ns prop on the bound T",
-        react(
-          `const { T } = useI18n("shop"); <T ns="default" i18nKey="privacy" components={{ x: "a" }} />`,
-        ),
-      ),
-      errors: [unknown("privacy", "x", "Its tags: <policy>.")],
-    },
-    {
-      ...inJsx(
         "a key in a const, a renamed import, Next",
         `import { T as Text } from "@comvi/next"; const KEY = "privacy"; <Text i18nKey={KEY} components={{ x: "a" }} />`,
       ),
@@ -137,6 +182,10 @@ jsx.run("tag-names in JSX", tagNames, {
 jsx.run("tag-names with requireAll in JSX", tagNames, {
   valid: [
     inJsx(
+      "children for a tag named children",
+      react(`<T i18nKey="slots" default={(c) => c}>{(c) => <b>{c}</b>}</T>`),
+    ),
+    inJsx(
       "handlers and components",
       react(`<T i18nKey="terms" link={(c) => <a>{c}</a>} components={{ b: "b", em: "em" }} />`),
     ),
@@ -145,6 +194,17 @@ jsx.run("tag-names with requireAll in JSX", tagNames, {
     inJsx("a message without tags", react(`<T i18nKey="title" />`)),
   ].map((c) => ({ ...c, options: all })),
   invalid: [
+    {
+      ...inJsx("a renderer that is undefined", react(`<T i18nKey="privacy" policy={undefined} />`)),
+      errors: [missing("privacy", "policy")],
+    },
+    {
+      ...inJsx(
+        "a name with dashes, which React takes as written",
+        react(`<T i18nKey="nested-name" my-tag={(c) => c} />`),
+      ),
+      errors: [missing("nested-name", "myTag")],
+    },
     {
       ...inJsx(
         "a tag nothing renders",
@@ -159,11 +219,54 @@ jsx.run("tag-names with requireAll in JSX", tagNames, {
   ].map((c) => ({ ...c, options: all })),
 });
 
+espree.run("tag-names without TypeScript", tagNames, {
+  valid: [
+    {
+      ...inJsx("a tag", react(`<T i18nKey="terms" components={{ link: "a" }} />`)),
+      options: catalogs,
+    },
+  ],
+  invalid: [
+    {
+      ...inJsx("no tag", react(`<T i18nKey="terms" components={{ x: "a" }} />`)),
+      errors: [unknown("terms", "x", TERMS)],
+      options: catalogs,
+    },
+  ],
+});
+
+/** A file of the fixture that has a `nuxt.config.ts`. */
+const inNuxt = (name: string, code: string) => ({
+  name,
+  code,
+  filename: path.resolve(import.meta.dirname, "fixtures/nuxt/app/pages/index.vue"),
+});
+
 const page = (template: string, script = `import { T } from "@comvi/vue";`) =>
   `<script setup lang="ts">\n${script}\n</script>\n<template>\n${template}\n</template>`;
 
 vue.run("tag-names in Vue", tagNames, {
   valid: [
+    inVue(
+      "a global T outside Nuxt",
+      `<template><T i18n-key="terms"><template #body>x</template></T></template>`,
+    ),
+    inNuxt(
+      "a T of the file's own components",
+      `<script>import Table from "./Table.vue"; export default defineComponent({ components: { T: Table } });</script><template><T i18n-key="terms"><template #body>x</template></T></template>`,
+    ),
+    inVue(
+      "an attribute named at run time",
+      page(`<T i18n-key="terms" :[field]="'shop'"><template #offer>x</template></T>`),
+    ),
+    inVue(
+      "the ns attribute",
+      page(`<T ns="shop" i18n-key="terms"><template #offer>x</template></T>`),
+    ),
+    inVue(
+      "a T of v-slot",
+      page(`<Provider v-slot="{ T }"><T i18n-key="terms"><template #x>x</template></T></Provider>`),
+    ),
     inVue(
       "slots and components",
       page(
@@ -213,7 +316,7 @@ vue.run("tag-names in Vue", tagNames, {
       errors: [unknown("terms", "lnk", TERMS)],
     },
     {
-      ...inVue(
+      ...inNuxt(
         "Nuxt's auto-imports",
         page(
           `<T i18n-key="terms"><template #lnk>x</template></T><Shop i18n-key="terms"><template #link>x</template></Shop>`,
@@ -227,6 +330,16 @@ vue.run("tag-names in Vue", tagNames, {
 
 vue.run("tag-names with requireAll in Vue", tagNames, {
   valid: [
+    inVue(
+      "a slot by name",
+      page(`<T i18n-key="privacy"><template #policy="{ children }">{{ children }}</template></T>`),
+    ),
+    inVue(
+      "the default slot for a tag named default",
+      page(
+        `<T i18n-key="slots" :children="(c) => c"><template #default="{ children }">{{ children }}</template></T>`,
+      ),
+    ),
     inVue("an attribute with dashes", page(`<T i18n-key="nested-name" :my-tag="(c) => c" />`)),
     inVue(
       "a slot named at run time",
@@ -283,6 +396,25 @@ svelte.run("tag-names in Svelte", tagNames, {
       errors: [unknown("terms", "link", "Its tags: <offer>.")],
     },
   ].map((c) => ({ ...c, options: catalogs })),
+});
+
+svelte.run("tag-names with requireAll in Svelte", tagNames, {
+  valid: [
+    {
+      ...inSvelte(
+        "a snippet by name",
+        markup(`<T i18nKey="privacy">{#snippet policy()}x{/snippet}</T>`),
+      ),
+      options: all,
+    },
+  ],
+  invalid: [
+    {
+      ...inSvelte("a tag nothing renders", markup(`<T i18nKey="privacy" />`)),
+      errors: [missing("privacy", "policy")],
+      options: all,
+    },
+  ],
 });
 
 describe("tag-names and the catalogs on disk", () => {
@@ -354,14 +486,37 @@ describe("tag-names and the catalogs on disk", () => {
     expect(messages).toEqual([unknown("a", "y", "Its tags: <x>.").message]);
   });
 
-  it("a schema file of comvi pull → its tags", () => {
-    fs.writeFileSync(
-      path.join(dir, "schema.json"),
-      `{"v":2,"sourceLocale":"en","namespaces":{"default":{"a":{"tags":["x"]}}}}`,
-    );
+  it("a catalog saved half-way after a good reading → the good reading still counts", () => {
+    const file = path.join(dir, "locales/en.json");
+    fs.writeFileSync(file, `{"a":"<x>1</x>"}`);
+    lint({ from: "locales" });
+    fs.writeFileSync(file, `{"a":"<x>1</`);
+    vi.advanceTimersByTime(1000);
+
+    const messages = lint({ from: "locales" });
+
+    expect(messages).toEqual([unknown("a", "y", "Its tags: <x>.").message]);
+  });
+
+  it("many files linted, no catalog changed → each catalog is read once", () => {
+    fs.writeFileSync(path.join(dir, "locales/en.json"), `{"a":"<x>1</x>"}`);
+    const reads = vi.spyOn(fs, "readFileSync");
+
+    for (let i = 0; i < 5; i++) {
+      lint({ from: "locales" });
+      vi.advanceTimersByTime(1000);
+    }
+    const files = reads.mock.calls.map(([file]) => path.basename(String(file)));
+    reads.mockRestore();
+
+    expect(files.filter((file) => file === "en.json")).toHaveLength(1);
+  });
+
+  it("a file in place of a folder → one report that says so", () => {
+    fs.writeFileSync(path.join(dir, "schema.json"), "{}");
 
     const messages = lint({ from: "schema.json" });
 
-    expect(messages).toEqual([unknown("a", "y", "Its tags: <x>.").message]);
+    expect(messages).toEqual([expect.stringContaining("schema.json is not a folder of catalogs")]);
   });
 });

@@ -5,5 +5,8 @@
   "legal": { "note": "See <doc>the document</doc>." },
   "open": "One<br>two",
   "refused": "Total {n, number} <b>x</b>",
+  "slots": "<default>a</default> <children>b</children>",
+  "k3": "<three>3</three>",
+  "k12": "<twelve>12</twelve>",
   "nested-name": "A <myTag>word</myTag>"
 }

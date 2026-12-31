@@ -61,12 +61,20 @@ it.
 ### no-raw-text
 
 ```tsx
-<h1>Welcome</h1>                          // reported
-<img src={logo} alt="Our office" />       // reported
-<button>{saved ? "Saved" : "Save"}</button> // both reported
+import { useI18n } from "@comvi/react";
 
-<h1>{t("welcome")}</h1>
-<p>{price} · 24/7</p>                     // no letters of its own
+export function Office({ price, saved }: { price: number; saved: boolean }) {
+  const { t } = useI18n();
+  return (
+    <main>
+      <h1>Welcome</h1> {/* reported */}
+      <img src="/office.jpg" alt="Our office" /> {/* reported */}
+      <button>{saved ? "Saved" : "Save"}</button> {/* both reported */}
+      <h2>{t("offers")}</h2>
+      <p>{price} · 24/7</p> {/* no letters of its own */}
+    </main>
+  );
+}
 ```
 
 It reads the content of elements, strings in `{…}` or `{{ … }}` that are shown as they are, and the
@@ -82,22 +90,34 @@ standard `translate="no"`, is left alone.
 | `ignoreText`     | Regular expressions: text that matches one of them is left alone. |
 
 ```js
-"@comvi/no-raw-text": ["warn", { ignoreElements: ["Code"], ignoreText: ["^Acme$"] }]
+export default [
+  {
+    rules: {
+      "@comvi/no-raw-text": ["warn", { ignoreElements: ["Code"], ignoreText: ["^Acme$"] }],
+    },
+  },
+];
 ```
 
 ### no-dynamic-keys
 
 ```ts
-t(`status.${code}`); // reported
-t("status." + code); // reported
+import { useI18n } from "@comvi/react";
 
 const LABELS = { open: "status.open", closed: "status.closed" } as const;
-t(LABELS[code]);
+
+export function useStatus(code: "open" | "closed") {
+  const { t } = useI18n();
+  t(`status.${code}`); // reported
+  t("status." + code); // reported
+  return t(LABELS[code]);
+}
 ```
 
-A search for `status.open` finds the map and not the first two calls. The rule reads the first argument
-of any call named `t` or `$t` (unless the file imports it from another package), `t` and `has`
-of `useI18n()` under any name, and `i18nKey` of `<T>`.
+A search for `status.open` finds the map and not the first two calls. The rule reads the first
+argument of `t` and `$t`, called on their own or on an object, `t` and `has` of `useI18n()` under
+any name, and `i18nKey` of `<T>`. A `t` that the file gets from another package, such as
+`useTranslation()` of `react-i18next`, is left alone.
 
 ### tag-names
 
@@ -106,24 +126,29 @@ of `useI18n()` under any name, and `i18nKey` of `<T>`.
 ```
 
 ```tsx
-<T i18nKey="terms" components={{ lnk: "a" }} />
+import { T } from "@comvi/react";
+
+export const Terms = () => <T i18nKey="terms" components={{ lnk: "a" }} />;
 // The message "terms" has no tag <lnk>, so this renders nothing. Its tags: <link>.
 ```
 
 It checks the entries of an inline `components` map in every framework, slots in Vue and Nuxt
 (`<template #lnk>`), and snippets in Svelte (`{#snippet lnk()}`), against the tags the message has
-in any of your languages. `<T>` is the component of a Comvi package, `T` of `useI18n()`, or Nuxt's
-auto-import.
+in any of your languages. `<T>` is the component of a Comvi package, `T` of `useI18n()`, or in a Nuxt
+app the auto-import.
 
 Only what the code spells out is checked. A key or a namespace known at run time only, a map held in
 a variable, `<T {...props}>`, and a message that is not in the folder are left alone, so a wrapper
 around `<T>` needs no exception.
 
-| Option         | Default                            | What it sets                                                                                                  |
-| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `from`         | required                           | The folder of catalogs, or a schema file such as `.comvi/schema.json`. Relative to the folder ESLint runs in. |
-| `fileTemplate` | `"{namespace}/{languageTag}.json"` | The layout of the folder. `en.json` at its top level is read as well.                                         |
-| `requireAll`   | `false`                            | Also report a tag of the message that nothing renders. `<T>` shows the content of such a tag as plain text.   |
+| Option         | Default                            | What it sets                                                                                                |
+| -------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `from`         | required                           | The folder of catalogs, relative to the folder ESLint runs in.                                              |
+| `fileTemplate` | `"{namespace}/{languageTag}.json"` | The layout of the folder. `en.json` at its top level is read as well.                                       |
+| `requireAll`   | `false`                            | Also report a tag of the message that nothing renders. `<T>` shows the content of such a tag as plain text. |
+
+ESLint's `--cache` does not know about catalogs: after an edit of a catalog, run without it. An open
+editor tab shows the change the next time it lints the file.
 
 Where ESLint runs from another folder than the app's, as in a monorepo, give the full path:
 `from: import.meta.dirname + "/src/locales"`.

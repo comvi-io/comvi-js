@@ -5,6 +5,12 @@ const errors = [{ messageId: "dynamic" }];
 
 jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
   valid: [
+    inJsx(
+      "t of another package's object",
+      "import * as other from 'other-lib'; import { useTranslation } from 'react-i18next'; other.t(`a.${b}`); const { t } = useTranslation(); t(`a.${b}`); const i = useTranslation(); i.t(`a.${b}`)",
+    ),
+    inJsx("TypeScript's import =", "import t = require('other'); t('a'); import f = N.f; f()"),
+    inJsx("a template that is the key alone", "t(`${key}`)"),
     inJsx("a literal", `t("status.open")`),
     inJsx("a choice of literals", `t(open ? "status.open" : "status.closed")`),
     inJsx("a key from a map", `t(LABELS[status])`),
@@ -16,6 +22,13 @@ jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
     inJsx("a T that is not Comvi's", "import { T } from './T'; <T i18nKey={`a.${b}`} />"),
   ],
   invalid: [
+    {
+      ...inJsx(
+        "t and has in a const",
+        "import { useI18n } from '@comvi/vue'; const tr = useI18n().t; tr(`a.${b}`); const exists = useI18n('shop').has; exists(`a.${b}`)",
+      ),
+      errors: [...errors, ...errors],
+    },
     {
       ...inJsx("a template", "t(`status.${code}`)"),
       errors: [{ messageId: "dynamic", line: 1, column: 3 }],
@@ -52,6 +65,10 @@ jsx.run("no-dynamic-keys in scripts and JSX", noDynamicKeys, {
 
 vue.run("no-dynamic-keys in Vue", noDynamicKeys, {
   valid: [
+    inVue(
+      "a callback's parameter named like a const",
+      "<script setup>const key = `a.${b}`</script><template>{{ keys.map((key) => t(key)) }}{{ keys.map(({ key }) => t(key)) }}{{ keys.map(([, key = 1, ...rest]) => t(key)) }}</template>",
+    ),
     inVue(
       "literals",
       `<template><p :title="$t('a')">{{ t(open ? 'a' : 'b') }}</p><T i18n-key="a" /></template>`,

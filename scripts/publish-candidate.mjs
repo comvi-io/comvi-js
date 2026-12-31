@@ -844,6 +844,7 @@ export function unexercised(candidates, reports) {
  */
 export const BROWSER_UNCOVERED = {
   "@comvi/editor": "the editor overlay needs a platform session; no example ships it",
+  "@comvi/eslint-plugin": "rules for ESLint: it runs in Node at lint time, never in a page",
 };
 
 /**

@@ -2,7 +2,7 @@
 import type { Rule } from "eslint";
 import { bare, listen, type Node } from "../ast";
 import { translation } from "../comvi";
-import { element, ELEMENTS, nameOf, type Element } from "../markup";
+import { element, ELEMENTS, nameOf, valuesOf, type Element } from "../markup";
 import { docs } from "./docs";
 
 /** Attributes a browser shows or a screen reader says. */
@@ -18,7 +18,7 @@ const ATTRIBUTES = [
   "aria-valuetext",
 ];
 /** Elements whose text is no language: code, and what a page does not show. */
-const ELEMENTS_LEFT_ALONE = ["code", "kbd", "pre", "samp", "script", "style", "var"];
+const ELEMENTS_LEFT_ALONE = ["code", "kbd", "pre", "samp", "script", "Script", "style", "var"];
 
 interface Options {
   attributes?: string[];
@@ -89,7 +89,12 @@ export const noRawText: Rule.RuleModule = {
         if (ELEMENTS.includes(node.type as never)) {
           if (leftAlone.has(nameOf(node).text)) return true;
           const { attributes: own } = element(node);
-          if (own.some((a) => a.name === "translate" && a.text === "no")) return true;
+          if (
+            own.some(
+              (a) => a.name === "translate" && valuesOf(context, a)?.every((v) => v === "no"),
+            )
+          )
+            return true;
         }
       return false;
     };
@@ -119,14 +124,21 @@ export const noRawText: Rule.RuleModule = {
     /** The text of a button that is an `<input>` is its `value`. */
     const isButton = ({ name, attributes: own }: Element) =>
       name.text === "input" &&
-      own.some((a) => a.name === "type" && /^(submit|button|reset)$/i.test(a.text ?? ""));
+      own.some(
+        (a) =>
+          a.name === "type" &&
+          valuesOf(context, a)?.some((value) => /^(submit|button|reset)$/i.test(value)),
+      );
 
     const checkElement = (node: Node) => {
       const read = element(node);
       // An attribute of `<T>` is a param of the message.
       if (translation(context, read.name) || untouched(node)) return;
       for (const a of read.attributes) {
-        if (!a.name || !(attributes.has(a.name) || (a.name === "value" && isButton(read))))
+        if (
+          !a.name ||
+          !(attributes.has(a.name) || (!options.attributes && a.name === "value" && isButton(read)))
+        )
           continue;
         if (a.text !== undefined) check(a.text, a.node);
         if (a.expression && a.expression !== a.node) checkExpression(a.expression);

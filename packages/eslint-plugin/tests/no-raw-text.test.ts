@@ -7,6 +7,19 @@ const raw = (text: string) => ({
 
 jsx.run("no-raw-text in JSX", noRawText, {
   valid: [
+    inJsx("a script", "<Script id='x'>{`window.dataLayer = [];`}</Script>"),
+    inJsx(
+      "attributes in braces",
+      `<><p translate={"no"}>Acme</p><input type={"text"} value="Hello" /></>`,
+    ),
+    {
+      ...inJsx("no attributes", `<><p title="Hello" /><input type="submit" value="Send" /></>`),
+      options: [{ attributes: [] }],
+    },
+    inJsx(
+      "params of T in a generic component",
+      `import { T } from "@comvi/react"; function Row<T>(p: T) { return <T i18nKey="a" title="Dr" />; }`,
+    ),
     inJsx("translated", `<h1 title={t("a")}>{t("b", { name: "Alice" })}</h1>`),
     inJsx("no letters", `<p>{a} · 100% — &nbsp;{" "}→ {"•"}</p>`),
     inJsx("code", `<pre>npm install</pre>`),
@@ -27,6 +40,10 @@ jsx.run("no-raw-text in JSX", noRawText, {
     },
   ],
   invalid: [
+    {
+      ...inJsx("a submit button in braces", `<input type={"submit"} value="Send" />`),
+      errors: [raw("Send")],
+    },
     {
       ...inJsx("text", `<h1>\n  Hello\n  world\n</h1>`),
       errors: [{ ...raw("Hello world"), line: 2, column: 3, endLine: 3, endColumn: 8 }],

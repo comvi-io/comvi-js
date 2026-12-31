@@ -1,9 +1,9 @@
 /** Elements and their attributes, read alike from JSX, Vue templates and Svelte markup. */
 import type { ElementName } from "./comvi";
-import type { Node } from "./ast";
+import { texts, type Context, type Node } from "./ast";
 
 export interface Attribute {
-  /** As written; `undefined` for a name computed at run time. */
+  /** As written; `undefined` for a slot's name computed at run time. */
   name: string | undefined;
   node: Node;
   /** The text of a quoted value. */
@@ -15,8 +15,10 @@ export interface Attribute {
 export interface Element {
   name: ElementName;
   attributes: Attribute[];
-  /** `{...props}`, `v-bind="props"`: attributes the code does not name. */
+  /** `{...props}`, `v-bind="props"`, `:[name]="x"`: attributes the code does not name. */
   spread: boolean;
+  /** Content outside a named slot: the default slot, or `children`. */
+  content: boolean;
   /** What fills the element's slots by name: Vue's `#link`, Svelte's `{#snippet link()}`. */
   slots: Attribute[];
 }
@@ -42,8 +44,13 @@ export function nameOf(node: Node): ElementName {
   return { text: svelteName(node.name), node };
 }
 
+const read = new WeakMap<Node, Element>();
+
 export function element(node: Node): Element {
-  const out: Element = { name: nameOf(node), attributes: [], spread: false, slots: [] };
+  let out = read.get(node);
+  if (out) return out;
+  out = { name: nameOf(node), attributes: [], spread: false, content: false, slots: [] };
+  read.set(node, out);
   if (node.type === "JSXElement") readJsx(node, out);
   else if (node.type === "VElement") readVue(node, out);
   else readSvelte(node, out);
@@ -61,7 +68,11 @@ function readJsx(node: Node, out: Element): void {
     else if (a.value?.type === "JSXExpressionContainer") attribute.expression = a.value.expression;
     out.attributes.push(attribute);
   }
+  out.content = node.children.some((c: Node) => !isBlank(c, c.value));
 }
+
+/** Line breaks between elements. */
+const isBlank = (node: Node, text: string) => /Text$/.test(node.type) && !text.trim();
 
 const slotOf = (directive: Node): Attribute => {
   const { argument } = directive.key;
@@ -81,18 +92,23 @@ function readVue(node: Node, out: Element): void {
     if (kind === "slot") out.slots.push(slotOf(a));
     if (kind !== "bind") continue;
     const { argument } = a.key;
-    if (!argument) out.spread = true;
+    if (!argument || argument.type === "VExpressionContainer") out.spread = true;
     else
       out.attributes.push({
-        name: argument.type === "VExpressionContainer" ? undefined : argument.rawName,
+        name: argument.rawName,
         node: a,
         expression: a.value?.expression ?? undefined,
       });
   }
   for (const child of node.children as Node[]) {
-    if (child.type !== "VElement" || child.rawName !== "template") continue;
-    for (const a of child.startTag.attributes as Node[])
-      if (a.directive && a.key.name.name === "slot") out.slots.push(slotOf(a));
+    const slots =
+      child.type === "VElement" && child.rawName === "template"
+        ? (child.startTag.attributes as Node[]).filter(
+            (a) => a.directive && a.key.name.name === "slot",
+          )
+        : [];
+    out.slots.push(...slots.map(slotOf));
+    if (!slots.length && !isBlank(child, child.value)) out.content = true;
   }
 }
 
@@ -116,4 +132,9 @@ function readSvelte(node: Node, out: Element): void {
   for (const child of node.children as Node[])
     if (child.type === "SvelteSnippetBlock")
       out.slots.push({ name: child.id.name, node: child.id });
+    else if (!isBlank(child, child.value)) out.content = true;
 }
+
+/** The texts an attribute can have; `undefined` when the code does not say. */
+export const valuesOf = (context: Context, { expression, text }: Attribute) =>
+  expression ? texts(context, expression) : text === undefined ? undefined : [text];

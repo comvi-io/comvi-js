@@ -24,3 +24,34 @@ it("the recommended config on a page → a warning per finding, tag-names off", 
     ["@comvi/no-raw-text", 1],
   ]);
 });
+
+it("a file of another language under the recommended config → no crash, nothing reported", () => {
+  const text = '{ "a": "Hello" }';
+  const language = {
+    fileType: "text",
+    lineStart: 1,
+    columnStart: 1,
+    nodeTypeKey: "type",
+    validateLanguageOptions() {},
+    parse: () => ({ ok: true, ast: { type: "Document" } }),
+    createSourceCode: () => ({
+      text,
+      ast: { type: "Document" },
+      getLoc: () => ({ start: { line: 1, column: 1 }, end: { line: 1, column: 2 } }),
+      getRange: () => [0, text.length],
+      getParent: () => undefined,
+      traverse: () => [],
+    }),
+  };
+
+  const messages = new Linter().verify(
+    text,
+    [
+      { files: ["**/*.json"], plugins: { x: { languages: { x: language } } }, language: "x/x" },
+      comvi.configs.recommended,
+    ] as unknown as Linter.Config[],
+    "en.json",
+  );
+
+  expect(messages).toEqual([]);
+});

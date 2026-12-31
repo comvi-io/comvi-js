@@ -1,7 +1,7 @@
 /** The tags of each message, read from the app's catalogs. */
 import fs from "node:fs";
 import path from "node:path";
-import { LocalSource, parseWireSchema } from "@comvi/typegen";
+import { LocalSource } from "@comvi/typegen";
 
 export interface CatalogOptions {
   from: string;
@@ -33,11 +33,6 @@ const cache = new Map<string, Entry>();
 /** An editor lints on every key press, a run lints thousands of files: look at the disk once a second. */
 const FRESH = 1000;
 
-const stampOf = (file: string) => {
-  const { mtimeMs, size, ino } = fs.statSync(file);
-  return `${mtimeMs}:${size}:${ino}`;
-};
-
 function fromDirectory(source: LocalSource): Catalogs {
   return {
     message(namespace, key) {
@@ -56,41 +51,26 @@ function fromDirectory(source: LocalSource): Catalogs {
   };
 }
 
-function fromSchema(file: string): Catalogs {
-  const { namespaces } = parseWireSchema(JSON.parse(fs.readFileSync(file, "utf8")));
-  return {
-    message(namespace, key) {
-      const keys = Object.hasOwn(namespaces, namespace) ? namespaces[namespace] : {};
-      if (!Object.hasOwn(keys, key)) return undefined;
-      return { tags: new Set(keys[key].tags), unclosed: new Set(), complete: true };
-    },
-  };
-}
-
-/** The catalogs of `from`, re-read when a file changed. Throws when they cannot be read. */
+/**
+ * The catalogs of the folder `from`, re-read when a file changed. Throws when they cannot be read;
+ * once they were, a file caught half-written leaves the last good reading.
+ */
 export function readCatalogs(cwd: string, { from, fileTemplate }: CatalogOptions): Catalogs {
-  const target = path.resolve(cwd, from);
-  const id = JSON.stringify([target, fileTemplate]);
+  const dir = path.resolve(cwd, from);
+  const id = JSON.stringify([dir, fileTemplate]);
   let entry = cache.get(id);
   if (!entry) cache.set(id, (entry = { checked: -Infinity }));
   const now = Date.now();
   if (now - entry.checked >= FRESH) {
     entry.checked = now;
     try {
-      if (fs.statSync(target).isDirectory()) {
-        const source = (entry.source ??= new LocalSource({ dir: target, fileTemplate }));
-        const stamp = JSON.stringify([...source.stamps()]);
-        if (stamp !== entry.stamp || !entry.catalogs) {
-          source.refresh();
-          entry.catalogs = fromDirectory(source);
-          entry.stamp = stamp;
-        }
-      } else {
-        const stamp = stampOf(target);
-        if (stamp !== entry.stamp || !entry.catalogs) {
-          entry.catalogs = fromSchema(target);
-          entry.stamp = stamp;
-        }
+      if (!fs.statSync(dir).isDirectory()) throw new Error(`${dir} is not a folder of catalogs`);
+      const source = (entry.source ??= new LocalSource({ dir, fileTemplate }));
+      const stamp = JSON.stringify([...source.stamps()]);
+      if (stamp !== entry.stamp) {
+        source.refresh();
+        entry.catalogs = fromDirectory(source);
+        entry.stamp = stamp;
       }
       entry.error = undefined;
     } catch (error) {
@@ -98,6 +78,6 @@ export function readCatalogs(cwd: string, { from, fileTemplate }: CatalogOptions
       entry.stamp = undefined;
     }
   }
-  if (entry.error) throw entry.error;
-  return entry.catalogs!;
+  if (!entry.catalogs) throw entry.error;
+  return entry.catalogs;
 }

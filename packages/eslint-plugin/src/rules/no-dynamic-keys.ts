@@ -12,7 +12,11 @@ function composed(context: Context, input: Node, depth = 0): Node | undefined {
   const read = (n: Node) => composed(context, n, depth + 1);
   if (node.type === "ConditionalExpression") return read(node.consequent) ?? read(node.alternate);
   if (node.type === "LogicalExpression") return read(node.left) ?? read(node.right);
-  if (node.type === "TemplateLiteral") return node;
+  if (node.type === "TemplateLiteral")
+    // `${key}` is `key`.
+    return node.expressions.length === 1 && !node.quasis.some((q: Node) => q.value.raw)
+      ? read(node.expressions[0])
+      : node;
   if (node.type === "BinaryExpression" && node.operator === "+") return node;
   if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
     const { computed, property } = node.callee;
