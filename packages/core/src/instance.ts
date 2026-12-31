@@ -18,9 +18,10 @@
  * `pt-BR` → `pt`) in place for at least one active namespace; fallback-locale failures
  * never block. The switch waits for the namespaces active when it was called; one activated
  * while it is pending loads for the locale on screen, then for the target right after the
- * switch. A failed pair is remembered (no refetch on every switch)
- * until `setLocale()` targets its locale again or `load()` names its namespace. A switch
- * superseded by a later one, and every load of a locale that left the chain, is aborted.
+ * switch (a consumer's hold during the switch a plugin's `setup` started loads for the target
+ * alone, see `Core.h`). A failed pair is remembered (no refetch on every switch) until
+ * `setLocale()` targets its locale again or `load()` names its namespace. A switch superseded by
+ * a later one, and every load of a locale that left the chain, is aborted.
  * A parent's failed load (`pt` while switching to `pt-BR`) is reported only when the
  * locale's own load of that namespace failed too: a regional catalog published without
  * its parent is not a failure. A fallback locale's failure is always reported.
@@ -277,7 +278,9 @@ export interface Core {
    * A consumer holds namespace `ns`: it joins the active set and what the displayed
    * locale's chain lacks of it loads, WITHOUT asking its failed loads again — a binding holding
    * on every mount must not turn one failure into a refetch per mount (`load()` is the explicit
-   * retry). Counted before anything publishes. Returns the release (a second call of it does
+   * retry). While `g` is 1 it loads for the locale the instance is going to instead: the
+   * `locale` option is what the instance is leaving, and loads only if that switch fails (the
+   * switch's recovery), as a fallback or as a parent of the target (`en` of `en-GB`). Counted before anything publishes. Returns the release (a second call of it does
    * nothing): at no consumer left the namespace leaves the active set (the next `setLocale()`
    * does not load it); nothing is aborted or evicted.
    */
@@ -414,10 +417,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   o: I18nOptions & { namespaces?: { readonly [I in keyof NS]: NsName<NS[I]> } },
 ): I18n => {
   // Before anything runs: a failed creation leaves nothing behind.
-  // Read once: an option getter cannot hand the state a second answer.
-  const start = o.locale;
-  if (!canonicalize(start))
-    throw RangeError(__DEV__ ? `[${reporter()}] invalid locale "${start}"` : start);
+  /**
+   * The locale the instance is going to: the option (read once: an option getter cannot hand the
+   * state a second answer), then the latest switch's target, or the locale kept once it failed.
+   */
+  let to = o.locale;
+  if (!canonicalize(to)) throw RangeError(__DEV__ ? `[${reporter()}] invalid locale "${to}"` : to);
   // Configuration is immutable after creation: updating it by mutating what was passed is not
   // supported. Read as given, never written.
   const fb = o.fallbackLocale || 0;
@@ -663,7 +668,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     for (const l in cats[n])
       if (cats[n][l]) c0 = ing(c0, l, cats[n][l]!, n);
       else bad.set(l + K + n, ((cnt[n] |= 0), sf(l, n)));
-  S = st(0, 0, start, c0);
+  S = st(0, 0, to, c0);
 
   /**
    * `isReady`: a catalog of namespace `n` from the chain of the state's locale (the
@@ -1007,16 +1012,19 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       return Promise.resolve(RangeError(__DEV__ ? `[${reporter()}] invalid locale "${l}"` : l));
     // The last call is decided here, whenever its body runs.
     const my = ++seq;
+    to = l;
     const ch = chain(l);
     // The active set at the call: what this switch waits for (never rebuilt meanwhile).
     const ns = act();
     /**
-     * Aborts the loads of locales outside `l`'s chain. A drop runs user code, which may call
-     * `setLocale()`: from then on this call is stale and leaves the rest to the newer one.
+     * Aborts the loads of locales outside the chain of `to` (`l`, or the locale kept once `l`
+     * failed). A drop runs user code, which may call `setLocale()`: from then on this call is
+     * stale and leaves the rest to the newer one.
      */
     const prune = () =>
       fl.forEach(
-        (f, k) => my != seq || ch.some((x) => x[0] == k.split(K)[0]) || drop(k, f, undefined, f[1]),
+        (f, k) =>
+          my != seq || chain(to).some((x) => x[0] == k.split(K)[0]) || drop(k, f, undefined, f[1]),
       );
     // Every step of a switch that runs user code is checked against `seq` after it: a stale
     // call leaves the flights, the failure cache and the locale to the newer one. `destroy()`
@@ -1035,7 +1043,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         // payload brought: a pair it carries as `null` is the server's result, not a reason to
         // stay. A failure from anywhere else (the browser, an earlier payload) still is.
         if (ns.length && ns.every((n) => lost(n, l, ch) && p?.[n]?.[l] !== null)) {
-          ensure(S.locale, act());
+          ensure((to = S.locale), act());
+          // A hold may have started loads for `l` that this switch did not wait for (`Core.h`).
+          prune();
           return my == seq ? fv(l, ns[0]) : undefined;
         }
         // Loads of the old locale a load(ns) started meanwhile are obsolete now.
@@ -1134,7 +1144,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     b: bad,
     h: (n, a = 1) => {
       if (__DEV__) dec.delete(n);
-      void use(n, 0, 1);
+      // While a plugin's switch loads (`g`), `S.locale` is the option the instance is leaving:
+      // its catalog would be a wasted download.
+      void use(n, 0, 1, c.g ? to : S.locale);
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
     },

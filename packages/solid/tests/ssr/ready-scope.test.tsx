@@ -86,7 +86,26 @@ it("a server render waiting on its namespace ends when the instance is destroyed
   expect(html).toBe('<p data-hk="00000000">title</p>');
 });
 
-it("a server render's wait that i18n.ready ends leaves no listener on the instance", async () => {
+it("a server render whose plugin's switch fails waits for the `locale` option's catalog", async () => {
+  const l = manualLoader();
+  const { i18n } = make({
+    locale: "en",
+    timeZone: "UTC",
+    namespaces: ["shop"],
+    loader: l.load,
+    plugins: [{ name: "switch", setup: (i) => void i.setLocale("uk") }],
+  });
+
+  const page = server.page(i18n, "shop");
+  await tick();
+  await l.fail("uk:shop");
+  await l.answer("en:shop", { title: "Store" });
+
+  expect(await page).toBe('<p data-hk="00000000">Store</p>');
+  i18n.destroy();
+});
+
+it("a server render's wait follows a switch to the new locale and leaves no listener on the instance", async () => {
   const l = manualLoader();
   const { i18n } = make({
     locale: "en",
@@ -95,18 +114,20 @@ it("a server render's wait that i18n.ready ends leaves no listener on the instan
     loader: l.load,
   });
   await i18n.ready;
-  let live = 0;
+  const live = new Set<() => void>();
   const on = i18n.on;
   i18n.on = (f) => {
-    live++;
+    live.add(f);
     const off = on(f);
-    return () => (live--, off());
+    return () => (live.delete(f), off());
   };
   const page = server.page(i18n, "shop");
   await tick();
-  // A switch aborts en:shop, the flight the wait's i18n.ready covered; de:shop still loads.
+  // A switch aborts en:shop, the flight the wait's i18n.ready covered; de:shop then loads.
   void i18n.setLocale("de");
-  await page;
-  expect([live, l.requested.includes("de:shop")]).toEqual([0, true]);
+  await tick();
+  await l.answer("de:shop", { title: "Laden" });
+  expect(await page).toBe('<p data-hk="00000000">Laden</p>');
+  expect(live.size).toBe(0);
   i18n.destroy();
 });
