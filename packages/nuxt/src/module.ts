@@ -24,7 +24,7 @@ import type {
   LocaleObject,
 } from "./types";
 import { detectionTemplate } from "./locale-options";
-import { staticSite, type StaticNitro } from "./static-site";
+import { shellScript, staticSite, type StaticNitro } from "./static-site";
 import { setupTypes } from "./typegen";
 import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
@@ -806,14 +806,43 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // own included, and runs after theirs (Hookable runs a hook's functions in the order
     // registered).
     nuxt.hook("modules:done", () => {
-      // A static site: the root page's language, and the redirects no link leads to. Pages the
-      // server renders only (`ssr: false` writes the same empty page for every route).
-      if (!nuxt.options.dev && nuxt.options.ssr !== false && !domains)
+      // What only a server's middleware does otherwise (`static-site.ts`). With `domains` the
+      // host decides, and a static build stops.
+      const staticRouting = {
+        ...routing,
+        trailingSlash: options.trailingSlash,
+        localePrefixes,
+      };
+      const router = nuxt.options.router as { options?: { hashMode?: boolean } } | undefined;
+      if (domains) {
+        // nothing to add
+      } else if (nuxt.options.ssr === false) {
+        const { localeCookie } = routing;
+        const script = shellScript({
+          ...staticRouting,
+          // as the app writes it (`runtime/utils/cookie.ts`)
+          localeCookie: localeCookie && {
+            ...localeCookie,
+            secure: localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
+          },
+        });
+        // In hash mode every page is on the root path.
+        if (script && !router?.options?.hashMode)
+          addServerPlugin(
+            addTemplate({
+              filename: "comvi/first-visit.mjs",
+              write: true,
+              getContents: () =>
+                `export default (nitro) => nitro.hooks.hook("render:html", (html) => {\n` +
+                `  html.bodyAppend.push(${JSON.stringify(`<script>${script}</script>`)});\n});\n`,
+            }).dst,
+          );
+      } else if (!nuxt.options.dev)
         (nuxt as unknown as { hook(name: string, fn: (nitro: StaticNitro) => void): void }).hook(
           "nitro:init",
           (nitro) =>
             staticSite(nitro, {
-              routing: { ...routing, trailingSlash: options.trailingSlash, localePrefixes },
+              routing: staticRouting,
               unprefixed,
               pathnames: () => runtimeMap,
             }),

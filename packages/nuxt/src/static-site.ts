@@ -7,9 +7,13 @@
  * - the root page gets one inline script, which chooses the visitor's language as the server does
  *   for `/`.
  *
- * Nothing here is part of the app: a server build and the browser's bundle do not change.
+ * An app without server rendering (`ssr: false`) has one empty page for every URL, on a server too:
+ * there the script is part of that page and acts on the root path only (`shellScript`).
+ *
+ * Nothing here is part of the app: a server build with `ssr` and the browser's bundle do not
+ * change.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { functionSource } from "./locale-options";
 import {
@@ -17,6 +21,7 @@ import {
   compilePathnames,
   finishUrl,
   hasPrefixes,
+  incomingOp,
   pathOf,
   prefixUse,
   resolveAcceptLanguage,
@@ -44,6 +49,8 @@ interface Prerendered {
   route: string;
   fileName?: string;
   error?: unknown;
+  skip?: boolean;
+  contents?: string;
 }
 
 /** The slice of Nitro this module uses (`nitropack` is Nuxt's dependency). */
@@ -51,6 +58,7 @@ export interface StaticNitro {
   options: { static?: boolean; baseURL?: string; output: { publicDir: string } };
   hooks: {
     hook(name: "prerender:routes", fn: (routes: Set<string>) => void): unknown;
+    hook(name: "prerender:generate", fn: (route: Prerendered) => void): unknown;
     hook(name: "prerender:route", fn: (route: Prerendered) => void): unknown;
     hook(name: "prerender:done", fn: (r: { prerenderedRoutes: Prerendered[] }) => void): unknown;
   };
@@ -59,9 +67,13 @@ export interface StaticNitro {
 /** `/de/` and `/de` are one page. */
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/$/, "") : path);
 /** Nitro keeps its routes decoded, and a crawled link with `app.baseURL`; `undefined`: no page. */
-const pathOfRoute = ({ route, fileName, error }: Prerendered, base: string): string | undefined => {
-  if (error || !fileName?.endsWith(".html") || route.endsWith(".html")) return undefined;
-  const path = encodeURI(route).replace(/%25/g, "%");
+const pathOfRoute = (
+  { route, fileName, error, skip }: Prerendered,
+  base: string,
+): string | undefined => {
+  if (error || skip || !fileName?.endsWith(".html") || route.endsWith(".html")) return undefined;
+  // `decodeURI` keeps the escapes of a URL's delimiters (`%2F`), which are not escaped twice.
+  const path = encodeURI(route).replace(/%25(?=2[346BCF]|3[ABDF]|40)/gi, "%");
   return base && (path === base || path.startsWith(`${base}/`))
     ? path.slice(base.length) || "/"
     : path;
@@ -75,25 +87,53 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
   // The prerenderer reads this set while it runs (its crawler adds the links it finds).
   let routes: Set<string> | undefined;
   nitro.hooks.hook("prerender:routes", (set) => void (routes = set));
+  /** The routes added here → the page each must redirect to. */
+  const added = new Map<string, string>();
+  const { publicDir } = nitro.options.output;
   nitro.hooks.hook("prerender:route", (route) => {
     const path = pathOfRoute(route, base);
     const more = path && redirectsTo(path, options);
-    if (more) routes?.add(more);
+    if (!more || !routes) return;
+    const name = decodeURI(more);
+    // A file of the app's own `public/` answers there on a server too (copied before this runs).
+    if (
+      routes.has(more) ||
+      routes.has(name) ||
+      existsSync(join(publicDir, name, "index.html")) ||
+      existsSync(join(publicDir, `${bare(name)}.html`))
+    )
+      return;
+    added.set(bare(name), base + path);
+    routes.add(more);
+  });
+  // The app may answer such a route itself (a catch-all page, a middleware, a rule), with an error
+  // as well: then it is not written, as before, and does not fail the build.
+  nitro.hooks.hook("prerender:generate", (route) => {
+    const target = added.get(bare(route.route));
+    if (target === undefined || bare(refreshOf(route.contents ?? "") ?? "") === bare(target))
+      return;
+    route.skip = true;
+    delete route.error;
   });
 
   nitro.hooks.hook("prerender:done", ({ prerenderedRoutes }) => {
     const files = new Map<string, string>();
     for (const route of prerenderedRoutes) {
       const path = pathOfRoute(route, base);
-      if (path) files.set(bare(path), join(nitro.options.output.publicDir, route.fileName!));
+      if (path) files.set(bare(path), join(publicDir, route.fileName!));
     }
     const root = files.get("/");
     // Under `never` every locale's root is `/`.
     if (!root || !hasPrefixes(routing.localePrefix)) return;
-    // The languages a visitor can be sent to: those whose own root page is a file.
+    // The languages a visitor can be sent to: those whose own root is a page, not a redirect
+    // (of the app, perhaps back to `/`).
     const homes = routing.locales.flatMap((locale) => {
       const url = finishUrl(routing, "/", locale);
-      return files.has(bare(url)) ? [[locale, url === "/" ? "" : base + url] as const] : [];
+      if (url === "/") return [[locale, ""] as const];
+      const file = files.get(bare(url));
+      return file && refreshOf(readFileSync(file, "utf8")) === undefined
+        ? [[locale, base + url] as const]
+        : [];
     });
     const html = readFileSync(root, "utf8");
     const target = refreshOf(html);
@@ -112,12 +152,17 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
     const { localeCookie, defaultLocale } = routing;
     if (!localeCookie || prefixUse(routing.localePrefix, true) !== 0) return;
     const cookie = serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure);
+    const map = options.pathnames();
+    const compiled = map && compilePathnames(map, true);
     for (const [path, file] of files) {
-      if (splitLocalePrefix(path, routing.locales, routing.localePrefixes).locale !== defaultLocale)
-        continue;
-      const page = readFileSync(file, "utf8");
-      if (refreshOf(page) !== undefined)
-        writeFileSync(file, inHead(page, `document.cookie=${inline(cookie)}`));
+      const { locale, rest } = splitLocalePrefix(path, routing.locales, routing.localePrefixes);
+      if (locale !== defaultLocale) continue;
+      const page = compiled && resolvePath(compiled, rest, locale, options.unprefixed);
+      const own = (compiled && page && page.t === 0 && pathOf(compiled, page, locale)) || rest;
+      const html = readFileSync(file, "utf8");
+      // The module's redirect to the page's own URL, not another one of the app.
+      if (bare(refreshOf(html) ?? "") === bare(base + finishUrl(routing, own, locale)))
+        writeFileSync(file, inHead(html, `document.cookie=${inline(cookie)}`));
     }
   });
 }
@@ -148,7 +193,7 @@ export function redirectsTo(
   // The key's path may be another page's URL here: then it is no old address.
   const again = resolvePath(compiled, old, locale, unprefixed);
   if (!again || again.t !== 0 || pathOf(compiled, again, locale) !== bare(rest)) return undefined;
-  return finishUrl(routing, old, locale);
+  return finishUrl(routing, old, locale, { op: incomingOp(routing, named, locale) });
 }
 
 /** The target of a refresh page (`sendRedirect` of h3, Nuxt's `navigateTo`), else `undefined`. */
@@ -158,8 +203,7 @@ const refreshOf = (html: string): string | undefined =>
   )?.[1];
 
 /** A value or an expression inside an inline script: it cannot close the element. */
-const safe = (source: string) =>
-  source.replace(/<(?=\/script)/gi, "<\\").replace(/<!--/g, "<\\!--");
+const safe = (source: string) => source.replace(/<(?=\/script|!--)/gi, "\\x3C");
 const inline = (value: unknown) => safe(JSON.stringify(value));
 
 /**
@@ -183,6 +227,32 @@ function inHead(html: string, script: string): string {
 }
 
 /**
+ * The script of an app with `ssr: false`, in the one empty page it has for every URL. It runs
+ * before the app starts and gives the root path the URL of the visitor's locale, which the app
+ * then opens: no request, and nothing was drawn. Under `never` the URL names no locale: the
+ * script writes the cookie the app reads, on any path, as a server chooses there.
+ */
+export function shellScript(routing: StaticRouting): string | undefined {
+  const { localePrefix, localeCookie, localeDetection, locales } = routing;
+  const prefixes = hasPrefixes(localePrefix);
+  // Without prefixes the cookie is all the app can read.
+  if (!prefixes && !(localeCookie && localeDetection && localeDetection.order.includes("cookie")))
+    return undefined;
+  const homes = locales.map((locale) => {
+    const url = finishUrl(routing, "/", locale);
+    return [locale, url === "/" ? "" : url];
+  });
+  // `app.baseURL` as the running server has it: Nuxt's own script, just before this one.
+  const base = `const B=((window.__NUXT__||{}).config||{app:{}}).app.baseURL||"/",P=B.replace(/\\/+$/,"");`;
+  return visitScript(
+    routing,
+    Object.fromEntries(homes),
+    prefixes ? `${base}if(location.pathname.replace(/\\/$/,"")!==P)return;` : "",
+    `history.replaceState(history.state,"",P+U[l]+location.search+location.hash)`,
+  );
+}
+
+/**
  * The server's selection for `/` (`selectLocale` on a path without a locale), in the browser: the
  * sources of `localeDetection.order` a page can read, then the default locale. `header` is not
  * one of them. `homes`: each locale's root URL, `""` for the page the script is in.
@@ -197,6 +267,8 @@ function inHead(html: string, script: string): string {
 export function visitScript(
   { defaultLocale, localeCookie, localeDetection }: StaticRouting,
   homes: Record<string, string>,
+  start = "",
+  go = `location.replace(U[l]+location.search+location.hash);document.write("<plaintext hidden>")`,
 ): string | undefined {
   if (!localeDetection) return undefined;
   const { order, queryParam, resolveAcceptLanguage: custom } = localeDetection;
@@ -220,7 +292,9 @@ export function visitScript(
     serializeLocaleCookie(localeCookie, "x", localeCookie.secure).slice(name.length + 2);
   return [
     "(()=>{",
-    `if(/bot|crawl|spider|slurp|google-|googleother/i.test(navigator.userAgent))return;`,
+    // (not the phones named CUBOT)
+    `if(/(^|[^u])bot|crawl|spider|slurp|google-|googleother/i.test(navigator.userAgent))return;`,
+    start,
     `const U=${inline(homes)},D=${inline(defaultLocale)},L=Object.keys(U),ok=c=>L.includes(c)?c:"";let l="",a;`,
     localeCookie
       ? `const stored=c=>\`; \${document.cookie}; \`.includes(${inline(`; ${name}=`)}+encodeURIComponent(c)+"; ");`
@@ -229,7 +303,7 @@ export function visitScript(
     attributes
       ? `if(!stored(l))document.cookie=${inline(`${name}=`)}+encodeURIComponent(l)+${inline(attributes)};`
       : "",
-    `if(U[l]){location.replace(U[l]+location.search+location.hash);document.write("<plaintext hidden>")}`,
+    `if(U[l]){${go}}`,
     "})()",
   ].join("");
 }

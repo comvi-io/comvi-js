@@ -2,7 +2,7 @@
  * The fixture of `static-site.build.test.ts`: three locales, a translated page (`/pricing`) and a
  * translated page with a parameter (`/blog/[slug]`). The setup is chosen by the environment.
  */
-const always = process.env.STATIC_MODE === "always";
+const mode = (process.env.STATIC_MODE ?? "as-needed") as "as-needed" | "always" | "never";
 
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
@@ -10,6 +10,8 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   modules: ["../../../dist/module.mjs"],
   srcDir: "app/",
+  extends: process.env.STATIC_EDGE ? ["./edge"] : [],
+  ssr: !process.env.STATIC_SPA,
   buildDir: process.env.STATIC_DIR + "/.nuxt",
   nitro: { output: { dir: process.env.STATIC_DIR + "/.output" } },
   app: { baseURL: process.env.STATIC_BASE ?? "/" },
@@ -17,9 +19,9 @@ export default defineNuxtConfig({
     defaultLocale: "en",
     locales: ["en", "de", "pt-BR"],
     timeZone: "UTC",
-    localePrefix: always ? "always" : "as-needed",
+    localePrefix: mode,
     localePrefixes: { "pt-BR": "/br" },
-    trailingSlash: always ? true : undefined,
+    trailingSlash: mode === "always" ? true : undefined,
     catalogs: { dir: "locales" },
     pathnames: { "/pricing": { de: "/preise" }, "/blog/[slug]": { de: "/artikel/[slug]" } },
   },

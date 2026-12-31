@@ -813,7 +813,7 @@ Limits:
   one that a newer navigation overtakes before the redirect shows Nuxt's 404 page until the
   next navigation ends. Build links with `useLocalePath()` or `<NuxtLinkLocale>`.
 
-## Static sites
+## Static sites and `ssr: false`
 
 `nuxt generate` writes files, and no server answers a request. The module adds what the server
 would do:
@@ -826,17 +826,28 @@ would do:
   goes on to `/de/preise`. A page with a parameter has one for each address Nuxt generated.
 - **`/` under `localePrefix: "always"`** is such a page too. It goes to the default locale.
 
-`localeDetection: false` turns the script off. Four limits:
+What your app answers at such an address stays: a file in `public/`, a page, a redirect or an
+error.
+
+With `ssr: false` every URL has the same empty page, on a Node server and in a generated site. The
+script is in that page and acts on `/` only, before the app starts. Under `never` it acts on every
+URL, as a server does there, and only writes the cookie.
+
+`localeDetection: false` turns the script off. The limits:
 
 - The `header` source of `order` is skipped, because a page cannot read request headers. If
   `resolveAcceptLanguage` is your own function, it must not use variables from outside itself.
 - A Content Security Policy that blocks inline scripts blocks this one, and `/` stays in the
   default locale, as it does without JavaScript. Nuxt's own inline script needs the same
-  permission. The script changes only with your `comvi` options, so you can allow it by its hash,
-  which the browser prints in the console.
+  permission. You can allow the script by its hash, which the browser prints in the console. The
+  hash can change with your `comvi` options, `app.baseURL`, the languages you generate and the
+  version of `@comvi/nuxt`.
+- A page that goes on to another one drops the query and the hash. Only the script on `/` keeps
+  them.
 - An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).
-- Under `never` every language has the same `/`, so it stays in the default locale. With
-  `ssr: false` the module adds nothing.
+- Under `never` every language has the same `/`, so in a generated site with server rendering it
+  stays in the default locale.
+- With `domains` or the router's `hashMode` the module adds nothing.
 
 ## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 

@@ -9,7 +9,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ACCEPT_LANGUAGE_CASES } from "@comvi/test-utils/acceptLanguageTable";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { redirectsTo, staticSite, visitScript, type StaticRouting } from "../src/static-site";
+import {
+  redirectsTo,
+  shellScript,
+  staticSite,
+  visitScript,
+  type StaticRouting,
+} from "../src/static-site";
 import {
   finishUrl,
   normalizeRoutingOptions,
@@ -153,12 +159,19 @@ describe("the root page's script chooses the locale the server chooses for `/`",
 
   it("a crawler, no languages → it stays, and only a visitor's choice is recorded", () => {
     const script = visitScript(routingOf(), homesOf(routingOf()))!;
-    for (const userAgent of ["Mozilla/5.0 (compatible; Googlebot/2.1)", "Google-InspectionTool/1"])
+    for (const userAgent of [
+      "Mozilla/5.0 (compatible; Googlebot/2.1)",
+      "Google-InspectionTool/1",
+      "bot",
+    ])
       expect(visit(script, { languages: ["de"], userAgent })).toEqual({
         to: undefined,
         written: [],
       });
     expect(visit(script, { languages: undefined }).to).toBeUndefined();
+    // a phone whose maker is CUBOT
+    const userAgent = "Mozilla/5.0 (Linux; Android 12; CUBOT KINGKONG 7)";
+    expect(visit(script, { languages: ["de"], userAgent }).to).toBe("/de#top");
   });
 
   it("detection off, or by a header only → no script", () => {
@@ -168,12 +181,78 @@ describe("the root page's script chooses the locale the server chooses for `/`",
   });
 
   it("the matcher's source cannot close the script", () => {
-    const resolveAcceptLanguage = () => "</script><!--".slice(0, 0) || "de";
+    const resolveAcceptLanguage = () =>
+      /^<!--$/u.test("<!--") && "</script><!--".length === 13 ? "de" : "en";
     const routing = routingOf({ localeDetection: { resolveAcceptLanguage } });
     const script = visitScript(routing, homesOf(routing))!;
 
     expect(script).not.toMatch(/<\/script|<!--/i);
     expect(visit(script, { languages: ["en"] }).to).toBe("/de#top");
+  });
+});
+
+describe("an app without server rendering: the script in its one empty page", () => {
+  /** Where the address bar is when the app starts, and the cookie written. */
+  function open(
+    options: Options,
+    url: string,
+    { languages = ["de"], cookie = "" } = {},
+    base = "/",
+  ) {
+    const script = shellScript(routingOf(options));
+    if (script === undefined) return undefined;
+    const at = new URL(url, "https://app.test");
+    const written: string[] = [];
+    const document = {
+      get cookie() {
+        return cookie;
+      },
+      set cookie(value: string) {
+        written.push(value.split(";")[0]!);
+      },
+    };
+    let shown = url;
+    const history = { state: null, replaceState: (_: null, __: "", to: string) => (shown = to) };
+    new Function("navigator", "document", "location", "history", "window", script)(
+      { languages, userAgent: "" },
+      document,
+      at,
+      history,
+      { __NUXT__: { config: { app: { baseURL: base } } } },
+    );
+    return [shown, ...written];
+  }
+
+  it("the root path gets the URL of the visitor's locale, query and hash kept", () => {
+    expect(open({}, "/?a=1#x")).toEqual(["/de?a=1#x", "comvi_locale=de"]);
+    expect(open({}, "/", { languages: ["fr"] })).toEqual(["/", "comvi_locale=en"]);
+    expect(open({}, "/", { cookie: "comvi_locale=en" })).toEqual(["/"]);
+    expect(open({ localePrefix: "always", trailingSlash: true }, "/")).toEqual([
+      "/de/",
+      "comvi_locale=de",
+    ]);
+  });
+
+  it("any other path, which has the same page → nothing", () => {
+    for (const url of ["/pricing", "/en", "/de", "/de/"]) expect(open({}, url)).toEqual([url]);
+  });
+
+  it("the root is `app.baseURL` of the running server", () => {
+    expect(open({}, "/app/", {}, "/app/")).toEqual(["/app/de", "comvi_locale=de"]);
+    expect(open({}, "/app", {}, "/app/")).toEqual(["/app/de", "comvi_locale=de"]);
+    expect(open({}, "/", {}, "/app/")).toEqual(["/"]);
+    expect(open({}, "/app/app", {}, "/app/")).toEqual(["/app/app"]);
+  });
+
+  it("never: the cookie on any path, the URL stays; nothing the app cannot read", () => {
+    expect(open({ localePrefix: "never" }, "/pricing")).toEqual(["/pricing", "comvi_locale=de"]);
+    expect(open({ localePrefix: "never", localeCookie: false }, "/")).toBeUndefined();
+    const order = { order: ["accept-language" as const] };
+    expect(open({ localePrefix: "never", localeDetection: order }, "/")).toBeUndefined();
+  });
+
+  it("detection off → no script", () => {
+    expect(open({ localeDetection: false }, "/")).toBeUndefined();
   });
 });
 
@@ -207,6 +286,14 @@ describe("the address the server redirects to a generated page", () => {
     ["/unknown", undefined],
   ])("%s ← %s", (path, old) => expect(from(path)).toBe(old));
 
+  it("prefix-and-default: the default locale's old address under each of its URLs", () => {
+    const both = { localePrefix: "prefix-and-default" } as const;
+    expect(["/about-us", "/en/about-us"].map((path) => from(path, both))).toEqual([
+      "/about",
+      "/en/about",
+    ]);
+  });
+
   it("always: the root of the default locale ← /, once; an unprefixed path is none", () => {
     const always = { localePrefix: "always", trailingSlash: true } as const;
     expect(["/en/", "/de/", "/about-us", "/de/preise/"].map((path) => from(path, always))).toEqual([
@@ -228,6 +315,75 @@ describe("the files of a static site", () => {
   const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>x</title></head><body></body></html>`;
   const refresh = (url: string) =>
     `<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0; url=${url}"></head></html>`;
+
+  /**
+   * Nitro's prerender of `answers` (route → HTML, or an error's status): the routes the module
+   * adds, which are written and which fail the build. `publicFiles` are in place before it.
+   */
+  function prerender(answers: Record<string, string | number>, publicFiles: string[] = []) {
+    const publicDir = mkdtempSync(join(tmpdir(), "comvi-static-"));
+    dirs.push(publicDir);
+    for (const file of publicFiles) {
+      mkdirSync(dirname(join(publicDir, file)), { recursive: true });
+      writeFileSync(join(publicDir, file), "own");
+    }
+    const hooks: Record<string, (arg: unknown) => void> = {};
+    staticSite(
+      {
+        options: { static: true, output: { publicDir } },
+        hooks: { hook: (name: string, fn: never) => (hooks[name] = fn) },
+      } as never,
+      {
+        routing: routingOf(),
+        unprefixed: [],
+        pathnames: () => ({ "/pricing": { de: "/preise" } }),
+      },
+    );
+    const routes = new Set(["/de/preise"]);
+    hooks["prerender:routes"]!(routes);
+    const written: string[] = [];
+    const failed: string[] = [];
+    for (const route of routes) {
+      const answer = answers[route] ?? 404;
+      const entry = {
+        route,
+        fileName: `${route}/index.html`,
+        contents: typeof answer === "string" ? answer : "<!DOCTYPE html>error",
+        ...(typeof answer === "number" && { error: new Error(String(answer)) }),
+      } as { route: string; error?: Error; skip?: boolean };
+      hooks["prerender:generate"]!(entry);
+      if (entry.error) failed.push(route);
+      else if (!entry.skip) written.push(route);
+      hooks["prerender:route"]!(entry);
+    }
+    return { routes: [...routes], written, failed };
+  }
+
+  it("an added address is written only as the redirect to its page", () => {
+    const page = { "/de/preise": PAGE };
+    const both = ["/de/preise", "/de/pricing"];
+    expect(prerender({ ...page, "/de/pricing": refresh("/de/preise") })).toEqual({
+      routes: both,
+      written: both,
+      failed: [],
+    });
+    // the app answers it itself: an error, a page, a redirect elsewhere
+    for (const answer of [404, PAGE, refresh("/de/other")])
+      expect(prerender({ ...page, "/de/pricing": answer })).toEqual({
+        routes: both,
+        written: ["/de/preise"],
+        failed: [],
+      });
+    // a route of the app still fails
+    expect(prerender({ "/de/preise": 404 }).failed).toEqual(["/de/preise"]);
+  });
+
+  it.each(["de/pricing/index.html", "de/pricing.html"])(
+    "a file of the app's `public/` keeps its address: %s",
+    (file) => {
+      expect(prerender({ "/de/preise": PAGE }, [file]).routes).toEqual(["/de/preise"]);
+    },
+  );
 
   /** Nitro after its prerender wrote `files` (route → HTML); the files once the module is done. */
   function done(files: Record<string, string>, options: Options = {}, baseURL = "/") {
@@ -275,6 +431,7 @@ describe("the files of a static site", () => {
     ["the root is a redirect of the app", { "/": refresh("/start"), "/de": PAGE }, {}],
     ["always, to another page", { "/": refresh("/x"), "/en": PAGE, "/de": PAGE }, "always"],
     ["one language only", { "/": PAGE }, {}],
+    ["the other language's root redirects back", { "/": PAGE, "/de": refresh("/") }, {}],
     ["no root", { "/de": PAGE }, {}],
     ["never", { "/": PAGE }, "never"],
   ])("%s → no file changes", (_, files, mode) => {
@@ -295,8 +452,18 @@ describe("the files of a static site", () => {
   });
 
   it("as-needed: a refresh page under the default locale's prefix records the choice", () => {
-    const files = { "/": PAGE, "/de": PAGE, "/en/about": refresh("/about"), "/x": refresh("/y") };
+    const files = {
+      "/": PAGE,
+      "/de": PAGE,
+      "/en/about": refresh("/about"),
+      "/x": refresh("/y"),
+      // redirects of the app
+      "/en/old": refresh("/de/new"),
+      "/en/shop": refresh("https://shop.test/"),
+    };
     const read = done(files);
+    expect(read("/en/old")).toBe(files["/en/old"]);
+    expect(read("/en/shop")).toBe(files["/en/shop"]);
 
     expect(read("/en/about")).toContain(`<script>document.cookie="comvi_locale=en; Path=/;`);
     expect(read("/x")).toBe(files["/x"]);

@@ -284,10 +284,14 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
       cookie and goes to that locale's root. The `header` source cannot be read in a page. A
       crawler is told by its user agent: on a server it names no language.
     - `/` under `always`, and with `pathnames` a page's path of another locale
-      (`/de/about` → `/de/ueber-uns`), are written as a meta-refresh, as the server redirects them.
+      (`/de/about` → `/de/ueber-uns`), are written as a meta-refresh, which drops the query. Only
+      where the app has no answer of its own (a file in `public/`, a page, an error).
     - the default locale's prefixed URL (`en/about/index.html`) is a meta-refresh to `/about`
       (observed on Nuxt 3.7.0 and 4.6.2). It records the choice, or `/` would send the visitor
       back.
+    - with `ssr: false` every URL has one empty page, on a server too. It carries the script, which
+      acts on the root path and sets the URL with `history.replaceState()` before the app starts;
+      under `never` it writes the cookie on any path.
   - _later navigations_ in the same tab run in the browser: Nuxt's route middleware (cookie and
     query only, see the next item) and Next's routing provider record a landed navigation to
     another locale's prefixed URL as on a server. A Next app with `output: "export"` still checks

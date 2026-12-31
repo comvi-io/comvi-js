@@ -2,10 +2,11 @@
 /**
  * `nuxt generate` of `fixtures/static-site` against this package's `dist/`: the files a static
  * server answers with where the Node server's route middleware would redirect. `as-needed`, and
- * `always` with `app.baseURL` and `trailingSlash`.
+ * `always` with `app.baseURL` and `trailingSlash`; `edge`, an app that already answers some of
+ * these addresses itself; `spa`, an app with `ssr: false`.
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,12 @@ const nuxi = join(
 const cache = fileURLToPath(new URL("../node_modules/.cache", import.meta.url));
 mkdirSync(cache, { recursive: true });
 
-const SETUPS = { "as-needed": "/", always: "/site/" } as const;
+const SETUPS = {
+  "as-needed": {},
+  always: { STATIC_MODE: "always", STATIC_BASE: "/site/" },
+  edge: { STATIC_EDGE: "1" },
+  spa: { STATIC_SPA: "1" },
+} as const;
 type Setup = keyof typeof SETUPS;
 const dirs = new Map<Setup, string>();
 const publicOf = (setup: Setup) => join(dirs.get(setup)!, ".output/public");
@@ -40,8 +46,7 @@ beforeAll(async () => {
             ...process.env,
             NODE_ENV: "production",
             STATIC_DIR: dir,
-            STATIC_MODE: setup,
-            STATIC_BASE: SETUPS[setup],
+            ...SETUPS[setup],
           },
         });
         child.stdout.on("data", (chunk) => output.push(String(chunk)));
@@ -100,5 +105,36 @@ describe("`nuxt generate`, always, with a base and trailingSlash", () => {
   it("the old address of a translated page → a refresh page to it", () => {
     expect(read("always", "de/pricing")).toBe(refresh("/site/de/preise/"));
     expect(read("always", "de/blog/first")).toBe(refresh("/site/de/artikel/first/"));
+  });
+});
+
+describe("`nuxt generate` of an app that answers such an address itself", () => {
+  it("its catch-all page rejects the old address → no page there, and the build does not fail", () => {
+    expect(existsSync(join(publicOf("edge"), "de/pricing"))).toBe(false);
+    expect(read("edge", "de/preise")).toContain("<h1>de pricing</h1>");
+  });
+
+  it("its own file in `public/` stays", () => {
+    expect(read("edge", "de/blog/first")).toBe("<p>own page</p>\n");
+  });
+
+  it("a language whose root goes back to `/` is not offered", () => {
+    expect(read("edge", "br")).toBe(refresh("/"));
+    expect(read("edge", "")).toContain(`{"en":"","de":"/de"}`);
+  });
+
+  it("its own redirect under the default locale's prefix records nothing", () => {
+    expect(read("edge", "en/old")).toBe(refresh("/de/preise"));
+  });
+});
+
+describe("`nuxt generate` with `ssr: false`", () => {
+  it("the empty page of every route has the script once, after Nuxt's config and before the app", () => {
+    for (const file of ["index.html", "de/index.html", "200.html", "404.html"]) {
+      const html = readFileSync(join(publicOf("spa"), file), "utf8");
+      const script = html.indexOf("history.replaceState");
+      expect([file, html.split("history.replaceState").length]).toEqual([file, 2]);
+      expect(script).toBeGreaterThan(html.indexOf("window.__NUXT__.config="));
+    }
   });
 });
