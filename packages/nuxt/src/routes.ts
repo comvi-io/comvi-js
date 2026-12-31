@@ -987,8 +987,17 @@ function sourceSet(pages: NuxtPage[], state: GenerateState): NuxtPage[] {
 }
 
 /**
+ * Nuxt's own record for a `routeRules` redirect whose path no page answers: a page without a name
+ * on Nuxt's `component-stub`, so that a client navigation there finds a record. Nuxt redirects it
+ * before the module's middleware; it is no page of the app (a page has a name).
+ */
+const isRedirectStub = (page: NuxtPage): boolean =>
+  !page.name && /\/pages\/runtime\/component-stub\.\w+$/.test(page.file ?? "");
+
+/**
  * The route table for `always` and `as-needed` with a map, in place of `pages`'
- * contents; returns the effective map and the name table.
+ * contents; returns the effective map and the name table. Nuxt's redirect stubs stay as they are,
+ * outside the checks and the locales.
  */
 export function generateRoutes(
   pages: NuxtPage[],
@@ -996,7 +1005,11 @@ export function generateRoutes(
   state: GenerateState,
 ): { map: PathnamesMap; tables: RouteTables } {
   const { locales, defaultLocale, localePrefix } = o;
-  const input = sourceSet(pages, state);
+  const stubs = pages.filter(isRedirectStub);
+  const input = sourceSet(
+    pages.filter((page) => !isRedirectStub(page)),
+    state,
+  );
   checkLocalePages(input);
   state.sources = input;
   checkPrefixHeads(input, prefixHeads(o), localePrefix === "never");
@@ -1197,6 +1210,6 @@ export function generateRoutes(
     }
   };
   for (const [s, page] of clones) fix(s, page);
-  pages.splice(0, pages.length, ...out, ...clones.map(([, page]) => page));
+  pages.splice(0, pages.length, ...out, ...clones.map(([, page]) => page), ...stubs);
   return { map, tables };
 }

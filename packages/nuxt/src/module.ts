@@ -825,6 +825,18 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       path: resolve("./runtime/middleware/locale-params.global"),
       global: true,
     });
+    // Nuxt's `routeRules` redirects before the i18n middleware, as Nitro answers them before the
+    // page renders: a client navigation to a rule's path goes to the rule's own target, without a
+    // locale switch or a routing redirect first. Nuxt adds its middleware after `modules:done`, so
+    // this hook is registered at `ready`.
+    nuxt.hook("ready", () => {
+      nuxt.hook("app:resolve", ({ middleware }) => {
+        const indexOf = (name: string) => middleware.findIndex((m) => m.name === name);
+        const rules = indexOf("manifest-route-rule");
+        const own = indexOf("comvi");
+        if (own >= 0 && rules > own) middleware.splice(own, 0, ...middleware.splice(rules, 1));
+      });
+    });
     // As `validate` and `middleware` of `definePageMeta`: a composable works after an `await`.
     const transforms = nuxt.options.optimization?.asyncTransforms;
     if (transforms)
