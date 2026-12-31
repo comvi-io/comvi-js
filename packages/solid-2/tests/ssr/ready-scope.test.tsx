@@ -69,6 +69,15 @@ it("a server render waiting on its namespace ends when the instance is destroyed
   expect(html && markup(html)).toBe("<p>title</p>");
 });
 
+it("the flags of a render whose instance is destroyed are at rest", async () => {
+  const l = manualLoader();
+  const { i18n } = make({ locale: "en", timeZone: "UTC", messages: { en: {} }, loader: l.load });
+  const page = server.page(i18n, "account");
+  await tick();
+  i18n.destroy();
+  expect(markup(await page)).toBe("<p>unavailable</p>");
+});
+
 it("a render waiting on a load that a switch replaces follows the new one, and leaves no listener", async () => {
   const l = manualLoader();
   const { i18n } = make({

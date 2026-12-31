@@ -100,37 +100,70 @@ export const useCtx = (): Ctx => {
   return c;
 };
 
-/** A server's waits: per instance, a namespace to the promise its readers suspend on. */
-const waits = new WeakMap<I18n, Record<string, Promise<void>>>();
+/** A server's waits: per instance, a namespace to what resumes each of its readers. */
+const waits = new WeakMap<I18n, Record<string, Set<() => void>>>();
+/** Development: the locale changes ("from to") reported below, once each. */
+const moved = /* @__PURE__ */ new Set<string>();
 
 /**
- * One promise for every reader of `n`, resolved when its catalog is known. A switch publishes a
- * state with no load in flight before it starts the target's and another before it changes the
- * locale: what the current chain lacks is awaited through both. `i.ready` ends it on a
- * `destroy()`, which tells no listener, and on an aborted load nothing replaces; alone it would
- * also wait for unrelated loads.
+ * Resolves when no load of `n` is in flight, or with the reader's owner: a render that is over
+ * leaves nothing on the instance. A switch publishes states with no load of `n` before it starts
+ * the target's and before it changes the locale; a held namespace the current chain lacks is
+ * awaited through them, or a second pass would ask for the aborted catalog again. `i.ready` is
+ * here for a `destroy()`, which tells no listener.
  */
 const landed = (i: I18n, n: string): Promise<void> => {
   const x = core(i);
   let m = waits.get(i);
-  if (!m) waits.set(i, (m = N<Promise<void>>()));
-  return (m[n] ||= new Promise<void>((y) => {
+  if (!m) waits.set(i, (m = N<Set<() => void>>()));
+  let r = m[n];
+  if (!r) {
+    r = m[n] = new Set();
+    const l = i.locale;
+    const busy = () => x.w(x.s(), n, !x.k[n]);
     const end = () => {
       off();
       delete m[n];
-      y();
+      if (__DEV__ && i.locale != l && !moved.has(l + " " + i.locale)) {
+        moved.add(l + " " + i.locale);
+        console.warn(
+          `[${named(B)}] the locale changed from "${l}" to "${i.locale}" while a server render was waiting: what it had already rendered stays in "${l}". Set the locale before the render, on an instance made for the request`,
+        );
+      }
+      r!.forEach((y) => y());
     };
-    const off = i.on(() => x.w(x.s(), n) || end());
-    const follow = (): unknown => (loading(x.s(), n) ? i.ready.then(follow) : end());
+    const off = i.on(() => busy() || end());
+    const follow = (): unknown =>
+      m[n] == r && (busy() && x.s().ld.length ? i.ready.then(follow) : end());
     void i.ready.then(follow);
-  }));
+  }
+  return new Promise<void>((y) => {
+    r.add(y);
+    onCleanup(() => (r.delete(y), y()));
+  });
 };
 
-/** On a server, suspends the reader until a load of `n` in flight has landed. */
+/** On a server, suspends the reader while a load of `n` is in flight. */
 const wait = (i: I18n, n: string): void => {
   if (isServer && (waits.get(i)?.[n] || loading(core(i).s(), n)))
     throw new NotReadyError(landed(i, n));
 };
+/**
+ * Holds a stream's first flush until the namespaces `a()` land, so the document has their text
+ * and `handover()` their catalogs. Nobody reads the memo. It takes a hydration key, so both sides
+ * create it.
+ */
+const defer = (i: I18n, a: () => string[]) =>
+  createMemo<unknown>(
+    () => {
+      const m = isServer ? a().filter((n) => loading(core(i).s(), n)) : [];
+      return m.length ? Promise.all(m.map((n) => landed(i, n))).then(() => {}) : undefined;
+    },
+    { deferStream: true },
+  );
+/** The namespace of a `t()` or `has()` call: an own `ns` of its options, as in the core. */
+const nsOf = (o: object | undefined, n: string): string =>
+  (isServer && o && Object.hasOwn(o, "ns") && (o as { ns?: string }).ns) || n;
 
 /** Instances whose subtree has painted: `loading` gates the first paint only. */
 const painted = new WeakSet<I18n>();
@@ -327,6 +360,8 @@ export const read = (p: Record<string, any>, n?: string): Element => {
   const [i, s] = useCtx();
   const x = core(i);
   let ns: string;
+  // The hook that made a bound `<T>` defers for it.
+  if (!n) defer(i, () => [p.ns || "default"]);
   // Solid has no reconciler: a render makes new nodes, so a state that cannot change this message
   // (a hold, another namespace's load) must not re-render it, or a link or a nested component
   // would be replaced under the user. What the message reads: the locale, its namespace's
@@ -415,8 +450,8 @@ export const useI18n: {
   // production core (a dev server that processes the binding and leaves the core external).
   if (__DEV__) x.p?.(n);
   // Once released, `isFetching` is a load in flight only: no hold of this one will load `n`, so a
-  // result kept after the cleanup is not loading forever.
-  let u = 0;
+  // result kept after the cleanup is not loading forever. On a server the hold has started it.
+  let u: unknown = isServer;
   // The flags' namespaces: `ns`, or with no argument `default` (what its `t` reads) and the
   // `namespaces` option's (duplicates change nothing in `every` / `some`).
   const a = [n, ...((ns === undefined && x.o.namespaces) || [])];
@@ -426,22 +461,13 @@ export const useI18n: {
   // "unavailable", no `missing_key`.
   const isReady = () => (all(), a.every((m) => x.r(s(), m)));
   if (isServer) onCleanup(x.h(n));
-  // Holds a stream's first flush until the namespaces land, so the document has their text and
-  // `handover()` their catalogs. Nobody reads it. It and `onSettled` take a hydration key each,
-  // so both sides create both.
-  createMemo<unknown>(
-    () => {
-      const m = isServer ? a.filter((m) => loading(x.s(), m)) : [];
-      return m.length ? Promise.all(m.map((m) => landed(i, m))).then(() => {}) : undefined;
-    },
-    { deferStream: true },
-  );
+  defer(i, () => a);
   const has = x.has(s, n);
   onCleanup(() => (u = 1));
   onSettled(() => x.h(n));
   return {
     t: ((k: string, p?: Record<string, unknown>) => (
-      wait(i, (p?.ns as string) || n),
+      wait(i, nsOf(p, n)),
       x.tr(s(), k, p, n)
     )) as UseI18n<NS>["t"],
     T: (Ts[n] ||= bound(n)) as BoundT<NS>,
@@ -452,7 +478,7 @@ export const useI18n: {
     isFetching,
     isFallback: () => (all(), a.some((m) => x.r(s(), m) > 1)),
     setLocale: i.setLocale,
-    has: ((k, o) => (wait(i, o?.ns || n), has(k, o))) as I18n["has"],
+    has: ((k, o) => (wait(i, nsOf(o, n)), has(k, o))) as I18n["has"],
     i18n: i,
   };
 };

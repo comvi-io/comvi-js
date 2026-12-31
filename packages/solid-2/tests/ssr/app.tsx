@@ -155,6 +155,29 @@ export const Below = (p: { i18n: I18n }) => (
 
 /** A `<T>` that holds nothing, alone. */
 export const Passive = () => <T i18nKey="title" ns="shop" />;
+export const PassiveAbove = (p: { i18n: I18n }) => (
+  <I18nProvider i18n={p.i18n}>
+    <Loading fallback={<em>waiting</em>}>
+      <Passive />
+    </Loading>
+  </I18nProvider>
+);
+export const PassiveBelow = (p: { i18n: I18n }) => (
+  <Loading fallback={<em>waiting</em>}>
+    <I18nProvider i18n={p.i18n}>
+      <Passive />
+    </I18nProvider>
+  </Loading>
+);
+/** A namespace named in the options only, which no hook here covers. */
+const Other = () => <p>{useI18n("default").t("title", { ns: "shop" }) as string}</p>;
+export const OptionAbove = (p: { i18n: I18n }) => (
+  <I18nProvider i18n={p.i18n}>
+    <Loading fallback={<em>waiting</em>}>
+      <Other />
+    </Loading>
+  </I18nProvider>
+);
 
 /** The same `<T>` before the boundary: nothing has asked for its namespace when it renders. */
 export const Leading = () => (
@@ -169,4 +192,41 @@ export const Leading = () => (
 export const Held = () => {
   useI18n("shop");
   return <Leading />;
+};
+
+/** A namespace the hook does not hold, read through the `ns` option beside its holder. */
+export const Option = () => {
+  const { t, has } = useI18n();
+  return (
+    <main>
+      <Shop />
+      <p>{t("title", { ns: "shop" }) as string}</p>
+      <p>{has("title", { ns: "shop" }) ? "has it" : "has it not"}</p>
+    </main>
+  );
+};
+/** `t` and `has` given an options object that only inherits `ns`: the core ignores it. */
+export const Inherited = () => {
+  const { t, has } = useI18n("shop");
+  const o = Object.create({ ns: "other" }) as { ns?: string };
+  return (
+    <p>
+      {t("title", o) as string}|{has("title", o) ? "has it" : "has it not"}
+    </p>
+  );
+};
+export const Fetching = () => <p>{useI18n("shop").isFetching() ? "busy" : "idle"}</p>;
+export const Fallback = () => <p>{useI18n("shop").isFallback() ? "fallback" : "own"}</p>;
+/** The configured namespaces' flags in the JSX, the provider above the boundary. */
+export const Flags = (p: { i18n: I18n }) => (
+  <I18nProvider i18n={p.i18n}>
+    <Loading fallback={<em>waiting</em>}>
+      <Global />
+    </Loading>
+  </I18nProvider>
+);
+/** Keeps `o` reachable for as long as the render is. */
+export const Keeps = (p: { o: object }) => {
+  const { t } = useI18n("shop");
+  return <p title={p.o ? "o" : ""}>{[t("title") as string, p.o ? "" : "!"]}</p>;
 };

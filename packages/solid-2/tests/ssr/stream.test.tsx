@@ -3,19 +3,25 @@
  * leaves behind on its instance.
  */
 import { hydrate } from "@solidjs/web";
-import { beforeAll, describe, expect, it } from "vitest";
-import { createI18n, handover } from "../../src";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createI18n, handover, type I18nOptions } from "../../src";
 import { collect, make, manualLoader, markup, received, tick } from "../helpers";
-import { Provide, Split } from "./app";
+import { Leading, Provide, Split } from "./app";
 
 let server: typeof import("./render.server");
 beforeAll(async () => {
   server = await import("./render.server");
 }, 30_000);
 
-const request = (locale = "en") => {
+const request = (locale = "en", o: Partial<I18nOptions> = {}) => {
   const l = manualLoader();
-  const { i18n } = make({ locale, timeZone: "UTC", messages: { [locale]: {} }, loader: l.load });
+  const { i18n } = make({
+    locale,
+    timeZone: "UTC",
+    messages: { [locale]: {} },
+    loader: l.load,
+    ...o,
+  });
   return { l, i18n };
 };
 const json = <V,>(v: V): V => JSON.parse(JSON.stringify(v));
@@ -102,6 +108,164 @@ describe("a piped stream", () => {
     expect(markup(chunks.join(""))).toBe("<p>has it</p>");
   });
 
+  it("a <T> before the boundary that nothing holds keeps its key, in the html and after the hydration", async () => {
+    const { l, i18n: s } = request();
+    const { chunks, done } = server.piped(s, "leading");
+    await tick();
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("<main>title<p>Store</p></main>");
+    const i18n = createI18n(json(handover(s)));
+    const { container, complaints } = received(chunks.join(""));
+    const dispose = hydrate(
+      () => (
+        <Provide i18n={i18n}>
+          <Leading />
+        </Provide>
+      ),
+      container,
+    );
+    await tick();
+    expect([container.textContent, complaints]).toEqual(["titleStore", []]);
+    dispose();
+  });
+
+  it("t() and has() with an `ns` option wait for that namespace", async () => {
+    const { l, i18n } = request();
+    const { chunks, done } = server.piped(i18n, "option");
+    await tick();
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("<main><p>Store</p><p>Store</p><p>has it</p></main>");
+  });
+
+  it("an inherited `ns` in the options is ignored, as in the core", async () => {
+    const { l, i18n } = request();
+    const { chunks, done } = server.piped(i18n, "inherited");
+    await tick();
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("<p>Store|has it</p>");
+  });
+
+  it("isFetching alone waits", async () => {
+    const { l, i18n } = request();
+    const { chunks, done } = server.piped(i18n, "fetching");
+    await tick();
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("<p>idle</p>");
+  });
+
+  it("isFallback alone waits", async () => {
+    const { l, i18n } = request("de", { fallbackLocale: "en", messages: { de: {}, en: {} } });
+    const { chunks, done } = server.piped(i18n, "fallback");
+    await tick();
+    await l.fail("de:shop");
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("<p>fallback</p>");
+  });
+
+  it("a <T> that holds nothing waits for a configured namespace the instance loads", async () => {
+    const { l, i18n } = request("en", { namespaces: ["default", "shop"] });
+    const { chunks, done } = server.piped(i18n, "passive");
+    await tick();
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(markup(chunks.join(""))).toBe("Store");
+  });
+
+  it.each(["passiveAbove", "passiveBelow"])(
+    "%s: a <T> that holds nothing holds the first flush",
+    async (view) => {
+      const { l, i18n } = request("en", { namespaces: ["default", "shop"] });
+      const { chunks, done } = server.piped(i18n, view);
+      await tick();
+      await tick();
+      expect(chunks).toEqual([]);
+      await l.answer("en:shop", { title: "Store" });
+      await done;
+      expect(markup(chunks.join(""))).toBe("Store");
+    },
+  );
+
+  it("t() with an `ns` no hook covers does not: the fallback goes first, the text later", async () => {
+    const { l, i18n } = request("en", { namespaces: ["default", "shop"] });
+    const { chunks, done } = server.piped(i18n, "optionAbove");
+    await tick();
+    await tick();
+    expect([chunks.length, markup(chunks.join("")).includes("<em>waiting</em>")]).toEqual([
+      1,
+      true,
+    ]);
+    await l.answer("en:shop", { title: "Store" });
+    await done;
+    expect(chunks.join("")).toContain("Store");
+  });
+
+  it("useI18n() holds the first flush for every configured namespace", async () => {
+    const { l, i18n } = request("en", {
+      namespaces: ["default", "nav"],
+      messages: { en: { hi: "Hi" } },
+    });
+    const { chunks, done } = server.piped(i18n, "flags");
+    await tick();
+    await tick();
+    expect([l.requested, chunks]).toEqual([["en:nav"], []]);
+    await l.answer("en:nav");
+    await done;
+    expect(markup(chunks.join(""))).toBe("<p>Hi</p>");
+  });
+
+  it("a switch to a cached namespace: one request per catalog, and the stream ends with the switch", async () => {
+    const { l, i18n } = request("en", { catalogs: { shop: { de: { title: "Laden" } } } });
+    const { chunks, done } = server.piped(i18n, "shop");
+    await tick();
+    void i18n.setLocale("de");
+    await tick();
+    await tick();
+    expect([l.requested, chunks]).toEqual([["en:shop", "de:default"], []]);
+    await l.answer("de:default");
+    await done;
+    expect([markup(chunks.join("")), l.requested]).toEqual([
+      "<p>Laden</p>",
+      ["en:shop", "de:default"],
+    ]);
+  });
+
+  it("a wait does not outlast its namespace for a prefetch that is still in flight", async () => {
+    const { i18n, l } = request("en", {
+      fallbackLocale: "fr",
+      messages: { en: {}, de: {}, fr: {} },
+      catalogs: { shop: { fr: { title: "Magasin" } } },
+    });
+    void i18n.load("help");
+    void i18n.load("shop");
+    const { chunks, done } = server.piped(i18n, "passive");
+    await tick();
+    void i18n.setLocale("de");
+    await done;
+    expect([markup(chunks.join("")), l.requested.includes("fr:help")]).toEqual(["Magasin", true]);
+    i18n.destroy();
+  });
+
+  it("development: a locale that changes while a render waits is reported once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let k = 0; k < 2; k++) {
+      const { l, i18n } = request("en");
+      const { done } = server.piped(i18n, "shop");
+      await tick();
+      void i18n.setLocale("es");
+      await l.answer("es:default");
+      await l.answer("es:shop", { title: "Tienda" });
+      await done;
+    }
+    expect(warn.mock.calls.map((c) => c[0]).filter((m) => /locale changed/.test(m))).toEqual([
+      '[@comvi/solid-2] the locale changed from "en" to "es" while a server render was waiting: what it had already rendered stays in "en". Set the locale before the render, on an instance made for the request',
+    ]);
+  });
+
   it("a load nobody holds, aborted by a switch, ends the wait of a <T> that reads it", async () => {
     const { l, i18n } = request();
     void i18n.load("shop");
@@ -171,6 +335,29 @@ describe("after a render", () => {
     void i18n.setLocale("de");
     expect(l.requested).toEqual(["de:default"]);
     i18n.destroy();
+  });
+
+  it("an aborted one leaves nothing on a shared instance another render still waits on", async () => {
+    const { l, i18n } = request();
+    const live = server.piped(i18n, "shop");
+    const refs = await (async () => {
+      const out: WeakRef<object>[] = [];
+      for (let k = 0; k < 5; k++) {
+        const o = {};
+        const { abort } = server.piped(i18n, "keeps", o);
+        await tick();
+        abort();
+        out.push(new WeakRef(o));
+      }
+      return out;
+    })();
+    // Solid itself keeps the last render's context until the next one.
+    server.sync(createI18n({ locale: "en", messages: { en: { hi: "x" } } }), "node");
+    await collect();
+    expect(refs.map((r) => r.deref())).toEqual(Array(5).fill(undefined));
+    await l.answer("en:shop", { title: "Store" });
+    await live.done;
+    expect(markup(live.chunks.join(""))).toBe("<p>Store</p>");
   });
 
   it("the cached bound <T> keeps nothing of the request that made it", async () => {

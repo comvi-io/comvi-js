@@ -6,21 +6,30 @@ import { I18nProvider, type I18n } from "../../src";
 import {
   Above,
   Account,
-  Below,
   Ago,
   Bare,
+  Below,
   Empty,
+  Fallback,
+  Fetching,
+  Flags,
   Forged,
   Global,
   Has,
   Held,
+  Inherited,
+  Keeps,
   Keyed,
   Leading,
   Leak,
   Lines,
   Node,
+  Option,
+  OptionAbove,
   Page,
   Passive,
+  PassiveAbove,
+  PassiveBelow,
   Pair,
   Price,
   Provide,
@@ -34,8 +43,11 @@ const views: Record<string, (q: Record<string, string>) => JSX.Element> = {
   ago: () => <Ago />,
   bare: (q) => <Bare name={q.name!} />,
   empty: () => <Empty />,
+  fallback: () => <Fallback />,
+  fetching: () => <Fetching />,
   forged: () => <Forged />,
   global: () => <Global />,
+  inherited: () => <Inherited />,
   keyed: () => <Keyed />,
   has: () => <Has />,
   held: () => <Held />,
@@ -43,6 +55,7 @@ const views: Record<string, (q: Record<string, string>) => JSX.Element> = {
   leak: () => <Leak />,
   lines: (q) => <Lines k={q.k!} />,
   node: () => <Node />,
+  option: () => <Option />,
   passive: () => <Passive />,
   price: () => <Price />,
   shop: () => <Shop />,
@@ -77,7 +90,11 @@ export const noBoundary = async (i18n: I18n, view: string): Promise<string> =>
 const pages: Record<string, (p: { i18n: I18n }) => JSX.Element> = {
   above: Above,
   below: Below,
+  flags: Flags,
+  optionAbove: OptionAbove,
   pair: Pair,
+  passiveAbove: PassiveAbove,
+  passiveBelow: PassiveBelow,
   swap: (p) => (
     <Provide i18n={p.i18n}>
       <Loading fallback={<em>waiting</em>}>
@@ -88,13 +105,21 @@ const pages: Record<string, (p: { i18n: I18n }) => JSX.Element> = {
 };
 
 /** A piped stream, as a Node server writes one: its chunks as they are flushed, and an abort. */
-export const piped = (i18n: I18n, view: string) => {
+export const piped = (i18n: I18n, view: string, keeps?: object) => {
   const Whole = pages[view];
   const chunks: string[] = [];
   let close = () => {};
   const done = new Promise<void>((end) =>
     renderToStream(() =>
-      Whole ? <Whole i18n={i18n} /> : <Provide i18n={i18n}>{views[view]!({})}</Provide>,
+      keeps ? (
+        <Provide i18n={i18n}>
+          <Keeps o={keeps} />
+        </Provide>
+      ) : Whole ? (
+        <Whole i18n={i18n} />
+      ) : (
+        <Provide i18n={i18n}>{views[view]!({})}</Provide>
+      ),
     ).pipe({
       write: (chunk: string) => void chunks.push(chunk),
       end,
