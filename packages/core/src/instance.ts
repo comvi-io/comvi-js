@@ -1176,6 +1176,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     mf = f;
     pub();
   });
+  // Development, in a browser: where the script a dev server serves (typegen's `hot.ts`) finds the
+  // instances of the page, to put a saved catalog in place. `s`: the slots, the failed pairs.
+  if (__DEV__ && typeof window != "undefined") {
+    const w = window as { __COMVI_DEV__?: Set<unknown> };
+    const e = { v: 1, i: i18n, s: () => ({ c: S.c, b: [...bad.keys()] }) };
+    (w.__COMVI_DEV__ ||= new Set()).add(e);
+    downs.push(() => void w.__COMVI_DEV__?.delete(e));
+  }
   for (const p of o.plugins || [])
     try {
       downs.push(p.setup(i18n));

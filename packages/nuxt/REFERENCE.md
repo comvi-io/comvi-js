@@ -67,7 +67,9 @@ catalog (`en.json` and `default/en.json`, or `pt-br.json` and `pt_BR.json`); whe
 namespace name contains `:`, or a path contains `#` or `?`; and when `comvi.namespaces` names a
 namespace that no file has (inline `comvi.messages` count as `default`). Under `nuxt prepare`, a
 directory that does not exist yet is a warning, and the map is empty. In `nuxt dev` a catalog you
-add or delete is picked up without a restart; an edit reloads like any other import.
+add or delete is picked up without a restart. An edit is put on the open page in place, without a
+reload; the page reloads when it has messages that are not in these files, such as inline
+`comvi.messages` or ones a loader of your own returns.
 
 ```json title="locales/en.json"
 { "home": { "title": "Hello, {name}!" } }

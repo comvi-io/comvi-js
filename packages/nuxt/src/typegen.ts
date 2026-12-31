@@ -17,7 +17,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Nuxt } from "@nuxt/schema";
-import { generate, watch, type GenerateMessage, type Watcher } from "@comvi/typegen";
+import { generateFiles, watchFiles, type GenerateMessage, type Watcher } from "@comvi/typegen";
 import type { NuxtI18nTypes } from "./types";
 
 const PREFIX = "[@comvi/nuxt]";
@@ -65,7 +65,7 @@ export function setupTypes(nuxt: Nuxt, types: NuxtI18nTypes, defaultLocale: stri
     if (nuxt.options.dev) {
       // One watcher per Nuxt instance; a restarted dev server closes this one first.
       try {
-        watcher ??= watch(settings);
+        watcher ??= watchFiles(settings);
       } catch (error) {
         // A settings error (`augment`, `fileTemplate`, no declared Comvi package): dev
         // reports it and goes on, and Nuxt still writes its own tsconfigs.
@@ -74,7 +74,7 @@ export function setupTypes(nuxt: Nuxt, types: NuxtI18nTypes, defaultLocale: stri
       }
       return watcher.ready;
     }
-    return (run ??= generate(settings).then(
+    return (run ??= generateFiles(settings).then(
       () => {},
       (error: unknown) => {
         const failure = Object.assign(

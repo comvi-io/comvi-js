@@ -208,15 +208,32 @@ function localSource(ctx: Context, from: string): LocalSource {
   });
 }
 
+/** What opens the platform source; a wrapper that reads files only leaves it out of its bundle. */
+type OpenPlatform = (options: PlatformSourceOptions) => PlatformSource;
+const openPlatform: OpenPlatform = (options) => new PlatformSource(options);
+
+/** The options of the wrappers that read files only (`@comvi/nuxt`). */
+type FromFiles<T extends { from: From }> = Omit<T, "from"> & { from: string };
+
 /**
  * Generates the declaration file once. Throws on a broken catalog file, an unreachable
  * platform or a schema the declarations cannot express; the file on disk is then left
  * as it was.
  */
-export async function generate(options: GenerateOptions): Promise<GenerateResult> {
+export const generate = (options: GenerateOptions): Promise<GenerateResult> =>
+  generateFrom(options, openPlatform);
+
+/** `generate()` from files, without the platform's client in the bundle. */
+export const generateFiles = (options: FromFiles<GenerateOptions>): Promise<GenerateResult> =>
+  generateFrom(options);
+
+async function generateFrom(
+  options: GenerateOptions,
+  open?: OpenPlatform,
+): Promise<GenerateResult> {
   const ctx = context(options);
   if (isPlatform(options.from)) {
-    const schema = await new PlatformSource(options.from.platform).schema();
+    const schema = await open!(options.from.platform).schema();
     return finish(ctx, schema, []);
   }
   const file = path.resolve(ctx.root, options.from);
@@ -337,7 +354,12 @@ function release(lock: string, token: string): void {
  * throws after start: a failed run is reported through `onMessage` and the file on disk
  * stays as it was.
  */
-export function watch(options: WatchOptions): Watcher {
+export const watch = (options: WatchOptions): Watcher => watchFrom(options, openPlatform);
+
+/** `watch()` of files, without the platform's client in the bundle. */
+export const watchFiles = (options: FromFiles<WatchOptions>): Watcher => watchFrom(options);
+
+function watchFrom(options: WatchOptions, open?: OpenPlatform): Watcher {
   const ctx = context(options);
   const debounceMs = options.debounceMs ?? 100;
   const stats = { runs: 0, readFiles: 0, parsedFiles: 0, writes: 0 };
@@ -353,7 +375,7 @@ export function watch(options: WatchOptions): Watcher {
   let lastError: string | undefined;
   let fatal: string | undefined;
 
-  const platform = isPlatform(options.from) ? new PlatformSource(options.from.platform) : undefined;
+  const platform = isPlatform(options.from) ? open!(options.from.platform) : undefined;
   const schemaFile =
     typeof options.from === "string" && isSchemaFile(path.resolve(ctx.root, options.from))
       ? path.resolve(ctx.root, options.from)

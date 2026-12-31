@@ -24,6 +24,7 @@ import type {
   LocaleObject,
 } from "./types";
 import { detectionTemplate } from "./locale-options";
+import { setupHot } from "./hot";
 import { setupTypes } from "./typegen";
 import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
@@ -346,8 +347,10 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         throw new Error(
           `[@comvi/nuxt] comvi.namespaces: ${unknown.join(", ")} not in ${catalogs.dir}, which has ${[...have].join(", ")}`,
         );
-      // `nuxt dev`: a catalog added or removed is a new map (an edit is Vite's own update).
+      // `nuxt dev`: an edit is put in place in the open page (`hot.ts`); a catalog added or
+      // removed is a new map.
       if (nuxt.options.dev) {
+        setupHot(catalogs, options.catalogs!.fileTemplate, !options.types);
         // Nitro's `#comvi/options` is generated again when Nitro rebuilds, which a new file
         // does not start: the module asks for it, as Nuxt does for its own templates.
         type Reload = { hooks: { callHook(name: "rollup:reload"): Promise<unknown> } };

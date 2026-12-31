@@ -104,9 +104,26 @@ A call that leaves out `name` is an error too.
 
 ## Editing a catalog on the dev server
 
-On `vite dev`, once a server render has imported a catalog through Vite, saving a catalog reloads
-the page, so a server-rendered page shows the edit. In an app rendered only in the browser, Vite
-handles the edit as it handles any other module.
+On `vite dev`, saving a catalog puts the new texts on the open page in place: no reload, and what a
+visitor typed into a form stays. The next server render has the edit too. A key you remove from the
+file becomes a missing key. A file that does not parse changes nothing on the page until you repair
+it, and neither does a catalog the page has not loaded.
+
+The page reloads instead when the plugin cannot tell that the page has exactly what is in your
+files:
+
+- the loader changes the messages, merges files, or reads some of them from elsewhere, such as the
+  CDN;
+- the page has catalogs from outside `from`, such as inline messages;
+- the page runs the production build of `@comvi/core`, or one older than this feature;
+- a web worker imports the catalog, or two files hold the same locale and namespace.
+
+A catalog you add or delete reloads the page once a server render has imported a catalog; in an app
+rendered only in the browser Vite handles it. In that app Vite also handles an edit of a catalog
+your own code accepts with `import.meta.hot.accept()`.
+
+Text that is not read again when the messages change keeps its old wording until you reload: a
+`t()` call at the top level of a module, or code that reads the imported JSON itself.
 
 ## Server renders on the dev server
 

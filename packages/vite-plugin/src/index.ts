@@ -24,7 +24,15 @@ import fs from "node:fs";
 import path from "node:path";
 import * as vite from "vite";
 import type { Plugin } from "vite";
-import { generate, watch, LocalSource, type GenerateMessage, type Watcher } from "@comvi/typegen";
+import {
+  catalogHot,
+  generate,
+  once,
+  watch,
+  LocalSource,
+  type GenerateMessage,
+  type Watcher,
+} from "@comvi/typegen";
 
 export interface ComviTypesOptions {
   /**
@@ -62,15 +70,6 @@ function print({ level, text }: GenerateMessage): void {
   );
 }
 
-/** The last file event each channel was sent a reload for: one per event, however many instances. */
-const reloaded = new WeakMap<object, string>();
-function once(channel: object, { file, timestamp }: { file: string; timestamp: number }): boolean {
-  const event = `${timestamp}:${file}`;
-  if (reloaded.get(channel) === event) return false;
-  reloaded.set(channel, event);
-  return true;
-}
-
 export function comviTypes(options: ComviTypesOptions): Plugin {
   if (typeof options?.from !== "string" || options.from === "")
     throw new TypeError(
@@ -87,6 +86,8 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     layouts.some((layout) => layout.namespaceOf(file) !== undefined);
   /** Whether a server render on this dev server has imported a catalog through Vite. */
   let rendered = false;
+  // A catalog that does not parse is reported by the watcher.
+  const hot = catalogHot(() => (build ? [] : layouts));
   const settings = () => ({
     from: options.from,
     out: options.out ?? "./src/types/i18n.d.ts",
@@ -192,25 +193,34 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
       watcher = watch(settings());
     },
 
-    // A catalog edit on `vite dev` reloads a server-rendered page. The page's i18n instance is
-    // built from what the server render handed over, so the browser's in-place update re-runs
-    // it with the old messages and the edit does not show. The page reloads once a server
-    // render has imported a catalog through Vite; until then Vite's own update runs.
-    transform(_code, id, opts) {
+    // A catalog edit on `vite dev` is put in place in the open page (typegen's `hot.ts`): the
+    // page's script updates the instances, or reloads the page when it cannot tell that they
+    // hold this very file. A new or deleted catalog reloads a page once a server render has
+    // imported a catalog through Vite; until then Vite's own update runs.
+    ...hot.hooks,
+    transform(code, id, opts) {
       if (!build && !rendered && opts?.ssr && isCatalog(id.split("?")[0]!)) rendered = true;
+      return build ? undefined : hot.hooks.transform.call(this, code, id, opts);
     },
 
     // Vite 6 and later, one update per environment, after the other plugins' (`import.meta.glob`
-    // adds its importers on a new or deleted catalog). The browser gets one reload, and every
-    // server environment re-runs its render from the entry: an importer that accepts the
-    // catalog's update would otherwise keep the old messages, so the next render would too.
+    // adds its importers on a new or deleted catalog). Every server environment re-runs its render
+    // from the entry: an importer that accepts the catalog's update would otherwise keep the old
+    // messages, so the next render would too.
     hotUpdate: {
       order: "post",
-      handler(update) {
-        if (build || !rendered || !isCatalog(update.file)) return;
+      async handler(update) {
+        if (build || !isCatalog(update.file)) return;
         const env = this.environment;
         const client = env.config.consumer === "client";
         if (client && env !== update.server.environments.client) return; // its websocket is the browser's
+        if (update.type === "delete") hot.forget(update.file);
+        if (client && update.type === "update") {
+          // The importers stay as they are: a module imported again under a new URL would create
+          // a second instance.
+          return (await hot.save(env.hot, update, rendered)) ? [] : undefined;
+        }
+        if (!rendered) return;
         // The browser too: a new or deleted catalog's glob importer would serve its old list.
         const seen = new Set<vite.EnvironmentModuleNode>();
         const invalidate = (mod: vite.EnvironmentModuleNode): void => {
@@ -231,20 +241,22 @@ export function comviTypes(options: ComviTypesOptions): Plugin {
     },
 
     // Vite 5: one module graph for the browser and the server render, and one update (on a
-    // save; a new or deleted catalog takes Vite's own path). It is replaced with the reload, so
-    // the catalog and every module that imports it, directly or not, are invalidated here.
-    handleHotUpdate({ file, modules, server, timestamp }) {
+    // save; a new or deleted catalog takes Vite's own path). It is replaced with the message to
+    // the page, so the catalog and every module that imports it, directly or not, are invalidated
+    // here, without a new URL in the browser (see above).
+    async handleHotUpdate(update) {
+      const { file, modules, server, timestamp } = update;
       if ((server as { environments?: unknown }).environments) return; // Vite 6+: `hotUpdate`
-      if (build || !rendered || !isCatalog(file)) return;
+      if (build || !isCatalog(file)) return;
+      if (!(await hot.save(server.ws, update, rendered))) return;
       const seen = new Set<(typeof modules)[number]>();
       const invalidate = (mod: (typeof modules)[number]): void => {
         if (seen.has(mod)) return;
         seen.add(mod);
-        server.moduleGraph.invalidateModule(mod, new Set(), timestamp, true);
+        server.moduleGraph.invalidateModule(mod, new Set(), timestamp, false);
         mod.importers.forEach(invalidate);
       };
       modules.forEach(invalidate);
-      if (once(server.ws, { file, timestamp })) server.ws.send({ type: "full-reload", path: "*" });
       return [];
     },
 
