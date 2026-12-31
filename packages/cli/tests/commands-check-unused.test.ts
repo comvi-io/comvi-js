@@ -1,0 +1,359 @@
+import { promises as fs } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCheckCommand } from "../src/commands/check";
+import {
+  captureConsole,
+  makeTempDir,
+  removeTempDirs,
+  stubProcessExit,
+  type ConsoleCapture,
+} from "./helpers";
+
+/** `comvi check --unused` over a real app in a temp directory; `process.exit` is observed. */
+describe("comvi check --unused", () => {
+  let dir: string;
+  let output: ConsoleCapture;
+  let progress: string[];
+
+  const write = async (path: string, content: unknown) => {
+    await fs.mkdir(dirname(join(dir, path)), { recursive: true });
+    await fs.writeFile(
+      join(dir, path),
+      typeof content === "string" ? content : JSON.stringify(content),
+    );
+  };
+
+  const run = async (...args: string[]): Promise<number> => {
+    stubProcessExit();
+    try {
+      await createCheckCommand().parseAsync(args, { from: "user" });
+    } catch (error) {
+      return (error as { exitCode: number }).exitCode;
+    }
+    throw new Error("comvi check returned without calling process.exit");
+  };
+
+  /** The `unused` list of a `--format json` run. */
+  const unused = async (...args: string[]): Promise<string[]> => {
+    await run("--unused", "--format", "json", ...args);
+    return JSON.parse(output.log[output.log.length - 1]).usage.unused;
+  };
+
+  beforeEach(async () => {
+    dir = await makeTempDir("comvi-check-unused");
+    await write("package.json", { name: "app" });
+    await write("src/locales/en.json", { home: "Home", nav: { old: "Old", new: "New" } });
+    await write("src/locales/de.json", { home: "Start", nav: { old: "Alt", new: "Neu" } });
+    await write("src/app.ts", `t("home");\nt(\`nav.\${x}\`);\n`);
+    // Not `process.chdir`: Stryker runs tests in worker threads, which refuse it.
+    vi.spyOn(process, "cwd").mockReturnValue(dir);
+    progress = [];
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      progress.push(String(chunk));
+      return true;
+    });
+    output = captureConsole();
+  });
+
+  afterEach(removeTempDirs);
+
+  describe("report", () => {
+    beforeEach(() => write("src/app.ts", `t("home");\nt(\`nav.n\${x}\`);\n`));
+
+    it("text → the unused keys, and the possibly used ones with their place", async () => {
+      expect(await run("--unused")).toBe(0);
+
+      expect(output.stdout).toBe(
+        [
+          "comvi check  ./src/locales  source=en  2 locales  3 keys",
+          "en  source: ok",
+          "de  ok",
+          "code  1 unused, 1 possibly used  (1 file in .)",
+          "unused  nav.old",
+          "possibly used  src/app.ts:2  nav.n*  nav.new",
+          "✓ 1 unused — exit 0",
+        ].join("\n"),
+      );
+    });
+
+    it("json → `usage` and the summary beside the fields of version 2", async () => {
+      expect(await run("--unused", "--format", "json")).toBe(0);
+
+      const report = JSON.parse(output.stdout);
+      expect(report).toMatchObject({ version: 2, keys: 3, errors: 0, warnings: 1, ok: true });
+      expect(report.summary).toMatchObject({ missing: 0, unused: 1, unread: 0 });
+      expect(report.usage).toEqual({
+        src: ["."],
+        files: 1,
+        unused: ["nav.old"],
+        possiblyUsed: [
+          { key: "nav.new", reason: "dynamic", file: "src/app.ts", line: 2, pattern: "nav.n*" },
+        ],
+        dynamic: [{ file: "src/app.ts", line: 2, pattern: "nav.n*", namespaces: null }],
+        unread: [],
+      });
+    });
+
+    it("without the flag → neither the json nor the text mentions it", async () => {
+      await run("--format", "json");
+      await run();
+
+      expect(Object.keys(JSON.parse(output.log[0]))).toEqual([
+        "version",
+        "source",
+        "translationsPath",
+        "fileTemplate",
+        "keys",
+        "locales",
+        "summary",
+        "errors",
+        "warnings",
+        "ok",
+      ]);
+      expect(JSON.parse(output.log[0]).summary).not.toHaveProperty("unused");
+      expect(output.log[1]).toBe(
+        [
+          "comvi check  ./src/locales  source=en  2 locales  3 keys",
+          "en  source: ok",
+          "de  ok",
+          "✓ no findings — exit 0",
+        ].join("\n"),
+      );
+    });
+
+    it("every key used → says so", async () => {
+      await write("src/app.ts", `t("home"); t("nav.old"); t("nav.new");`);
+
+      expect(await run("--unused", "--strict")).toBe(0);
+
+      expect(output.stdout).toContain("code  every key is used  (1 file in .)");
+      expect(output.stdout).toContain("✓ no findings — exit 0");
+    });
+
+    it("a place that puts many keys in doubt → one line, the first five named", async () => {
+      const many = { a1: "x", a2: "x", a3: "x", a4: "x", a5: "x", a6: "x", a7: "x" };
+      await write("src/locales/en.json", many);
+      await write("src/locales/de.json", many);
+      await write("src/app.ts", "t(key);");
+
+      await run("--unused");
+
+      expect(output.stdout).toContain(
+        "possibly used  src/app.ts:1  *  a1, a2, a3, a4, a5, and 2 more",
+      );
+    });
+  });
+
+  describe("exit code", () => {
+    beforeEach(() => write("src/app.ts", `t("home");`));
+
+    it.each([
+      [[], 0],
+      [["--strict"], 1],
+      [["--strict", "--no-fail"], 0],
+    ])("an unused key with %j → %i, as for every warning", async (flags, code) => {
+      expect(await run("--unused", ...flags)).toBe(code);
+    });
+
+    it("a possibly used key under --strict → 0: it is no finding", async () => {
+      await write("src/app.ts", `t(key);`);
+
+      expect(await run("--unused", "--strict")).toBe(0);
+    });
+
+    it("an unread file under --strict → 1, incomplete, and nothing is called unused", async () => {
+      await write("src/broken.ts", `t("a" "b");`);
+
+      expect(await run("--unused", "--strict")).toBe(1);
+
+      expect(output.stdout).toContain("code  1 unread file, 2 possibly used  (2 files in .)");
+      expect(output.stdout).toContain("unread  src/broken.ts:1  Unexpected token");
+      expect(output.stdout).toContain(
+        "incomplete: an unread file may use any key, so none is called unused (2 keys not found elsewhere)",
+      );
+      expect(output.stdout).not.toMatch(/^unused /m);
+      expect(output.stdout).not.toMatch(/^possibly used /m);
+    });
+  });
+
+  describe("which files are read", () => {
+    /** `nav.old` is written only in this file: it is unused exactly when the file is not read. */
+    const isRead = async (path: string, ...args: string[]) => {
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+      await write(path, `t("nav.old");`);
+      return !(await unused(...args)).includes("nav.old");
+    };
+
+    it.each([
+      "app/page.tsx",
+      "pages/index.jsx",
+      "server/api/hello.mjs",
+      "src/build/route.ts",
+      ".vitepress/theme/index.ts",
+      "src/app.test.ts",
+    ])("%s → read", async (path) => {
+      expect(await isRead(path)).toBe(true);
+    });
+
+    it.each([
+      "node_modules/lib/index.js",
+      "packages/ui/node_modules/lib/index.js",
+      ".nuxt/app.js",
+      "dist/app.js",
+      "build/app.js",
+      "public/vendor.min.js",
+      "src/types/i18n.d.ts",
+      "src/data.json",
+      "README.md",
+    ])("%s → not read", async (path) => {
+      expect(await isRead(path)).toBe(false);
+    });
+
+    it("the generated declaration under a custom outputPath → not read", async () => {
+      await write(".comvirc.json", { outputPath: "src/keys.ts" });
+
+      expect(await isRead("src/keys.ts")).toBe(false);
+    });
+
+    it("a generated declaration of another writer → known by its header", async () => {
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+      await write(
+        "src/keys.ts",
+        `/**\n * DO NOT EDIT — this file is generated from your translation schema\n */\nexport type K = "nav.old";`,
+      );
+
+      expect(await unused()).toEqual(["nav.old"]);
+    });
+
+    it.each([
+      ["generated/", "src/generated/a.ts", false],
+      ["generated", "src/generated/deep/a.ts", false],
+      ["/generated", "src/generated/a.ts", true],
+      ["*.gen.ts", "src/a.gen.ts", false],
+      ["src/**/gen/*.ts", "src/a/b/gen/c.ts", false],
+      ["src/*.ts", "src/a/b.ts", true],
+      ["*.gen.ts\n!keep.gen.ts", "src/keep.gen.ts", true],
+      ["# src", "src/a.ts", true],
+      ["gen[0-9].ts", "src/gen1.ts", false],
+      ["{a,b}.ts", "src/a.ts", true],
+    ])(".gitignore %j, file %s → read: %s", async (ignore, path, read) => {
+      await write(".gitignore", ignore);
+
+      expect(await isRead(path)).toBe(read);
+    });
+
+    it("the .gitignore of the repository above and of a folder below → both honoured", async () => {
+      await write(".git/HEAD", "");
+      await write(".gitignore", "*.gen.ts");
+      await write("app/package.json", {});
+      await write("app/src/sub/.gitignore", "/local.ts");
+      await write("app/src/a.gen.ts", `t("nav.old");`);
+      await write("app/src/sub/local.ts", `t("nav.new");`);
+      await write("app/src/main.ts", `t("home");`);
+
+      expect(await unused("--src", "app/src")).toEqual(["nav.new", "nav.old"]);
+    });
+
+    it("a linked folder → read, a link to a parent is no loop", async () => {
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+      const shared = await makeTempDir("comvi-shared");
+      await fs.writeFile(join(shared, "a.ts"), `t("nav.old");`);
+      await fs.symlink(shared, join(dir, "src/shared"), "junction");
+      await fs.symlink(dir, join(dir, "src/loop"), "junction");
+
+      expect(await unused()).toEqual([]);
+    });
+
+    it.each([
+      [["--src", "src"], ["nav.old"]],
+      [["--src", "src,other"], []],
+      [["--src", "src/app.ts"], ["nav.old"]],
+      [["--src", "{src,other}/*.ts"], []],
+      [["--src", "**/*.ts", "--exclude", "other"], ["nav.old"]],
+      [["--exclude", "*.{old,test}.ts"], ["nav.old"]],
+    ])("%j → unused: %j", async (args, expected) => {
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+      await write("other/b.old.ts", `t("nav.old");`);
+
+      expect(await unused(...args)).toEqual(expected);
+    });
+  });
+
+  describe("settings in .comvirc.json", () => {
+    it("check.unused, src, exclude and keep → as the flags, relative to the file", async () => {
+      await write(".comvirc.json", {
+        check: {
+          unused: true,
+          strict: true,
+          src: ["src"],
+          exclude: ["*.test.ts"],
+          keep: ["nav.*"],
+        },
+      });
+      await write("src/app.ts", "");
+      await write("src/app.test.ts", `t("home");`);
+      vi.spyOn(process, "cwd").mockReturnValue(join(dir, "src"));
+
+      expect(await run()).toBe(1);
+
+      expect(output.stdout).toContain("code  1 unused  (1 file in src)");
+      expect(output.stdout).toContain("unused  home");
+    });
+
+    it("a flag → replaces the list of the file", async () => {
+      await write(".comvirc.json", { check: { keep: ["home", "nav.*"] } });
+      await write("src/app.ts", "");
+
+      expect(await unused("--keep", "nav.*")).toEqual(["home"]);
+    });
+
+    it.each([
+      [{ unused: "yes" }, `"check.unused" must be a boolean`],
+      [{ src: "src" }, `"check.src" must be an array of strings`],
+      [{ keep: [] }, `"check.keep" is an empty list — remove the field`],
+      [{ exclude: [1] }, `"check.exclude" must contain only strings`],
+    ])("%j → exit 4", async (check, message) => {
+      await write(".comvirc.json", { check });
+
+      expect(await run()).toBe(4);
+
+      expect(output.stderr).toContain(message);
+    });
+  });
+
+  it("a keep pattern that matches no key → a note on stderr", async () => {
+    await run("--unused", "--keep", "home,gone.*");
+
+    expect(progress.join("")).toContain(`keep pattern "gone.*" matches no key`);
+    expect(progress.join("")).not.toContain(`"home"`);
+  });
+
+  describe("invalid input → exit 4, never a list of unused keys", () => {
+    it.each([
+      [["--unused", "--src", "scr"], "the source path scr does not exist"],
+      [["--unused", "--src", "src/locales"], "no source files in src/locales"],
+      [["--unused", "--src", "src,docs"], "the source path docs does not exist"],
+      [["--unused", "--src", "src/*.vue"], "no source files in src/*.vue"],
+      [["--unused", "--src", "gone/*.ts"], "the source path gone/*.ts matches no file"],
+      [["--unused", "--src", "package.json"], "package.json is not a source file check reads"],
+      [["--unused", "--exclude", "src"], "no source files in ."],
+      [["--unused", "--keep", ""], "--keep was given an empty value"],
+      [["--src", "src"], "--src is an option of --unused: add --unused"],
+      [["--keep", "home"], "--keep is an option of --unused: add --unused"],
+    ])("%j", async (args, message) => {
+      expect(await run(...args)).toBe(4);
+
+      expect(output.stderr).toContain(message);
+      expect(output.stdout).toBe("");
+    });
+  });
+
+  it("--ns → judges the keys of that namespace alone", async () => {
+    await write("src/locales/shop/en.json", { buy: "Buy" });
+    await write("src/locales/shop/de.json", { buy: "Kaufen" });
+    await write("src/app.ts", "");
+
+    expect(await unused("--ns", "shop")).toEqual(["shop:buy"]);
+  });
+});

@@ -71,7 +71,7 @@ const KNOWN_CONFIG_FIELDS: ReadonlySet<string> = new Set<keyof ComviConfig>([
 const KNOWN_SECTION_FIELDS: Readonly<Record<"push" | "pull" | "check", ReadonlySet<string>>> = {
   push: new Set(["forceMode"]),
   pull: new Set(["emptyDir"]),
-  check: new Set(["identical", "strict"]),
+  check: new Set(["identical", "strict", "unused", "src", "exclude", "keep"]),
 };
 
 const FORCE_MODES: readonly string[] = ["override", "keep", "ask", "abort"];
@@ -449,6 +449,10 @@ export class ConfigLoader {
     const check = this.assertOptionalSection(config.check, "check");
     this.assertOptionalBoolean(check?.identical, "check.identical");
     this.assertOptionalBoolean(check?.strict, "check.strict");
+    this.assertOptionalBoolean(check?.unused, "check.unused");
+    for (const key of ["src", "exclude", "keep"] as const)
+      if (config.check?.[key] !== undefined)
+        config.check[key] = this.normalizeFilterField(config.check[key], `check.${key}`);
   }
 
   private static assertOptionalBoolean(value: unknown, key: string): void {
@@ -489,10 +493,7 @@ export class ConfigLoader {
    * - duplicates after trimming → CONFIG_INVALID
    * - otherwise: returns trimmed array
    */
-  private static normalizeFilterField(
-    value: unknown,
-    fieldName: "namespaces" | "locales",
-  ): string[] | undefined {
+  private static normalizeFilterField(value: unknown, fieldName: string): string[] | undefined {
     if (value === undefined) {
       return undefined;
     }
@@ -506,7 +507,7 @@ export class ConfigLoader {
 
     if (value.length === 0) {
       throw new TypegenError(
-        `Invalid configuration: "${fieldName}" is an empty list — remove the field to operate on all ${fieldName}`,
+        `Invalid configuration: "${fieldName}" is an empty list — remove the field${fieldName.startsWith("check.") ? "" : ` to operate on all ${fieldName}`}`,
         ErrorCodes.CONFIG_INVALID,
       );
     }

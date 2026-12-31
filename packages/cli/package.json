@@ -48,6 +48,7 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
+    "@babel/parser": "^7.29.18",
     "commander": "^14.0.3"
   },
   "devDependencies": {

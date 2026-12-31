@@ -114,6 +114,57 @@ plural  uk:cart  {count} missing-category many
 
 It exits with code `1`, so a script that runs it stops there.
 
+## Find the keys the code no longer uses
+
+`comvi check --unused` also reads the source code and lists the keys of the source catalog that
+nothing uses. It only reports: it never deletes a key or edits a file.
+
+```bash title="Terminal"
+npx comvi check --unused
+```
+
+```text
+Reading ./src/locales…
+comvi check  ./src/locales  source=en  2 locales  4 keys
+en  source: ok
+uk  ok
+code  1 unused, 2 possibly used  (12 files in .)
+unused  cart.old_title
+possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
+✓ 1 unused — exit 0
+```
+
+``t(`status.${code}`)`` can be any key that starts with `status.`, so those keys are listed as
+possibly used, with the place that builds them. `t(key)`, where the CLI cannot tell what `key` is,
+puts its whole namespace in doubt. A key that appears as plain text anywhere in the code is possibly
+used too. Read the list before you delete anything: the CLI sees only the files it is given.
+
+- **Files.** It reads the JavaScript, TypeScript, `.vue` and `.svelte` files of the project, and
+  looks for keys in the text of `.astro`, `.mdx` and `.html` files. It skips `node_modules`, build
+  output and everything `.gitignore` names. `--src src,../shared` names other folders, files or
+  globs, and `--exclude "*.test.ts"` leaves files out.
+- **Keys used elsewhere**, for example by a server: `--keep "errors.*,shop:*"`. `*` is any text.
+- **Exit code.** An unused key is a warning: it fails the run only with `--strict`. A possibly used
+  key never does.
+- **A file with a syntax error** is listed as `unread`. It may use any key, so the run then calls no
+  key unused.
+
+The same settings in `.comvirc.json`:
+
+```json title=".comvirc.json"
+{
+  "check": {
+    "unused": true,
+    "src": ["src", "../shared"],
+    "exclude": ["*.test.ts"],
+    "keep": ["errors.*"]
+  }
+}
+```
+
+With `--format json`, the report has a `usage` object with the lists, and `summary` has `unused` and
+`unread`.
+
 ## With a Comvi project
 
 Create an API key in your Comvi project. The CLI finds the project from that key:
@@ -133,7 +184,7 @@ npx comvi pull   # the project's translations come back into src/locales
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.                                                               |
 | `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
-| `comvi check`                 | Compares local catalogs with the source language, offline.                                                                       |
+| `comvi check`                 | Compares local catalogs with the source language, offline. With `--unused`, also lists keys the code does not use.               |
 | `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
 | `comvi pull`                  | Downloads the project's translations into local JSON files, keeping their key order and nesting.                                 |
 | `comvi push`                  | Uploads local JSON files to the project.                                                                                         |

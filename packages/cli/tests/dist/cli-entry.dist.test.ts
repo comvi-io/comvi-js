@@ -67,6 +67,18 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(runCli(args).status).toBe(4);
   });
 
+  it("check --unused loads its parser and reports the unused key", async () => {
+    const dir = await makeTempDir("comvi-dist-unused");
+    await fs.mkdir(join(dir, "src/locales"), { recursive: true });
+    await fs.writeFile(join(dir, "src/locales/en.json"), `{ "title": "Title", "old": "Old" }`);
+    await fs.writeFile(join(dir, "src/app.tsx"), `export const App = () => <h1>{t("title")}</h1>;`);
+
+    const run = runCli(["check", "--unused", "--strict", "--format", "json"], { cwd: dir });
+
+    expect(run.status).toBe(1);
+    expect(JSON.parse(run.stdout).usage.unused).toEqual(["old"]);
+  });
+
   it.each([["--source"], ["-s"]])("exits 4 for the removed check flag %s", (flag) => {
     const run = runCli(["check", flag, "en"]);
 

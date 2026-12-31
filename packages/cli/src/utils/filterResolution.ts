@@ -23,10 +23,14 @@ export interface FilterResolution {
  * a flag given with nothing in it (`--locale "$UNSET"`) is refused, because
  * reading it as "all" would make `--empty-dir` clear the whole catalog.
  */
-export function parseListFlag(value: unknown, flag = "filter"): string[] | undefined {
+export function parseListFlag(
+  value: unknown,
+  flag = "filter",
+  separator: string | RegExp = ",",
+): string[] | undefined {
   if (typeof value !== "string") return undefined;
   const items = value
-    .split(",")
+    .split(separator)
     .map((v) => v.trim())
     .filter((v) => v !== "");
   if (items.length === 0) {
