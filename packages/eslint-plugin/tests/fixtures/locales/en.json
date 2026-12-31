@@ -1,0 +1,9 @@
+{
+  "title": "Welcome",
+  "terms": "Read the <link>terms</link> <b>in full</b>.",
+  "privacy": "Read the <policy>policy</policy>.",
+  "legal": { "note": "See <doc>the document</doc>." },
+  "open": "One<br>two",
+  "refused": "Total {n, number} <b>x</b>",
+  "nested-name": "A <myTag>word</myTag>"
+}

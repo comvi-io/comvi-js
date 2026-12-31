@@ -264,6 +264,11 @@ export class LocalSource {
     return out;
   }
 
+  /** The messages of a namespace as last read, by locale; `undefined` for one with no catalog. */
+  messages(ns: string): ReadonlyMap<string, Readonly<Record<string, ReadMessage>>> | undefined {
+    return this.read.get(ns);
+  }
+
   /** Every locale seen, sorted. */
   locales(): string[] {
     const all = new Set<string>();

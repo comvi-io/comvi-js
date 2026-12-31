@@ -1249,8 +1249,8 @@ function stage(options) {
   }
 
   // npm gives a package's FIRST-EVER version `latest` whatever `--tag` says,
-  // so a brand-new name would be live before the train is complete. None of
-  // the 10 published names is new today; warn rather than fail if one is.
+  // so a brand-new name would be live before the train is complete. Warn rather
+  // than fail if one of the published names is new.
   if (!options.dryRun) {
     for (const pkg of pending) {
       if (Object.keys(distTagsOf(pkg, readMs())).length === 0) {

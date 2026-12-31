@@ -26,6 +26,7 @@ export type ComviPackage =
   | "@comvi/next"
   | "@comvi/nuxt"
   | "@comvi/editor"
+  | "@comvi/eslint-plugin"
   | "@comvi/vite-plugin"
   | "@comvi/cli";
 
