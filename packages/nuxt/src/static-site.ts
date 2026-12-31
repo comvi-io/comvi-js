@@ -23,6 +23,7 @@ import {
   hasPrefixes,
   incomingOp,
   pathOf,
+  prefixOf,
   prefixUse,
   resolveAcceptLanguage,
   resolvePath,
@@ -50,12 +51,17 @@ interface Prerendered {
   fileName?: string;
   error?: unknown;
   skip?: boolean;
-  contents?: string;
 }
 
 /** The slice of Nitro this module uses (`nitropack` is Nuxt's dependency). */
 export interface StaticNitro {
-  options: { static?: boolean; baseURL?: string; output: { publicDir: string } };
+  options: {
+    static?: boolean;
+    baseURL?: string;
+    output: { publicDir: string };
+    /** `public/` of the app and its layers, and what modules add. */
+    publicAssets?: { dir: string; baseURL?: string }[];
+  };
   hooks: {
     hook(name: "prerender:routes", fn: (routes: Set<string>) => void): unknown;
     hook(name: "prerender:generate", fn: (route: Prerendered) => void): unknown;
@@ -87,31 +93,32 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
   // The prerenderer reads this set while it runs (its crawler adds the links it finds).
   let routes: Set<string> | undefined;
   nitro.hooks.hook("prerender:routes", (set) => void (routes = set));
-  /** The routes added here → the page each must redirect to. */
-  const added = new Map<string, string>();
+  const added = new Set<string>();
   const { publicDir } = nitro.options.output;
+  // A file of the app's own `public/` answers its address on a server too. Nitro copies them
+  // after the prerender, and never over a page.
+  const isPublic = (path: string) =>
+    (nitro.options.publicAssets ?? []).some(({ dir, baseURL = "/" }) => {
+      const at = baseURL.replace(/\/*$/, "/");
+      const file = join(dir, path.slice(at.length));
+      return (
+        path.startsWith(at) &&
+        (existsSync(join(file, "index.html")) || existsSync(`${file.replace(/\/$/, "")}.html`))
+      );
+    });
   nitro.hooks.hook("prerender:route", (route) => {
     const path = pathOfRoute(route, base);
     const more = path && redirectsTo(path, options);
     if (!more || !routes) return;
     const name = decodeURI(more);
-    // A file of the app's own `public/` answers there on a server too (copied before this runs).
-    if (
-      routes.has(more) ||
-      routes.has(name) ||
-      existsSync(join(publicDir, name, "index.html")) ||
-      existsSync(join(publicDir, `${bare(name)}.html`))
-    )
-      return;
-    added.set(bare(name), base + path);
+    if (routes.has(more) || routes.has(name) || isPublic(name)) return;
+    added.add(bare(name));
     routes.add(more);
   });
-  // The app may answer such a route itself (a catch-all page, a middleware, a rule), with an error
-  // as well: then it is not written, as before, and does not fail the build.
+  // The app may answer such a route itself (a catch-all page, a middleware, a rule), as on a
+  // server. An error is no page, as before, and does not fail the build.
   nitro.hooks.hook("prerender:generate", (route) => {
-    const target = added.get(bare(route.route));
-    if (target === undefined || bare(refreshOf(route.contents ?? "") ?? "") === bare(target))
-      return;
+    if (!route.error || !added.has(bare(route.route))) return;
     route.skip = true;
     delete route.error;
   });
@@ -229,11 +236,16 @@ function inHead(html: string, script: string): string {
 /**
  * The script of an app with `ssr: false`, in the one empty page it has for every URL. It runs
  * before the app starts and gives the root path the URL of the visitor's locale, which the app
- * then opens: no request, and nothing was drawn. Under `never` the URL names no locale: the
- * script writes the cookie the app reads, on any path, as a server chooses there.
+ * then opens: no request, and nothing was drawn.
+ *
+ * - `as-needed`: `/en/about`, a switch link to the default locale, records the choice, as the
+ *   server's redirect does.
+ * - `never`: the URL names no locale, so the script writes the cookie the app reads, on any path,
+ *   as a server chooses there. With `pathnames` a path can name one (`/preise`), which a server
+ *   asks first: then only the root path chooses.
  */
-export function shellScript(routing: StaticRouting): string | undefined {
-  const { localePrefix, localeCookie, localeDetection, locales } = routing;
+export function shellScript(routing: StaticRouting, pathnames: boolean): string | undefined {
+  const { localePrefix, localeCookie, localeDetection, locales, defaultLocale } = routing;
   const prefixes = hasPrefixes(localePrefix);
   // Without prefixes the cookie is all the app can read.
   if (!prefixes && !(localeCookie && localeDetection && localeDetection.order.includes("cookie")))
@@ -242,12 +254,18 @@ export function shellScript(routing: StaticRouting): string | undefined {
     const url = finishUrl(routing, "/", locale);
     return [locale, url === "/" ? "" : url];
   });
+  const choice =
+    localeCookie && prefixUse(localePrefix, true) === 0 && prefixes
+      ? `if((W+"/").startsWith(P+${inline(`/${prefixOf(defaultLocale, routing.localePrefixes)}/`)}))document.cookie=${inline(serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure))};`
+      : "";
   // `app.baseURL` as the running server has it: Nuxt's own script, just before this one.
   const base = `const B=((window.__NUXT__||{}).config||{app:{}}).app.baseURL||"/",P=B.replace(/\\/+$/,"");`;
   return visitScript(
     routing,
     Object.fromEntries(homes),
-    prefixes ? `${base}if(location.pathname.replace(/\\/$/,"")!==P)return;` : "",
+    prefixes || pathnames
+      ? `${base}const W=location.pathname.replace(/\\/$/,"");${choice}if(W!==P)return;`
+      : "",
     `history.replaceState(history.state,"",P+U[l]+location.search+location.hash)`,
   );
 }
@@ -293,7 +311,7 @@ export function visitScript(
   return [
     "(()=>{",
     // (not the phones named CUBOT)
-    `if(/(^|[^u])bot|crawl|spider|slurp|google-|googleother/i.test(navigator.userAgent))return;`,
+    `if(/(^|[^u]|[^c]u)bot|crawl|spider|slurp|google-|googleother/i.test(navigator.userAgent))return;`,
     start,
     `const U=${inline(homes)},D=${inline(defaultLocale)},L=Object.keys(U),ok=c=>L.includes(c)?c:"";let l="",a;`,
     localeCookie

@@ -826,12 +826,14 @@ would do:
   goes on to `/de/preise`. A page with a parameter has one for each address Nuxt generated.
 - **`/` under `localePrefix: "always"`** is such a page too. It goes to the default locale.
 
-What your app answers at such an address stays: a file in `public/`, a page, a redirect or an
-error.
+What your app answers at such an address stays: a file in `public/`, a page or a redirect. If it
+answers with an error, no page is written and the build does not fail.
 
 With `ssr: false` every URL has the same empty page, on a Node server and in a generated site. The
-script is in that page and acts on `/` only, before the app starts. Under `never` it acts on every
-URL, as a server does there, and only writes the cookie.
+script is in that page and chooses on `/` only, before the app starts. Under `as-needed` it also
+records the choice when someone opens a switch link to the default locale (`/en/about`). Under
+`never` it only writes the cookie, on every URL; with `pathnames` on `/` only, because `/preise`
+already names its language.
 
 `localeDetection: false` turns the script off. The limits:
 
@@ -847,7 +849,11 @@ URL, as a server does there, and only writes the cookie.
 - An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).
 - Under `never` every language has the same `/`, so in a generated site with server rendering it
   stays in the default locale.
-- With `domains` or the router's `hashMode` the module adds nothing.
+- With `domains` the module adds nothing. The same with `ssr: false` and `hashMode`: set
+  `router.options.hashMode` in `nuxt.config`, because the module does not read
+  `app/router.options.ts`.
+- `ssr: false` for one route in `routeRules` is not covered on a server: there `/` follows the
+  query and the cookie, but not the browser's languages.
 
 ## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 

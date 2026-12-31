@@ -118,6 +118,11 @@ describe("`nuxt generate` of an app that answers such an address itself", () => 
     expect(read("edge", "de/blog/first")).toBe("<p>own page</p>\n");
   });
 
+  it("its own redirect of an old address stays", () => {
+    expect(read("edge", "de/artikel/second")).toContain("<h1>");
+    expect(read("edge", "de/blog/second")).toBe(refresh("/de"));
+  });
+
   it("a language whose root goes back to `/` is not offered", () => {
     expect(read("edge", "br")).toBe(refresh("/"));
     expect(read("edge", "")).toContain(`{"en":"","de":"/de"}`);

@@ -818,14 +818,18 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         // nothing to add
       } else if (nuxt.options.ssr === false) {
         const { localeCookie } = routing;
-        const script = shellScript({
-          ...staticRouting,
-          // as the app writes it (`runtime/utils/cookie.ts`)
-          localeCookie: localeCookie && {
-            ...localeCookie,
-            secure: localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
+        const script = shellScript(
+          {
+            ...staticRouting,
+            // as the app writes it (`runtime/utils/cookie.ts`)
+            localeCookie: localeCookie && {
+              ...localeCookie,
+              secure:
+                localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
+            },
           },
-        });
+          !!pathnames,
+        );
         // In hash mode every page is on the root path.
         if (script && !router?.options?.hashMode)
           addServerPlugin(
