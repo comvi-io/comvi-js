@@ -15,7 +15,9 @@
  *     or not (tooling/qualify-dts-specifiers.mjs);
  *   - without `files`, or with a manifest that cannot be read (fail closed):
  *     everything under packages/<name>/ but tests, README, CHANGELOG and docs/.
- * Tests (tests/, __tests__/, *.test.*, *.spec.*) never count.
+ * Tests (tests/, __tests__/, *.test.*, *.spec.*) never count, and neither does a package that
+ * is private on both sides of the diff and that no published package inlines
+ * (`unpublishedPackages`): nothing of it reaches a user.
  *
  * The release PR that `changeset version` opens consumes changesets instead of
  * adding one: it deletes them and moves every manifest's `version` (and the
@@ -230,6 +232,42 @@ export function publishedPath(rel, manifest) {
   return /^tsconfig(\.[^/]+)?\.json$/.test(rel) && !/test/i.test(rel);
 }
 
+const readManifest = (read, dir) =>
+  parseManifest(read("head", `${dir}/package.json`) ?? read("base", `${dir}/package.json`));
+
+const nameOf = (dir, manifest) =>
+  typeof manifest?.name === "string" ? manifest.name : `@comvi/${path.posix.basename(dir)}`;
+
+/** The published packages that list `name` in `dependencies` or `devDependencies`. */
+function inliners(name, read, packageDirs) {
+  return packageDirs.flatMap((dir) => {
+    const manifest = readManifest(read, dir);
+    if (!manifest || manifest.private === true) return [];
+    const uses = ["dependencies", "devDependencies"].some(
+      (field) => isObject(manifest[field]) && Object.hasOwn(manifest[field], name),
+    );
+    return uses ? [nameOf(dir, manifest)] : [];
+  });
+}
+
+/**
+ * The directories of packages that reach no user: private at HEAD, private or absent at the
+ * base, and inlined by no published package.
+ */
+export function unpublishedPackages(read, packageDirs) {
+  return new Set(
+    packageDirs.filter((dir) => {
+      const head = parseManifest(read("head", `${dir}/package.json`));
+      const base = read("base", `${dir}/package.json`);
+      return (
+        head?.private === true &&
+        (base === null || parseManifest(base)?.private === true) &&
+        inliners(nameOf(dir, head), read, packageDirs).length === 0
+      );
+    }),
+  );
+}
+
 /**
  * The published-surface paths among `files`.
  *
@@ -239,15 +277,20 @@ export function publishedPath(rel, manifest) {
  * `releaseVersion`: the diff is a release version commit (`consumesChangesets`).
  */
 export function publishedChanges(files, read, packageDirs = [], { releaseVersion = false } = {}) {
-  const manifestOf = (dir) =>
-    parseManifest(read("head", `${dir}/package.json`) ?? read("base", `${dir}/package.json`));
-  const buildInputs = new Set(packageDirs.flatMap((dir) => buildScriptPaths(dir, manifestOf(dir))));
+  const manifestOf = (dir) => readManifest(read, dir);
+  const unpublished = unpublishedPackages(read, packageDirs);
+  const buildInputs = new Set(
+    packageDirs
+      .filter((dir) => !unpublished.has(dir))
+      .flatMap((dir) => buildScriptPaths(dir, manifestOf(dir))),
+  );
   return files.filter((file) => {
     if (TEST_PATH.test(file)) return false;
     if (buildInputs.has(file)) return true;
     const match = file.match(PACKAGE_FILE);
     if (!match) return false;
     const dir = `packages/${match[1]}`;
+    if (unpublished.has(dir)) return false;
     if (match[2] === "package.json") {
       const base = read("base", file);
       const head = read("head", file);
@@ -269,19 +312,6 @@ const SOURCE_FILE = /^packages\/([^/]+)\/src\//;
  * a manifest without a `name` stands for `@comvi/<dir>`.
  */
 export function packagesWithoutChangeset(files, read, packageDirs, released) {
-  const manifestOf = (dir) =>
-    parseManifest(read("head", `${dir}/package.json`) ?? read("base", `${dir}/package.json`));
-  const nameOf = (dir, manifest) =>
-    typeof manifest?.name === "string" ? manifest.name : `@comvi/${path.posix.basename(dir)}`;
-  const inliners = (name) =>
-    packageDirs.flatMap((dir) => {
-      const manifest = manifestOf(dir);
-      if (!manifest || manifest.private === true) return [];
-      const uses = ["dependencies", "devDependencies"].some(
-        (field) => isObject(manifest[field]) && Object.hasOwn(manifest[field], name),
-      );
-      return uses ? [nameOf(dir, manifest)] : [];
-    });
   const missing = new Map();
   for (const file of files) {
     const match = file.match(SOURCE_FILE);
@@ -289,9 +319,9 @@ export function packagesWithoutChangeset(files, read, packageDirs, released) {
     const dir = `packages/${match[1]}`;
     // A package this diff removes ships nothing more; a changeset cannot name it.
     if (missing.has(dir) || read("head", `${dir}/package.json`) === null) continue;
-    const manifest = manifestOf(dir);
+    const manifest = readManifest(read, dir);
     const name = nameOf(dir, manifest);
-    const needs = (manifest?.private === true ? inliners(name) : [name]).sort();
+    const needs = (manifest?.private === true ? inliners(name, read, packageDirs) : [name]).sort();
     if (needs.length > 0 && !needs.some((need) => released.has(need))) {
       missing.set(dir, { dir, needs });
     }

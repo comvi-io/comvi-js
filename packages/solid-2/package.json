@@ -1,0 +1,92 @@
+{
+  "name": "@comvi/solid-2",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Solid 2 binding for Comvi i18n: provider, useI18n(), <T> and useFormat()",
+  "license": "MIT",
+  "author": "Comvi <hello@comvi.io> (https://comvi.io)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/comvi-io/comvi-js.git",
+    "directory": "packages/solid-2"
+  },
+  "homepage": "https://comvi.io/i18n#solid",
+  "bugs": {
+    "url": "https://github.com/comvi-io/comvi-js/issues"
+  },
+  "keywords": [
+    "i18n",
+    "internationalization",
+    "localization",
+    "solidjs",
+    "solid",
+    "typescript",
+    "type-safe",
+    "comvi",
+    "translation",
+    "reactive"
+  ],
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "module": "./dist/comvi-solid-2.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./dist/comvi-solid-2.dev.js",
+      "default": "./dist/comvi-solid-2.js"
+    },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "development": "./dist/comvi-solid-2-format.dev.js",
+      "default": "./dist/comvi-solid-2-format.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "node ../../tooling/clean-dist.mjs && tsc --noEmit && vite build && vite build --config vite.config.dev.ts && node ../../tooling/qualify-dts-specifiers.mjs dist",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
+    "test:types": "node ../../tooling/pin-diagnostics.mjs tsconfig.test-types.json tests/types && tsc --noEmit -p tsconfig.test-types-untyped.json && node ../../tooling/pin-diagnostics.mjs tsconfig.test-types-nodefault.json tests/types-nodefault",
+    "test": "vitest run && pnpm test:types",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write src/",
+    "lint:fix": "eslint . --fix"
+  },
+  "dependencies": {
+    "@comvi/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/testing-library": "1.0.0-rc.2",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.6",
+    "@types/node": "^22.20.5",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.2",
+    "solid-js": "^2.0.6",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.5",
+    "vite-plugin-dts": "^5.1.2",
+    "vitest": "^5.1.2"
+  }
+}

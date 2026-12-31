@@ -27,6 +27,7 @@
   "ignore": [
     "@comvi/chrome-extension",
     "@comvi/locale-routing",
+    "@comvi/solid-2",
     "@comvi/typegen",
     "@comvi/vite-config",
     "@test-apps/next",
