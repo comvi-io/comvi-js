@@ -70,9 +70,10 @@
  * and CI's `examples-e2e` job runs one `--only <framework> [--cdn]` shard per
  * runner whenever packages/, examples/ or this runner change.
  *
- * Production builds only, but for step dev: a recipe's first server render under
- * `vite dev`, the one place a binding in development meets a core in production (`devCommand`
- * in lib.mjs). A development build's console warnings (an unknown
+ * Production builds only, but for two steps on the example's dev server (`devCommand` in lib.mjs):
+ * step dev, a recipe's first server render under `vite dev`, the one place a binding in development
+ * meets a core in production, and step hot (`hot-catalogs.spec.ts`), a catalog saved while a page
+ * is open. A development build's console warnings (an unknown
  * key under `strict: "dev"`, which no example enables) are not observed here;
  * `packages/core/tests/dist/missing-key-warning.dist.test.ts` covers them
  * against the built dev and prod entries, with step `l`'s key. A `--dev` mode
@@ -302,7 +303,10 @@ async function startServer(kind, dir, extraEnv, logFile, dev = false) {
       }
     });
   try {
-    await waitForServer(`${baseUrl}${startPath(kind)}`, child, () => output);
+    // `nuxt dev` answers 503 while it builds.
+    await waitForServer(`${baseUrl}${startPath(kind)}`, child, () => output, {
+      errorGraceMs: dev ? 90_000 : 15_000,
+    });
   } catch (error) {
     await stop();
     throw error;
@@ -334,7 +338,7 @@ async function startServer(kind, dir, extraEnv, logFile, dev = false) {
 const CDN_STEERED = ["r", "x", ...CDN_CONTROL_STEPS];
 const mainPhase = (excluded) => ({
   args: ["--grep-invert", `\\b(${["k2", "s", "z", ...excluded].join("|")}): `],
-  expect: STEPS.filter((step) => !["k", "k2", "g2", "s", "z", ...excluded].includes(step)),
+  expect: STEPS.filter((step) => !["k", "k2", "g2", "s", "z", "hot", ...excluded].includes(step)),
   rename: {},
 });
 const PHASES = {
@@ -365,9 +369,16 @@ const PHASES = {
   },
   pressure: { args: ["--grep", "\\b(a|e): "], expect: ["a", "e"], rename: { a: "a2" } },
   shared: { args: ["--grep", "\\be2: "], expect: ["e2"], rename: {} },
+  // `hot-catalogs.spec.ts`, on the dev server.
+  hot: { args: [], expect: ["hot"], rename: {} },
 };
 
-const specFor = (kind) => (isRecipe(kind) ? "ssr-recipe.spec.ts" : "scenario.spec.ts");
+const specFor = (kind, phase) =>
+  phase === "hot"
+    ? "hot-catalogs.spec.ts"
+    : isRecipe(kind)
+      ? "ssr-recipe.spec.ts"
+      : "scenario.spec.ts";
 
 /** One Playwright run of the scenario against a served example. */
 async function runScenario(
@@ -386,7 +397,7 @@ async function runScenario(
   if (options.headed) args.push("--headed");
   // Nuxt's catalog chunks are hash-named; the manifest says which one is which.
   const chunks =
-    kind === "nuxt"
+    kind === "nuxt" && phase !== "hot"
       ? nuxtCatalogChunks(
           (await import(url.pathToFileURL(nuxtClientManifest(workDir)).href + `?t=${Date.now()}`))
             .default,
@@ -398,13 +409,14 @@ async function runScenario(
       E2E_BASE_URL: baseUrl,
       E2E_FRAMEWORK: example.name,
       E2E_KIND: kind,
-      E2E_SPEC: specFor(kind),
+      E2E_SPEC: specFor(kind, phase),
       E2E_START_PATH: startPath(kind),
       E2E_LOCALES_DIR: LOCALES_DIR,
       E2E_CONSOLE_LOG: consoleLog,
       E2E_JSON_REPORT: reportFile,
       E2E_OUTPUT_DIR: path.join(workDir, `e2e-artifacts-${phase}`),
       E2E_PHASE: phase,
+      E2E_CATALOG: path.join(workDir, "src", "locales", "en.json"),
       E2E_CDN_URL: cdnUrl ?? "",
       E2E_CDN_CONTROL: controlUrl ?? "",
       E2E_CDN_MARK: CDN_MARK,
@@ -451,7 +463,7 @@ async function buildServeRun(ctx, phase, cdnUrl) {
 }
 
 /** Serve the copy as last built, on a fresh server, and run one phase against it. */
-async function serveRun(ctx, phase, cdnUrl) {
+async function serveRun(ctx, phase, cdnUrl, dev = false) {
   const { example, kind, target, options, log } = ctx;
   const extraEnv = cdnUrl ? cdnEnv(kind, cdnUrl) : {};
   const server = await startServer(
@@ -459,6 +471,7 @@ async function serveRun(ctx, phase, cdnUrl) {
     target,
     extraEnv,
     path.join(target, `e2e-server-${phase}.log`),
+    dev,
   );
   try {
     log(`serving ${server.baseUrl}, running the ${phase} phase…`);
@@ -607,6 +620,11 @@ async function e2eExample(example, packages, options, cdn) {
     // Step q's server render of an HTML-shaped `?name=` (NUXT_QUERY_NAME_VARIANT).
     if (kind === "nuxt") applyVariant(target, NUXT_QUERY_NAME_VARIANT);
 
+    if (cdn) result.steps.hot = { status: "skip", message: "runs in the bundled mode" };
+    else if (kind === "next")
+      result.steps.hot = { status: "skip", message: "not a Vite dev server" };
+    else await hotCatalogs(ctx, result);
+
     // Phase 1: everything but k2, z, s and (under --cdn) the steered steps.
     const mainName = cdn ? "main-cdn" : "main";
     try {
@@ -710,6 +728,7 @@ async function recipePhases(ctx, result) {
   if (typecheck.status !== 0) console.error(`\n${example.name}: ${tail(typecheck.output, 40)}\n`);
 
   result.steps.dev = await devSsr(ctx);
+  await hotCatalogs(ctx, result);
 
   try {
     Object.assign(result.steps, await buildServeRun(ctx, "recipe", null));
@@ -749,6 +768,15 @@ async function recipePhases(ctx, result) {
     } catch (error) {
       failSteps(result, example, steps, error);
     }
+  }
+}
+
+/** Step hot: a saved catalog on the example's own dev server, before any build of the copy. */
+async function hotCatalogs(ctx, result) {
+  try {
+    Object.assign(result.steps, await serveRun(ctx, "hot", null, true));
+  } catch (error) {
+    failSteps(result, ctx.example, ["hot"], error);
   }
 }
 
