@@ -116,8 +116,9 @@ It exits with code `1`, so a script that runs it stops there.
 
 ## Find the keys the code no longer uses
 
-`comvi check --unused` also reads the source code and lists the keys of the source catalog that
-nothing uses. It only reports: it never deletes a key or edits a file.
+`comvi check --unused` also reads the source code and lists the keys of the source catalog that look
+unused. The list has candidates for deletion, not a guarantee. The command only reports: it never
+deletes a key or edits a file, and by default no unused key fails the run.
 
 ```bash title="Terminal"
 npx comvi check --unused
@@ -130,8 +131,9 @@ en  source: ok
 uk  ok
 code  1 unused, 1 unnamed, 2 possibly used  (12 files in .)
 unused  shop:old_title
+the unused keys are candidates for deletion, not a guarantee: look before you delete
 unnamed  legacy.banner
-no text in the code names the unnamed keys, but 1 place may read any of them: src/Nav.tsx:12
+check the unnamed keys by hand: no text in the code names them, but 1 place may read any of them: src/Nav.tsx:12
 A place in a file that is not yours? Leave it out: --exclude "src/Nav.tsx"
 possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
 ✓ 1 unused — exit 0
@@ -140,12 +142,11 @@ possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
 A key that a call reads by its text, as in `t("cart.title")`, is in use and is not listed. The others
 are in one of three groups:
 
-- **`unused`**: the code does not contain the key or a part of it, and the CLI found no place that
-  could read it.
-- **`unnamed`**: the code does not contain the key or a part of it, but some places read keys known
-  only at run time: `t(item.labelKey)`, or a `t` that is passed to a function or a component. Look
-  here for keys to delete after the `unused` ones, and check first whether the key comes from a
-  server, a database or a JSON file.
+- **`unused`**: a candidate for deletion. The code does not contain the key or a part of it, and the
+  CLI found no place that could read it.
+- **`unnamed`**: check by hand. The code does not contain the key or a part of it, but some places read keys known
+  only at run time: `t(item.labelKey)`, or a `t` that is passed to a function or a component. The
+  key may come from a server, a database or a JSON file.
 - **`possibly used`**: the key is written somewhere outside a call, or the code writes a part of it.
   ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and
   what is written there.

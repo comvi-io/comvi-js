@@ -415,13 +415,17 @@ const more = (count: number) =>
 /** The lines of `--unused`: a doubt is printed once per place, not once per key. */
 function usageLines({ unused, unnamed, possiblyUsed, unread }: UnusedKeysReport): string[] {
   const lines = unused.map((key) => `unused  ${key}`);
+  if (unused.length > 0)
+    lines.push(
+      "the unused keys are candidates for deletion, not a guarantee: look before you delete",
+    );
   for (const key of unnamed.keys) lines.push(`unnamed  ${key}`);
   const [place] = unnamed.places;
   if (place) {
     const places = unnamed.places.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
     lines.push(
-      `no text in the code names the unnamed keys, but ${counted(unnamed.places.length, "place")} ` +
-        `may read any of them: ${places.join(", ")}${more(unnamed.places.length)}`,
+      `check the unnamed keys by hand: no text in the code names them, but ` +
+        `${counted(unnamed.places.length, "place")} may read any of them: ${places.join(", ")}${more(unnamed.places.length)}`,
       `A place in a file that is not yours? Leave it out: --exclude "${place.file}"`,
     );
   }

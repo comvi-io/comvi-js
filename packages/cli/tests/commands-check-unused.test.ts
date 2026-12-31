@@ -75,6 +75,7 @@ describe("comvi check --unused", () => {
           "de  ok",
           "code  1 unused, 1 possibly used  (1 file in .)",
           "unused  nav.old",
+          "the unused keys are candidates for deletion, not a guarantee: look before you delete",
           "possibly used  src/app.ts:2  nav.n*  nav.new",
           "✓ 1 unused — exit 0",
         ].join("\n"),
@@ -145,7 +146,7 @@ describe("comvi check --unused", () => {
           "de  ok",
           "code  1 unnamed, 1 possibly used  (1 file in .)",
           "unnamed  nav.old",
-          "no text in the code names the unnamed keys, but 1 place may read any of them: src/app.ts:2",
+          "check the unnamed keys by hand: no text in the code names them, but 1 place may read any of them: src/app.ts:2",
           'A place in a file that is not yours? Leave it out: --exclude "src/app.ts"',
           "possibly used  src/app.ts:3  nav.new  nav.new",
           "✓ no findings — exit 0",
@@ -204,7 +205,8 @@ describe("comvi check --unused", () => {
 
       expect(await run("--unused")).toBe(0);
 
-      expect(output.stdout).toContain("\nunused  k129999\nunnamed  k0\n");
+      expect(output.stdout).toContain("\nunused  k129999\nthe unused keys are candidates");
+      expect(output.stdout).toContain("\nunnamed  k129999\n");
     });
   });
 
