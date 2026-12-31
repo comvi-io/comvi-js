@@ -1,4 +1,5 @@
 import { defineComponent, h, computed, type PropType } from "vue";
+import type { RouteLocationRaw } from "vue-router";
 import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { allowedUrl, isExternalTarget } from "../utils/locale-path";
@@ -28,10 +29,10 @@ export default defineComponent({
 
   props: {
     /** Locale-prefixed before it reaches NuxtLink. */
-    to: [String, Object] as PropType<string | Record<string, unknown>>,
+    to: [String, Object] as PropType<RouteLocationRaw>,
 
     /** NuxtLink's alias of `to`, which wins. */
-    href: [String, Object] as PropType<string | Record<string, unknown>>,
+    href: [String, Object] as PropType<RouteLocationRaw>,
 
     /** No page of the app (a file, another app on this host): the target is not localized. */
     external: Boolean,

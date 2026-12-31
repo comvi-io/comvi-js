@@ -81,6 +81,11 @@ describe("NuxtLinkLocale component", () => {
     expect(anchor.hasAttribute("href")).toBe(false);
     expect(anchor.getAttribute("aria-disabled")).toBe("true");
     expect(warn.mock.calls.flat().join("\n")).toContain("needs a `to` (or `href`)");
+    warn.mockClear();
+    await renderLink({ to: "" }); // a helper's answer, not a mistake
+    vi.stubGlobal("__COMVI_TEST_DEV__", false);
+    await renderLink({});
+    expect(warn).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
@@ -94,6 +99,10 @@ describe("NuxtLinkLocale component", () => {
     );
     expect(await hrefOf({ to: "/about", href: "/contact" })).toBe("/de/about");
     expect(await hrefOf({ href: "" })).toBeNull();
+    // "" is a helper's "no URL in that locale", not a missing `to`
+    expect(await hrefOf({ to: "", href: "/contact" })).toBeNull();
+    expect(await hrefOf({ to: { path: "" } })).toBeNull();
+    expect(await hrefOf({ to: { path: "" }, external: true })).toBeNull();
     expect(await hrefOf({ href: null })).toBeNull();
   });
 
