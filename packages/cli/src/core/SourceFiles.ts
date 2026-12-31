@@ -168,11 +168,10 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
       if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
       throw error;
     });
-    const before = files.size;
     const found: string[] = [];
     if (stat?.isFile()) {
       if (!SOURCE_FILE.test(path)) throw inputError(`${entry} is not a source file check reads`);
-      found.push(path);
+      if (!NEVER_READ.test(basename(path)) && !isIgnored(path, false, excluded)) found.push(path);
     } else if (stat) {
       await walk(path, found, excluded);
     } else {
@@ -194,7 +193,7 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
       );
     }
     for (const file of found) if (!skip.has(file)) files.add(file);
-    if (found.length === 0 && files.size === before) {
+    if (found.length === 0) {
       throw inputError(
         `no source files in ${entry}: name the folders that use the translations with --src or "check.src" in .comvirc.json`,
       );

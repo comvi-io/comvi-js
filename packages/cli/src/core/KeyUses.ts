@@ -1,9 +1,17 @@
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { DEFAULT_NAMESPACE } from "../defaults";
-import type { Node, ParsedSource } from "./SourceParser";
+import { camelize, type Node, type ParsedSource } from "./SourceParser";
 
 /** Stands for any text in a pattern: no key holds a NUL. */
 export const ANY = "\0";
+
+/** Whether a pattern tells keys apart: `*.*` does not. */
+export const saysSomething = (pattern: string) =>
+  !pattern.includes(ANY) || /[\p{L}\p{N}]/u.test(pattern);
+
+/** All the namespaces of the lists; one that is not known (`null`) makes them any. */
+export const allOf = (lists: (string[] | null)[]): string[] | null =>
+  lists.includes(null) ? null : [...new Set((lists as string[][]).flat())];
 
 /**
  * How the keys of a file are found. Two rules decide what is never called unused, and neither
@@ -27,7 +35,10 @@ export interface KeyUse {
   kind: "read" | "text" | "lost";
 }
 
-/** What a file exports, by name: a translator, or `null` for anything else. */
+/**
+ * What a file exports, by name: a translator, or `null` for anything else. `*` stands for the
+ * translators of another module it passes on.
+ */
 export type Exports = Map<string, Translator | null>;
 
 export interface FileUses {
@@ -39,7 +50,6 @@ export interface FileUses {
 
 /** The keys of the catalog, to leave out texts that are none of them. */
 export interface KnownKeys {
-  has(text: string): boolean;
   matches(pattern: string): boolean;
 }
 
@@ -51,7 +61,7 @@ export interface Translator {
    * `mixed`: one of several of these.
    */
   kind: "t" | "has" | "T" | "result" | "instance" | "call" | "module" | "catalog" | "mixed";
-  /** What it reads without an `ns` of the call; `null`: any namespace. */
+  /** What it reads without an `ns` of the call, `null`: any namespace. `catalog`: its own. */
   namespaces: string[] | null;
   /** The `<T>` of a `useI18n()`: it ignores an `ns` attribute. */
   bound?: boolean;
@@ -80,7 +90,7 @@ function apiOf(name: string): Translator | undefined {
 /** What a name nothing declares, or a property of an unknown object, is taken for. */
 function byName(name: string | undefined): Translator | undefined {
   if (name === "i18n" || name === "$i18n") return instance;
-  if (name === "$t") return { kind: "t", namespaces: own, weak: true };
+  if (name === "$t") return { kind: "t", namespaces: own };
   return name === "t" ? { kind: "t", namespaces: null, weak: true } : undefined;
 }
 
@@ -92,44 +102,55 @@ function anywhere(from: Translator): Translator {
 export function either(a?: Translator, b?: Translator): Translator | undefined {
   if (!a || !b) return a ?? b;
   if (JSON.stringify(a) === JSON.stringify(b)) return a;
-  if (a.kind !== b.kind || a.path !== b.path || a.api !== b.api)
-    return { kind: "mixed", namespaces: null };
+  // A bound `<T>` ignores the `ns` the other one obeys.
+  const isSame = a.kind === b.kind && a.path === b.path && a.api === b.api && !a.bound === !b.bound;
+  if (!isSame) return { kind: "mixed", namespaces: null };
   return {
     ...a,
-    namespaces:
-      a.namespaces && b.namespaces && [...new Set([...a.namespaces, ...b.namespaces])].sort(),
-    bound: a.bound && b.bound,
+    namespaces: allOf([a.namespaces, b.namespaces])?.sort() ?? null,
     weak: a.weak && b.weak,
     gives: either(a.gives, b.gives),
   };
 }
 
-/** The translators the files of the app export, by name and (for a default) by file name. */
+/** What the files of the app export, by name, and the translation files they import. */
 export class AppExports {
   /** What each file exports under a name. */
   private readonly found = new Map<string, Map<string, Translator | null>>();
-  /** The modules that export a translator. */
+  /** The modules that export a translator, by path. */
   private readonly translating = new Set<string>();
+
+  constructor(
+    /** The namespace of each translation file, by its absolute path. */
+    private readonly catalogs: ReadonlyMap<string, string>,
+  ) {}
 
   private static moduleOf(path: string): string {
     return path
+      .split(sep)
+      .join("/")
       .replace(/\?.*$/, "")
       .replace(/(?:\.svelte)?\.(?:[cm]?[jt]sx?|vue|svelte)$/, "")
-      .replace(/[\\/]index$/, "");
+      .replace(/\/index$/, "");
   }
 
+  private static pathOf(source: string, importer: string): string {
+    return source.startsWith(".") ? resolve(dirname(importer), source) : source;
+  }
+
+  /** The name of a default export: that of its file, which is what Nuxt imports it by. */
   static defaultOf(path: string): string {
-    return `default ${AppExports.moduleOf(path).split(/[\\/]/).pop()}`;
+    const file = AppExports.moduleOf(path).split("/").pop()!;
+    return `default ${camelize(file.replace(/^\W+/, ""))}`;
   }
 
   /** Adds the exports of a file. Returns the names other files may now read otherwise. */
   add(exports: Exports, file: string): string[] {
     const changed: string[] = [];
-    const note = (name: string) => changed.push(name.replace(/^default /, ""));
-    const module = AppExports.defaultOf(file);
+    const module = AppExports.moduleOf(file);
     if ([...exports.values()].some(Boolean) && !this.translating.has(module)) {
       this.translating.add(module);
-      note(module);
+      changed.push("*");
     }
     for (const [name, translator] of exports) {
       const files = this.found.get(name) ?? new Map<string, Translator | null>();
@@ -139,9 +160,18 @@ export class AppExports {
       const next = either(known ?? undefined, translator ?? undefined) ?? null;
       files.set(file, next);
       const matters = next ?? this.unionOf(name) ?? apiOf(name) ?? byName(name);
-      if (matters && JSON.stringify(known) !== JSON.stringify(next)) note(name);
+      if (matters && JSON.stringify(known) !== JSON.stringify(next)) changed.push(name);
     }
     return changed;
+  }
+
+  /** Whether a file with this text may read what `name`, returned by `add`, stands for. */
+  static isRead(name: string, text: string): boolean {
+    if (name === "*") return /\*\s*(?:as|from)\b|\b(?:import|require)\s*\(/.test(text);
+    const file = name.replace(/^default /, "");
+    if (text.includes(file)) return true;
+    // A default import has a name of its own.
+    return file !== name && /\bdefault\b|\bimport\s+[\w$]/.test(text);
   }
 
   private unionOf(name: string): Translator | undefined {
@@ -152,20 +182,25 @@ export class AppExports {
   }
 
   /** Whether the module exports a translator. */
-  isTranslating(source: string): boolean {
-    return this.translating.has(AppExports.defaultOf(source));
+  isTranslating(source: string, importer: string): boolean {
+    const module = AppExports.moduleOf(AppExports.pathOf(source, importer));
+    if (source.startsWith(".")) return this.translating.has(module);
+    // Behind an alias the start of the path is not known, of a package only its name is.
+    const end = APP_FILE.test(source)
+      ? module.replace(/^[^/]*/, "")
+      : `/${module.split("/").pop()}`;
+    return [...this.translating].some((path) => `${path}/`.includes(`${end}/`));
   }
 
   /** `null`: the app exports the name, and it is no translator. `undefined`: nothing is known. */
   get(source: string, name: string, importer: string): Translator | null | undefined {
-    const key = name === "default" ? AppExports.defaultOf(source) : name;
+    const path = AppExports.pathOf(source, importer);
+    const key = name === "default" ? AppExports.defaultOf(path) : name;
     const files = this.found.get(key);
     if (!files) return undefined;
-    if (source.startsWith(".")) {
-      const module = AppExports.moduleOf(resolve(dirname(importer), source));
+    if (source.startsWith("."))
       for (const [file, translator] of files)
-        if (AppExports.moduleOf(file) === module) return translator;
-    }
+        if (AppExports.moduleOf(file) === AppExports.moduleOf(path)) return translator;
     // Behind an alias or an `export *`: any file that exports the name may be the one.
     const translator = this.unionOf(key);
     if (!translator) return APP_FILE.test(source) ? null : undefined;
@@ -173,17 +208,46 @@ export class AppExports {
     return isSure ? translator : anywhere(translator);
   }
 
-  /** The names `t` goes by. */
+  /**
+   * What a name is that no file declares or imports: a part of the Comvi API, or an export of the
+   * app that a framework imports by itself.
+   */
+  undeclared(name: string): Translator | undefined {
+    const api = apiOf(name) ?? byName(name);
+    const [own, file] = [name, `default ${name}`].map((key) => this.get("#imports", key, ""));
+    const found = [own, file].reduce<Translator | undefined>(
+      (all, one) => either(all, one ?? undefined),
+      api,
+    );
+    return found && api && own === null ? anywhere(found) : found;
+  }
+
+  /** The names in the app that lead to a translator and do not say so. */
   names(): string[] {
-    return [...this.found.keys()].filter((name) => this.unionOf(name)?.kind === "t");
+    return [...this.found.keys()]
+      .filter((name) => {
+        const kind = this.unionOf(name)?.kind;
+        return kind && kind !== "catalog" && kind !== "module" && !apiOf(name) && !byName(name);
+      })
+      .map((name) => name.replace(/^default /, ""));
+  }
+
+  /** The namespaces an imported JSON file may be the catalog of; `undefined` when it is none. */
+  catalogOf(source: string, importer: string): string[] | undefined {
+    const path = source.replace(/\?.*$/, "");
+    // An alias hides the start of the path, up to the last `..` in it.
+    const end = path.replace(/^(?:.*\/\.\.(?=\/)|[^/]*)/, "");
+    const isFile = path.startsWith(".")
+      ? (file: string) => file === resolve(dirname(importer), path)
+      : (file: string) => file.split(sep).join("/").endsWith(end);
+    const found = [...this.catalogs].filter(([file]) => isFile(file)).map(([, name]) => name);
+    return found.length > 0 ? [...new Set(found)] : undefined;
   }
 }
 
 /** Where the value of a name comes from. */
 interface Source {
   init?: Node;
-  /** The name is one item of this list at a time. */
-  item?: Node;
   import?: { source: string; name: string };
   /** From that value to the name: a property, `null` for one that is not known. */
   path: (string | null)[];
@@ -192,11 +256,8 @@ interface Source {
 interface Binding {
   name: string;
   sources: Source[];
-  /** Never given another value. */
+  /** A `const` with this one value. */
   constant: boolean;
-  exported?: boolean;
-  refs: Node[];
-  closed?: boolean;
 }
 
 class Scope {
@@ -247,17 +308,12 @@ const NO_CHILD = new Set([
   "trailingComments",
   "innerComments",
 ]);
-const ITERATIONS = new Set(["map", "forEach"]);
 const MAX_VALUES = 1000;
-/** The parts of a key looked for in a path of properties. */
-const MAX_DEPTH = 20;
 
 /** Values `values()` tells apart from an expression. */
 const UNKNOWN: Node = { type: "Unknown" };
-/** `undefined`, `null`, `false`. */
+/** `undefined`, `null`, `false`, or `""`: no key, and no namespace either. */
 const NOTHING: Node = { type: "Nothing" };
-/** The left side of `a && b` when it is falsy: maybe `""`. */
-const FALSY: Node = { type: "Falsy" };
 
 const unwrap = (node: Node): Node => {
   let at = node;
@@ -315,8 +371,6 @@ export function collectKeyUses(
   const optionsRead = new Set<Node>();
   /** `params.ns = "shop"`. */
   const writes: { member: Node; value: Node }[] = [];
-  /** The bindings that get the items of a list, by the list. */
-  const itemsOf = new Map<Node, Binding[]>();
   /** Done once the file is walked, as a name may be used before it is declared: first … */
   const later: (() => void)[] = [];
   /** … what completes the bindings, then what reads them. */
@@ -335,11 +389,8 @@ export function collectKeyUses(
   // --- Rule 1: text ---------------------------------------------------------
 
   function text(pattern: string, at: Node): void {
-    const known = pattern.includes(ANY)
-      ? // `${a}.${b}` says nothing: only a letter or a digit can tell keys apart.
-        /[\p{L}\p{N}]/u.test(pattern) && keys.matches(pattern)
-      : keys.has(pattern);
-    if (known) result.uses.push({ pattern, namespaces: null, line: source.line(at), kind: "text" });
+    if (saysSomething(pattern) && keys.matches(pattern))
+      result.uses.push({ pattern, namespaces: null, line: source.line(at), kind: "text" });
   }
 
   const textOf = (node: Node) =>
@@ -349,31 +400,25 @@ export function collectKeyUses(
         .join(""),
     );
 
-  /** `messages.nav.home.length`: a part of a path may spell a key. */
-  function pathText(node: Node): void {
-    const path: string[] = [];
-    for (let at = node; at.type === "MemberExpression"; at = unwrap(at.object))
-      path.unshift(propertyName(at) ?? ANY);
-    for (let from = 0; from < path.length - 1; from++)
-      for (let to = from + 2; to <= Math.min(path.length, from + MAX_DEPTH); to++) {
-        const part = path.slice(from, to);
-        if (!part.includes(ANY)) text(part.join("."), node);
-      }
+  /** The text of a template or a sum, also with the constants of the file in it. */
+  function joinedText(node: Node, start = ""): void {
+    const written = collapse(start + textOf(node));
+    text(written, node);
+    last.push(() => {
+      for (const found of combined(node))
+        if (collapse(start + found) !== written) text(collapse(start + found), node);
+    });
   }
 
   // --- The walk -------------------------------------------------------------
 
-  function declare(name: string, from: Source, scope: Scope, constant: boolean): Binding {
-    let binding = scope.vars.get(name);
-    if (binding) {
+  function declare(name: string, from: Source, scope: Scope, constant: boolean): void {
+    const binding = scope.vars.get(name);
+    if (!binding) scope.vars.set(name, { name, sources: [from], constant });
+    else {
       binding.sources.push(from);
       binding.constant = false;
-    } else {
-      binding = { name, sources: [from], constant, refs: [] };
-      scope.vars.set(name, binding);
     }
-    if (from.item) itemsOf.set(from.item, [...(itemsOf.get(from.item) ?? []), binding]);
-    return binding;
   }
 
   /** Declares the names of a pattern and walks the code inside it. */
@@ -426,16 +471,14 @@ export function collectKeyUses(
       for (const part of (at.properties ?? at.elements) as (Node | null)[]) {
         const value = part && (part.value ?? part.argument ?? part);
         if (!value) continue;
+        if (part.computed && part.key) walk(part.key, scope, at);
         if (value.type === "AssignmentPattern") walk(value.right, scope, at);
         write(value.type === "AssignmentPattern" ? value.left : value, scope, at);
       }
       return;
     }
     later.push(() => {
-      const binding = scope.find(at.name);
-      if (!binding) return;
-      binding.constant = false;
-      if (init) binding.sources.push({ init, path: [] });
+      if (init) scope.find(at.name)?.sources.push({ init, path: [] });
     });
   }
 
@@ -453,7 +496,7 @@ export function collectKeyUses(
     }
   }
 
-  function walkFunction(node: Node, scope: Scope, up: Node): void {
+  function walkFunction(node: Node, scope: Scope): void {
     const inner = new Scope(scope, true);
     if (node.id) {
       const from = { init: node, path: [] };
@@ -461,30 +504,11 @@ export function collectKeyUses(
     }
     node.$returns = [];
     candidates.push(node);
-    const list = iterated(node, up);
-    (node.params as Node[]).forEach((param, index) =>
-      bind(param, index === 0 && list ? { item: list, path: [] } : { path: [] }, inner, node),
-    );
+    for (const param of node.params as Node[]) bind(param, { path: [] }, inner, node);
     if (node.returnType) walk(node.returnType, scope, node, true);
     if (!node.body) return; // An overload, an abstract method.
     if (node.body.type !== "BlockStatement") node.$returns.push(node.body);
     walk(node.body, inner, node);
-  }
-
-  /** The list a function gets the items of: `list.map(fn)`, `<For each={list}>`. */
-  function iterated(fn: Node, up: Node): Node | undefined {
-    if (up.type === "Element") {
-      const each = /^(?:For|Index)$/.test(up.name?.name ?? "")
-        ? (up.attributes as Node[]).find(({ name }) => name === "each")
-        : undefined;
-      // `<Index>` gives a function that returns the item.
-      return up.name?.name === "For" && each ? unwrap(each.value) : undefined;
-    }
-    if (up.type !== "CallExpression" || up.arguments[0] !== fn) return undefined;
-    const callee = unwrap(up.callee);
-    return callee.type === "MemberExpression" && ITERATIONS.has(propertyName(callee) ?? "")
-      ? unwrap(callee.object)
-      : undefined;
   }
 
   function walk(node: Node, scope: Scope, up: Node, types = false): void {
@@ -496,7 +520,7 @@ export function collectKeyUses(
         text(textOf(node), node);
       return walkFields(node, scope, true);
     }
-    if (FUNCTIONS.has(node.type)) return walkFunction(node, scope, up);
+    if (FUNCTIONS.has(node.type)) return walkFunction(node, scope);
     if (BLOCKS.has(node.type)) return walkFields(node, new Scope(scope), false);
     switch (node.type) {
       case "Literal":
@@ -504,23 +528,20 @@ export function collectKeyUses(
         return;
       case "Identifier":
         candidates.push(node);
-        later.push(() => scope.find(node.name)?.refs.push(node));
         return;
       case "TemplateLiteral":
-        text(textOf(node), node);
+        joinedText(node);
         return walkAll(node.expressions, scope, node);
       case "BinaryExpression":
         if (!isSum(node)) break;
-        text(textOf(node), node);
+        joinedText(node);
         return walkAll(operandsOf(node), scope, node);
       case "AssignmentExpression":
-        if (node.operator === "+=") text(collapse(ANY + textOf(node.right)), node);
+        if (node.operator === "+=") joinedText(node.right, ANY);
         if (unwrap(node.left).type === "MemberExpression")
           writes.push({ member: unwrap(node.left), value: node.right });
         write(node.left, scope, node, node.operator === "+=" ? undefined : node.right);
         return walk(node.right, scope, node);
-      case "UpdateExpression":
-        return write(node.argument, scope, node);
       case "VariableDeclaration": {
         let target = scope;
         if (node.kind === "var") while (!target.isFunction && target.parent) target = target.parent;
@@ -550,20 +571,14 @@ export function collectKeyUses(
         const inner = new Scope(scope);
         walk(node.right, scope, node);
         if (node.left.type === "VariableDeclaration") {
-          const from =
-            node.type === "ForOfStatement"
-              ? { item: unwrap(node.right), path: [] as string[] }
-              : { path: [] };
-          bind(node.left.declarations[0].id, from, inner, node, node.left.kind === "const");
+          bind(node.left.declarations[0].id, { path: [] }, inner, node, false);
         } else write(node.left, scope, node);
         return walk(node.body, inner, node);
       }
       case "Each": {
         const inner = new Scope(scope);
         walk(node.expression, scope, node);
-        if (node.pattern)
-          bind(node.pattern, { item: unwrap(node.expression), path: [] }, inner, node);
-        for (const other of node.others as Node[]) bind(other, { path: [] }, inner, node);
+        for (const name of node.names as Node[]) bind(name, { path: [] }, inner, node);
         return walkAll(node.body, inner, node);
       }
       case "CatchClause": {
@@ -573,7 +588,6 @@ export function collectKeyUses(
       }
       case "MemberExpression":
         candidates.push(node);
-        if (up.type !== "MemberExpression" || up.object !== node) pathText(node);
         walk(node.object, scope, node);
         if (node.computed) walk(node.property, scope, node);
         return;
@@ -603,12 +617,6 @@ export function collectKeyUses(
         if (node.argument) fn.$returns?.push(node.argument);
         break;
       }
-      case "LabeledStatement":
-        return walk(node.body, scope, node);
-      case "BreakStatement":
-      case "ContinueStatement":
-      case "MetaProperty":
-        return;
       case "ImportDeclaration":
         if (node.importKind === "type") return;
         for (const { type, local, imported } of node.specifiers as Node[]) {
@@ -628,6 +636,12 @@ export function collectKeyUses(
           last.push(() => result.exports.set(name, ofImport(from, "*", name) ?? null));
         } else if (COMVI.test(String(node.source.value)))
           for (const name of [...CALLS, "T"]) result.exports.set(name, apiOf(name)!);
+        else
+          last.push(() => {
+            const path = String(node.source.value);
+            if (app.isTranslating(path, file))
+              result.exports.set("*", { kind: "module", namespaces: null, path });
+          });
         return;
       case "ExportNamedDeclaration":
         return walkExport(node, scope);
@@ -659,10 +673,7 @@ export function collectKeyUses(
       const before = new Set(scope.vars.keys());
       walk(node.declaration, scope, node);
       for (const [name, binding] of scope.vars)
-        if (!before.has(name)) {
-          binding.exported = true;
-          last.push(() => save(name, ofBinding(binding)));
-        }
+        if (!before.has(name)) last.push(() => save(name, ofBinding(binding)));
     }
     for (const { local, exported } of (node.specifiers ?? []) as Node[]) {
       if (!local) continue;
@@ -671,11 +682,9 @@ export function collectKeyUses(
         last.push(() => save(nameOf(exported), ofImport(from, nameOf(local), nameOf(exported))));
         continue;
       }
-      later.push(() => {
+      last.push(() => {
         const binding = scope.find(nameOf(local));
-        if (!binding) return;
-        binding.exported = true;
-        last.push(() => save(nameOf(exported), ofBinding(binding)));
+        if (binding) save(nameOf(exported), ofBinding(binding));
       });
     }
   }
@@ -734,11 +743,16 @@ export function collectKeyUses(
 
   // --- Values: only what is plainly closed ------------------------------------
 
-  let active = new Set<Binding | Node>();
+  const active = new Set<Binding | Node>();
+  /** How often a cycle was cut short: what was found meanwhile may not be all. */
+  let cuts = 0;
 
   /** Runs `find`, unless it is running for `at` already: a cycle has no answer. */
   function once<V>(at: Binding | Node, cycle: V, find: () => V): V {
-    if (active.has(at)) return cycle;
+    if (active.has(at)) {
+      cuts++;
+      return cycle;
+    }
     active.add(at);
     try {
       return find();
@@ -747,7 +761,7 @@ export function collectKeyUses(
     }
   }
 
-  /** The values an expression can have: literals, lists and maps of them, or `UNKNOWN`. */
+  /** The values an expression can have, `UNKNOWN` for one that is not plain in the code. */
   function values(node: Node | null | undefined): Node[] {
     if (!node) return [NOTHING];
     const at = unwrap(node);
@@ -768,132 +782,25 @@ export function collectKeyUses(
       case "ConditionalExpression":
         return [...values(node.consequent), ...values(node.alternate)];
       case "LogicalExpression":
-        return [...(node.operator === "&&" ? [FALSY] : values(node.left)), ...values(node.right)];
+        return [...(node.operator === "&&" ? [NOTHING] : values(node.left)), ...values(node.right)];
       case "Identifier": {
         const binding = node.$in?.find(node.name) as Binding | undefined;
         if (!binding) return [node.name === "undefined" ? NOTHING : UNKNOWN];
-        return once(binding, [UNKNOWN], () => valuesOfBinding(binding));
+        const [{ init, path }] = binding.sources;
+        if (!binding.constant || !init || path.length > 0) return [UNKNOWN];
+        const found = values(init);
+        // What is inside a list or an object may have changed.
+        return found.some(isContainer) ? [UNKNOWN] : found;
       }
-      case "MemberExpression":
-        return values(node.object).flatMap((from) => propertyOf(from, node));
       default:
         return [UNKNOWN];
     }
   }
 
-  function valuesOfBinding(binding: Binding): Node[] {
-    const [from] = binding.sources;
-    if (!binding.constant || (!from.init && !from.item)) return [UNKNOWN];
-    let found = from.init
-      ? values(from.init)
-      : values(from.item).flatMap((list) =>
-          list.type === "ArrayExpression" ? itemsIn(list) : [UNKNOWN],
-        );
-    for (const step of from.path)
-      found = found.flatMap((value) =>
-        step === null ? [UNKNOWN] : propertyOf(value, { type: "Step", key: step }),
-      );
-    return found.some(isContainer) && !isClosed(binding) ? [UNKNOWN] : found;
-  }
-
-  const itemsIn = (list: Node) =>
-    (list.elements as (Node | null)[]).flatMap((element) =>
-      element?.type === "SpreadElement" ? [UNKNOWN] : values(element),
-    );
-
-  /** `from.name`, `from[x]`: every value it may be when the name is not known. */
-  function propertyOf(from: Node, member: Node): Node[] {
-    const name = member.type === "Step" ? member.key : propertyName(member);
-    if (from.type === "ArrayExpression")
-      return member.computed ? [...itemsIn(from), NOTHING] : [UNKNOWN];
-    // `list[9].key` throws, `list[9]?.key` is `undefined`.
-    if (from === NOTHING) return [NOTHING];
-    if (from.type !== "ObjectExpression") return [UNKNOWN];
-    const members = from.properties as Node[];
-    if (
-      members.some(
-        (own) => own.type !== "Property" || own.kind !== "init" || own.method || own.computed,
-      )
-    )
-      return [UNKNOWN];
-    const found = members.filter((own) => name === undefined || propertyName(own) === name);
-    return [...found.flatMap((own) => values(own.value)), NOTHING];
-  }
-
-  /** Whether a list or a map is only ever read: nothing writes it, and nobody else gets it. */
-  function isClosed(binding: Binding): boolean {
-    if (binding.closed !== undefined) return binding.closed;
-    // While it is judged: what one use needs to know does not depend on the others.
-    binding.closed = true;
-    const outer = active;
-    active = new Set();
-    binding.closed =
-      isFixed(binding.sources[0].init) || (!binding.exported && binding.refs.every(isRead));
-    active = outer;
-    return binding.closed;
-  }
-
-  /** `as const`, also under `satisfies`: a write is a type error. */
-  function isFixed(init: Node | undefined): boolean {
-    for (let at = init; at && WRAPPERS.has(at.type); at = at.expression)
-      if (at.typeAnnotation?.typeName?.name === "const") return true;
-    return false;
-  }
-
-  function isRead(ref: Node): boolean {
-    let at = outermost(ref);
-    let up = at.$up as Node;
-    while (up.type === "MemberExpression" && up.object === at) {
-      const name = up.computed ? undefined : propertyName(up);
-      if (name === "length" || name === "includes") return true;
-      const call = up.$up as Node;
-      if (name && ITERATIONS.has(name) && call.type === "CallExpression" && call.callee === up) {
-        const [fn] = call.arguments as Node[];
-        // The third parameter is the list itself.
-        return FUNCTIONS.has(fn?.type) && fn.params.length < 3 && areItemsRead(unwrap(at));
-      }
-      at = outermost(up);
-      up = at.$up as Node;
-    }
-    if (
-      (up.type === "ForOfStatement" && up.right === at) ||
-      (up.type === "Each" && up.expression === at) ||
-      (up.type === "Attribute" && up.name === "each" && up.$up.name?.name === "For")
-    )
-      return areItemsRead(unwrap(at));
-    if (at === outermost(ref)) return false;
-    const written =
-      (up.type === "AssignmentExpression" && up.left === at) ||
-      up.type === "UpdateExpression" ||
-      up.type === "ObjectPattern" ||
-      up.type === "ArrayPattern" ||
-      (/^For(?:In|Of)/.test(up.type) && up.left === at) ||
-      (up.type === "UnaryExpression" && up.operator === "delete");
-    const called = /^(?:Call|New|TaggedTemplate)Expression$/.test(up.type) && isCallee(at, up);
-    return !written && !called && !values(at).some(isContainer);
-  }
-
-  const isCallee = (node: Node, call: Node) => (call.callee ?? call.tag) === node;
-
-  const areItemsRead = (list: Node) =>
-    (itemsOf.get(list) ?? []).every((binding) => !itemsMayBeShared(list) || isClosed(binding));
-
-  /** A list of texts gives away nothing with its items. */
-  const itemsMayBeShared = (list: Node) =>
-    values(list).some(
-      (value) => value.type !== "ArrayExpression" || itemsIn(value).some(isContainer),
-    );
-
-  function outermost(node: Node): Node {
-    let at = node;
-    while (at.$up && WRAPPERS.has(at.$up.type)) at = at.$up;
-    return at;
-  }
-
   /** The keys an expression can be, `ANY` for what is not known. */
   function strings(node: Node): string[] {
     const found = values(node).flatMap((value) => {
-      if (value === NOTHING || value === FALSY) return [];
+      if (value === NOTHING) return [];
       if (isText(value)) return [value.value as string];
       return value.type === "TemplateLiteral" || isSum(value) ? combined(value) : [ANY];
     });
@@ -917,20 +824,20 @@ export function collectKeyUses(
   function namespacesOf(node: Node | undefined, fallback: string[] | null): string[] | null {
     const found: (string[] | null)[] = values(node).flatMap((value) => {
       if (value === NOTHING) return [fallback];
-      if (value === FALSY) return [fallback, own];
       // `getI18n({ ns: ["shop", "admin"] })` binds `t` to the first.
       if (value.type === "ArrayExpression") return [namespacesOf(value.elements[0], fallback)];
-      return [isText(value) ? [value.value || DEFAULT_NAMESPACE] : null];
+      // A number is no name: `sizes[i] = 0`.
+      if (value.type === "Literal" && !isText(value)) return [];
+      if (!isText(value)) return [null];
+      return [value.value ? [value.value] : fallback];
     });
-    return found.some((names) => names === null)
-      ? null
-      : [...new Set((found as string[][]).flat())];
+    return allOf(found);
   }
 
   /** The namespaces of `{ ns }`, the options of a call. */
   function namespacesIn(node: Node | undefined, fallback: string[] | null): string[] | null {
     const found = values(node).map((value) => {
-      if (value === NOTHING || value === FALSY) return fallback;
+      if (value === NOTHING) return fallback;
       if (value.type !== "ObjectExpression") return null;
       optionsRead.add(value);
       let named: string[] | null | undefined;
@@ -941,22 +848,27 @@ export function collectKeyUses(
       }
       return named === undefined ? fallback : named;
     });
-    return found.some((names) => names === null)
-      ? null
-      : [...new Set((found as string[][]).flat())];
+    return allOf(found);
   }
 
   // --- Rule 2: translators ----------------------------------------------------
 
   const known = new Map<Node, Translator | undefined>();
+  /** What was found inside a cycle: good for the question that led there, not for another. */
+  const partial = new Map<Node, Translator | undefined>();
 
   function translator(node: Node | null | undefined): Translator | undefined {
     if (!node) return undefined;
     const at = unwrap(node);
     if (known.has(at)) return known.get(at);
+    if (partial.has(at)) {
+      cuts++;
+      return partial.get(at);
+    }
+    const before = cuts;
     const found = once(at, undefined, () => translatorOf(at));
-    // Inside a cycle, "none" may only mean "not yet".
-    if (found || active.size === 0) known.set(at, found);
+    if (active.size === 0) partial.clear();
+    (cuts === before || active.size === 0 ? known : partial).set(at, found);
     return found;
   }
 
@@ -972,7 +884,7 @@ export function collectKeyUses(
     switch (node.type) {
       case "Identifier": {
         const binding = node.$in?.find(node.name) as Binding | undefined;
-        return binding ? ofBinding(binding) : (apiOf(node.name) ?? byName(node.name));
+        return binding ? ofBinding(binding) : app.undeclared(node.name);
       }
       case "MemberExpression": {
         const name = propertyName(node);
@@ -1019,36 +931,39 @@ export function collectKeyUses(
     return once(binding, undefined, () =>
       binding.sources
         .map((from) => {
-          let found = from.import
-            ? ofImport(from.import.source, from.import.name, binding.name)
-            : translator(from.init);
+          if (from.import) return ofImport(from.import.source, from.import.name, binding.name);
+          const init = from.init && unwrap(from.init);
+          let found = translator(init);
           for (const step of from.path) {
-            const next = found && memberOf(found, step ?? undefined);
-            found = next === "other" ? undefined : next;
+            const name = step ?? undefined;
+            const next: Translator | "other" | undefined =
+              (found && memberOf(found, name)) ?? byName(name);
+            if (next === "other") return undefined;
+            found = next;
           }
-          if (found || from.import) return found;
+          // `const { t } = usePackage()`: nobody judged where that `t` came from.
+          if (found?.weak && init?.type === "CallExpression") return { ...found, weak: false };
+          if (found || from.path.length > 0) return found;
           // `const i18n = { locales: [] }` is a name like any other.
-          if (
-            from.init &&
-            /^(?:Object|Array|Function|Class|Arrow|Literal|Template)/.test(unwrap(from.init).type)
-          )
-            return undefined;
-          const { path } = from;
-          return byName(path.length > 0 ? (path[path.length - 1] ?? undefined) : binding.name);
+          return init && /^(?:Object|Array|Function|Class|Arrow|Literal|Template)/.test(init.type)
+            ? undefined
+            : byName(binding.name);
         })
         .reduce(either, undefined),
     );
   }
 
   function ofImport(from: string, name: string, local: string): Translator | undefined {
-    const isCatalog = /\.json(?:\?.*)?$/.test(from);
-    if (name === "*" && !isCatalog) {
-      const weak = !COMVI.test(from) && !app.isTranslating(from);
+    if (/\.json(?:\?.*)?$/.test(from)) {
+      const namespaces = app.catalogOf(from, file);
+      const path = /^(?:default|\*)$/.test(name) ? "" : name;
+      return namespaces && { kind: "catalog", namespaces, path };
+    }
+    if (name === "*") {
+      const weak = !COMVI.test(from) && !app.isTranslating(from, file);
       return { kind: "module", namespaces: null, path: from, weak };
     }
-    if (COMVI.test(from)) return apiOf(name);
-    if (isCatalog)
-      return { kind: "catalog", namespaces: null, path: /^(?:default|\*)$/.test(name) ? "" : name };
+    if (COMVI.test(from)) return from.startsWith("#") ? app.undeclared(name) : apiOf(name);
     const learned = app.get(from, name, file);
     if (learned !== undefined) return learned ?? undefined;
     // A module that is not read, or one that wraps the API: it may read any namespace.
@@ -1080,7 +995,9 @@ export function collectKeyUses(
         return name === "t" || name === "has" ? { kind: name, namespaces } : "other";
       case "t":
       case "has":
-        return name === "bind" ? { kind: "call", namespaces, weak, gives: from } : undefined;
+        return name === "bind"
+          ? { kind: "call", namespaces, weak, gives: from, api: "bind" }
+          : undefined;
       case "call":
         return from.api === "getI18n" && name === "bindServerHooks" ? from : undefined;
       case "module":
@@ -1091,9 +1008,11 @@ export function collectKeyUses(
   }
 
   /** What a call of `from` returns. */
-  function resultOf(from: Translator, args: Node[]): Translator {
-    if (from.gives) return from.gives;
+  function resultOf(from: Translator, args: Node[]): Translator | undefined {
     const spread = args.some(({ type }) => type === "SpreadElement");
+    // `t.bind(null, key)` holds a key already.
+    if (from.api === "bind" && (spread || args.length > 1)) return undefined;
+    if (from.gives) return from.gives;
     const namespaces = (find: () => string[] | null) =>
       from.namespaces === null || spread ? null : find();
     switch (from.api) {
@@ -1103,7 +1022,7 @@ export function collectKeyUses(
         return { kind: "call", namespaces: from.namespaces, api: "getI18n" };
       case "ns":
         // The name says it all, whatever the instance.
-        return { kind: "t", namespaces: spread ? null : namespacesOf(args[0], own) };
+        return { kind: "t", namespaces: namespacesOf(args[0], own) };
       case "useI18n":
         return { kind: "result", namespaces: namespaces(() => namespacesOf(args[0], own)) };
       default: {
@@ -1131,7 +1050,7 @@ export function collectKeyUses(
     if (judged.has(at)) return;
     judged.add(at);
     const found = translator(at)!;
-    if (found.kind === "catalog") return readCatalog(found.path!, at);
+    if (found.kind === "catalog") return readCatalog(found, at);
     if (!isUnderstood(at, found, at.$up)) lose(found, at);
   }
 
@@ -1142,12 +1061,40 @@ export function collectKeyUses(
     read([ANY], bounded ? found.namespaces : null, at, true);
   }
 
-  /** The parts of a catalog the code takes itself: `en.nav[page]`. */
-  function readCatalog(path: string, at: Node): void {
-    if (path === "") return;
-    const names = path.split(".");
-    names.forEach((_, i) => text(names.slice(0, i + 1).join("."), at));
-    read([collapse(`${path}.${ANY}`), ...(path.includes(ANY) ? [path] : [])], null, at);
+  /** What the code takes from a catalog itself: `en.nav[page]`, `Object.keys(en)`. */
+  function readCatalog({ path, namespaces }: Translator, at: Node): void {
+    if (path === "") {
+      if (!isPassedOn(at, at.$up)) read([ANY], namespaces, at);
+      return;
+    }
+    const names = path!.split(".");
+    const parts = names.map((_, i) => names.slice(0, i + 1).join("."));
+    read([...parts, `${path}.${ANY}`].map(collapse), namespaces, at);
+  }
+
+  /** A whole catalog on its way to the instance, or to another name. */
+  function isPassedOn(node: Node, up: Node): boolean {
+    switch (up.type) {
+      case "CallExpression": {
+        const callee = unwrap(up.callee);
+        return (
+          isComvi(callee) ||
+          (callee.type === "MemberExpression" && translator(callee.object)?.kind === "instance")
+        );
+      }
+      case "SpreadElement":
+        return up.$up.type === "ObjectExpression";
+      case "Attribute":
+        return isComvi(up.$up.name);
+      case "VariableDeclarator":
+      case "AssignmentExpression":
+      case "Property":
+      case "ReturnStatement":
+      case "ExportDefaultDeclaration":
+      case "ExpressionStatement":
+        return true;
+    }
+    return FUNCTIONS.has(up.type) && up.body === node;
   }
 
   /** The uses of a translator that say what it reads, or that lead to its other uses. */
@@ -1218,7 +1165,6 @@ export function collectKeyUses(
       case "ReturnStatement":
       case "ArrowFunctionExpression":
       case "ExportDefaultDeclaration":
-      case "ExportNamedDeclaration":
       case "ExpressionStatement":
       case "IfStatement":
       case "ConditionalExpression":
@@ -1267,17 +1213,21 @@ export function collectKeyUses(
     const named = (name: string) => attributes.filter((attribute) => attribute.name === name);
     const key = named("i18nKey");
     if (tag?.kind !== "T" && key.length === 0) return;
-    const spread = attributes.some((attribute) => attribute.spread);
+    /** Whether a spread may set it: only one that no attribute of that name follows. */
+    const names = attributes.map(({ name, spread }) => (spread ? "..." : name));
+    const isOpen = (name: string) => names.lastIndexOf("...") > names.lastIndexOf(name);
     let namespaces = tag?.kind === "T" ? tag.namespaces : null;
-    if (!tag?.bound && namespaces) {
-      const [ns] = named("ns");
-      namespaces = spread ? null : namespacesOf(ns?.value, namespaces);
-    }
-    if (spread) read([ANY], namespaces, element);
+    if (!tag?.bound && namespaces)
+      namespaces = isOpen("ns") ? null : namespacesOf(named("ns").pop()?.value, namespaces);
+    if (isOpen("i18nKey")) read([ANY], namespaces, element);
     for (const { value } of key) read(value ? strings(value) : [ANY], namespaces, element);
   }
 
-  const mayBeNs = (key: Node) => strings(key).some((name) => name === "ns" || name.includes(ANY));
+  /** Whether a property is an `ns`: `{ [field]: "shop" }` may be one. */
+  const isNs = (name: string | undefined, computed: Node | false) =>
+    name === undefined
+      ? Boolean(computed) && strings(computed as Node).some((it) => it === "ns" || it.includes(ANY))
+      : name === "ns";
 
   // --------------------------------------------------------------------------
 
@@ -1291,14 +1241,12 @@ export function collectKeyUses(
     if (optionsRead.has(node)) continue;
     for (const member of node.properties as Node[]) {
       if (member.type !== "Property") continue;
-      const name = propertyName(member);
-      // `{ [field]: "shop" }` may be an `ns` too.
-      const isNs = name === undefined ? mayBeNs(member.key) : name === "ns";
-      if (isNs) result.looseNamespaces.push(namespacesOf(member.value, own));
+      if (isNs(propertyName(member), member.computed && member.key))
+        result.looseNamespaces.push(namespacesOf(member.value, own));
     }
   }
   for (const { member, value } of writes)
-    if (propertyName(member) === "ns" || (member.computed && mayBeNs(member.property)))
+    if (isNs(propertyName(member), member.computed && member.property))
       result.looseNamespaces.push(namespacesOf(value, own));
   return result;
 }

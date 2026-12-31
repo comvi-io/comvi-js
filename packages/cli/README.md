@@ -125,36 +125,51 @@ npx comvi check --unused
 
 ```text
 Reading ./src/locales…
-comvi check  ./src/locales  source=en  2 locales  4 keys
+comvi check  ./src/locales  source=en  2 locales  5 keys
 en  source: ok
 uk  ok
-code  1 unused, 2 possibly used  (12 files in .)
-unused  cart.old_title
+code  1 unused, 1 unnamed, 2 possibly used  (12 files in .)
+unused  shop:old_title
+unnamed  legacy.banner
+no text in the code names the unnamed keys, but 1 place may read any of them: src/Nav.tsx:12
+A place in a file that is not yours? Leave it out: --exclude "src/Nav.tsx"
 possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
 ✓ 1 unused — exit 0
 ```
 
-``t(`status.${code}`)`` can be any key that starts with `status.`, so those keys are listed as
-possibly used, with the place that builds them. `t(key)`, where the CLI cannot tell what `key` is,
-puts its whole namespace in doubt, and so does a `t` that is passed to a function or a component. A
-key that appears as plain text anywhere in the code is possibly used too, in every namespace.
+A key that a call reads by its text, as in `t("cart.title")`, is in use and is not listed. The others
+are in one of three groups:
 
-Read the list before you delete anything. The CLI sees only the files it is given, and it cannot see
-a key that is made of run-time values alone, as in `` `${group}.${name}` ``, and handed to a library
-that calls `t` itself. Name such keys with `--keep`.
+- **`unused`**: the code does not contain the key or a part of it, and the CLI found no place that
+  could read it.
+- **`unnamed`**: the code does not contain the key or a part of it, but some places read keys known
+  only at run time: `t(item.labelKey)`, or a `t` that is passed to a function or a component. Look
+  here for keys to delete after the `unused` ones, and check first whether the key comes from a
+  server, a database or a JSON file.
+- **`possibly used`**: the key is written somewhere outside a call, or the code writes a part of it.
+  ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and
+  what is written there.
 
-A place marked `*` may ask for any key. If it is in a file that is not yours, such as a copied
-library with a function named `t`, leave that file out with `--exclude`.
+Read the lists before you delete anything. The CLI sees only the files it is given, and in some cases
+it can call a key unused although the app uses it:
+
+- The key is put together at run time and given to a library that calls `t` itself:
+  ``render(`${group}.${name}`)``, `render(["status", code].join("."))`, or a sum whose known part
+  is imported from another file.
+- The key is used by code outside these files, such as a server.
+- A package outside these files gives you a `t` under another name.
+
+Name such keys with `--keep "errors.*,shop:*"`, where `*` is any text.
 
 - **Files.** It reads the JavaScript, TypeScript, `.vue` and `.svelte` files of the project, and
   looks for keys in the text of `.astro`, `.mdx` and `.html` files. It skips `node_modules`, build
-  output and everything `.gitignore` names. `--src src,../shared` names other folders, files or
-  globs, and `--exclude "*.test.ts"` leaves files out.
-- **Keys used elsewhere**, for example by a server: `--keep "errors.*,shop:*"`. `*` is any text.
-- **Exit code.** An unused key is a warning: it fails the run only with `--strict`. A possibly used
-  key never does.
-- **A file that cannot be opened or parsed** is listed as `unread`. It may use any key, so the run
-  then calls no key unused. When there is nothing to read at all, the run ends with exit code 4.
+  output, type declarations and everything `.gitignore` names. `--src src,../shared` names other
+  folders, files or globs, and `--exclude "*.test.ts"` leaves files out.
+- **Exit code.** An unused key is a warning: it fails the run only with `--strict`. An unnamed or a
+  possibly used key is not a finding, and does not fail the run with `--strict` either.
+- **A file that cannot be opened or parsed** is listed as `unread`, which is a warning too. It may
+  use any key, so the run then calls no key unused and lists those keys as unnamed. When there is
+  nothing to read at all, the run ends with exit code 4.
 
 The same settings in `.comvirc.json`:
 
@@ -169,7 +184,8 @@ The same settings in `.comvirc.json`:
 }
 ```
 
-With `--format json`, the report has a `usage` object with the full lists, and `summary` has `unused` and
+With `--format json`, the report has a `usage` object with the full lists: `unused`, `unnamed` (its
+`keys` and the `places`), `possiblyUsed` and `unread`. `summary` has the number of `unused` and
 `unread`.
 
 ## With a Comvi project

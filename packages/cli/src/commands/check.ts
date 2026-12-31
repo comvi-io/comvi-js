@@ -202,6 +202,9 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
         files,
         base,
         keep,
+        catalogs: new Map(
+          (await sync.listCatalogFiles()).map((file) => [resolve(file.filePath), file.namespace]),
+        ),
       });
     } catch (error) {
       // Never 1, which says "ran and found something".
@@ -247,6 +250,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
                     src: settings.unused.src,
                     files: unused.files,
                     unused: unused.unused,
+                    unnamed: unused.unnamed,
                     possiblyUsed: unused.possiblyUsed,
                     unread: unused.unread,
                   },
@@ -403,42 +407,39 @@ function usageCounts({ unused, unread }: UnusedKeysReport): string {
     .join(", ");
 }
 
-/** How many of the keys one dynamic place puts in doubt are named on its line. */
-const NAMED_KEYS = 20;
+/** How many keys of one place, and how many places, are named: `--format json` has them all. */
+const NAMED = 20;
+const more = (count: number) =>
+  count > NAMED ? `, and ${count - NAMED} more (--format json lists them)` : "";
 
-/** The `unused`, `possibly used` and `unread` lines: a doubt is printed once per place. */
-function usageLines(report: UnusedKeysReport): string[] {
-  const lines = report.unused.map((key) => `unused  ${key}`);
+/** The lines of `--unused`: a doubt is printed once per place, not once per key. */
+function usageLines({ unused, unnamed, possiblyUsed, unread }: UnusedKeysReport): string[] {
+  const lines = unused.map((key) => `unused  ${key}`);
+  for (const key of unnamed.keys) lines.push(`unnamed  ${key}`);
+  const [place] = unnamed.places;
+  if (place) {
+    const places = unnamed.places.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
+    lines.push(
+      `no text in the code names the unnamed keys, but ${counted(unnamed.places.length, "place")} ` +
+        `may read any of them: ${places.join(", ")}${more(unnamed.places.length)}`,
+      `A place in a file that is not yours? Leave it out: --exclude "${place.file}"`,
+    );
+  }
   const places = new Map<string, string[]>();
-  for (const { key, file, line, pattern, reason } of report.possiblyUsed) {
-    if (reason === "unread") continue;
+  for (const { key, file, line, pattern } of possiblyUsed) {
     const place = `${file}:${line}  ${pattern}`;
-    places.set(place, [...(places.get(place) ?? []), key]);
+    const keys = places.get(place);
+    if (keys) keys.push(key);
+    else places.set(place, [key]);
   }
-  for (const [place, keys] of places) {
-    const more =
-      keys.length > NAMED_KEYS
-        ? `, and ${keys.length - NAMED_KEYS} more (--format json lists them)`
-        : "";
-    lines.push(`possibly used  ${place}  ${keys.slice(0, NAMED_KEYS).join(", ")}${more}`);
-  }
-  const anyKey = [
-    ...new Set(
-      report.possiblyUsed.filter(({ pattern }) => pattern === "*").map(({ file }) => file),
-    ),
-  ];
-  if (anyKey.length > 0)
-    lines.push(
-      `note: a place marked * may ask for any key. Is a file not yours? --exclude "${anyKey[0]}"`,
-    );
-  for (const { file, line, message } of report.unread)
+  for (const [place, keys] of places)
+    lines.push(`possibly used  ${place}  ${keys.slice(0, NAMED).join(", ")}${more(keys.length)}`);
+  for (const { file, line, message } of unread)
     lines.push(`unread  ${file}${line === undefined ? "" : `:${line}`}  ${message}`);
-  if (report.unread.length > 0) {
-    const doubted = report.possiblyUsed.filter((key) => key.reason === "unread").length;
+  if (unread.length > 0)
     lines.push(
-      `incomplete: an unread file may use any key, so none is called unused (${counted(doubted, "key")} not found elsewhere). Fix it, or leave it out with --exclude`,
+      "incomplete: an unread file may use any key, so none is called unused. Fix it, or leave it out with --exclude",
     );
-  }
   return lines;
 }
 
@@ -525,12 +526,15 @@ function formatText(
 
   if (unused) {
     const found = usageCounts(unused);
-    const possibly = unused.possiblyUsed.length;
+    const doubts = [
+      unused.unnamed.keys.length > 0 && `${unused.unnamed.keys.length} unnamed`,
+      unused.possiblyUsed.length > 0 && `${unused.possiblyUsed.length} possibly used`,
+    ];
     lines.push(
-      `code  ${[found, possibly > 0 && `${possibly} possibly used`].filter(Boolean).join(", ") || "every key is used"}` +
+      `code  ${[found, ...doubts].filter(Boolean).join(", ") || "every key is used"}` +
         `  (${counted(unused.files, "file")} in ${src.join(", ")})`,
     );
-    details.push(...usageLines(unused));
+    for (const line of usageLines(unused)) details.push(line);
   }
 
   const total =

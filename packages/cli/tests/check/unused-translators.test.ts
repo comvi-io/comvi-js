@@ -321,6 +321,13 @@ const cases: [way: string, asked: string, files: Record<string, string>][] = [
     { "A.svelte": `<script>const i = useI18n("shop"); const C = i.T</script><C i18nKey={k} />` },
   ],
   [
+    "svelte:component",
+    "shop:x",
+    {
+      "A.svelte": `<script>const i = useI18n("shop")</script><svelte:component this={i.T} {...p} />`,
+    },
+  ],
+  [
     "svelte await",
     "shop:x",
     {
@@ -458,6 +465,268 @@ const cases: [way: string, asked: string, files: Record<string, string>][] = [
       "a.mdx": `import { say } from "./i18n"\n\n{say(k, { ns: "shop" })}`,
     },
   ],
+  // --- Second review -------------------------------------------------------
+  [
+    "names given to each other in a ring",
+    "shop:x",
+    {
+      "a.ts": `let a = i18n.ns("shop"), b = i18n.t, c = i18n.t; a("-");
+               if (z) a = b; if (z) b = c; if (z) c = a; b(k)`,
+    },
+  ],
+  ["bind with the key", "shop:x", { "a.ts": `const f = i18n.ns("shop").bind(null, k); f()` }],
+  ["bind with a spread", "shop:x", { "a.ts": `const f = i18n.ns("shop").bind(...args); f()` }],
+  ["an empty ns of a bound t", "shop:x", { "a.ts": `i18n.ns("shop")(k, { ns: "" })` }],
+  ["an empty ns of has()", "shop:x", { "a.ts": `useI18n("shop").has(k, { ns: "" })` }],
+  ["an empty ns of <T>", "x", { "a.tsx": `<T i18nKey={k} ns="" />` }],
+  [
+    "options used by two calls",
+    "x",
+    {
+      "a.ts": `const tr = i18n.ns("shop"); const o = { ns: "default" } as const;
+               const show = (f, p) => f(k, p); show(tr, o); tr("other", o);`,
+    },
+  ],
+  [
+    "a bound <T> or the exported one",
+    "shop:x",
+    {
+      "a.tsx": `import { T } from "@comvi/react"; const { T: Shop } = useI18n("shop");
+                const Label = flag ? Shop : T; <Label i18nKey={k} ns="default" />`,
+    },
+  ],
+  [
+    "a destructured i18n prop",
+    "shop:x",
+    {
+      "a.tsx": `const i18n = createI18n({}); <App i18n={i18n} />;`,
+      "b.tsx": `function App({ i18n: { ns } }) { return ns("shop")(k) }`,
+    },
+  ],
+  [
+    "a composable no file imports",
+    "shop:x",
+    {
+      "composables/useShop.ts": `export const useShop = () => useI18n("shop").t`,
+      "a.vue": `<script setup>const tr = useShop()</script><template>{{ tr(k) }}</template>`,
+    },
+  ],
+  [
+    "a composable from #imports",
+    "shop:x",
+    {
+      "composables/useShop.ts": `import { useI18n } from "#imports"; export const useShop = () => useI18n("shop").t`,
+      "a.vue": `<script setup>import { useShop } from "#imports"; const tr = useShop()</script><template>{{ tr(k) }}</template>`,
+    },
+  ],
+  [
+    "a default export no file imports",
+    "shop:x",
+    {
+      "composables/use-shop.ts": `export default () => useI18n("shop").t`,
+      "a.ts": `const tr = useShop(); tr(k)`,
+    },
+  ],
+  [
+    "a useI18n of the app from #imports",
+    "shop:x",
+    {
+      "composables/i18n.ts": `export const useI18n = () => wrap(useNuxtApp())`,
+      "a.ts": `import { useI18n } from "#imports"; const { t: q } = useI18n(); q(k)`,
+    },
+  ],
+  [
+    "a translator no file imports",
+    "shop:x",
+    {
+      "utils/tr.ts": `export const shopText = useNuxtApp().$i18n.ns("shop")`,
+      "a.vue": `<template>{{ shopText(k) }}</template>`,
+    },
+  ],
+  [
+    "a computed member of a barrel",
+    "shop:x",
+    {
+      "lib.ts": `export const q = i18n.ns("shop")`,
+      "index.ts": `export * from "./lib"`,
+      "a.ts": `import * as api from "."; api[m](k)`,
+      "z.ts": `import * as api from "./index"; api[m](k)`,
+    },
+  ],
+  [
+    "a computed member of a module behind an alias",
+    "shop:x",
+    {
+      "src/lib.ts": `export const q = i18n.ns("shop")`,
+      "a.ts": `import * as l from "@/lib"; l[m](k)`,
+    },
+  ],
+  [
+    "a computed member of a package of the workspace",
+    "shop:x",
+    {
+      "packages/ui/src/index.ts": `export const q = i18n.ns("shop")`,
+      "a.ts": `import * as l from "@acme/ui"; l[m](k)`,
+    },
+  ],
+  [
+    "a default export of the folder",
+    "shop:x",
+    {
+      "shop/a.ts": `import tr from "."; tr(k)`,
+      "shop/index.ts": `export default i18n.ns("shop")`,
+    },
+  ],
+  [
+    "a default export of the folder of an alias",
+    "shop:x",
+    { "a.ts": `import tr from "$lib"; tr(k)`, "lib/index.ts": `export default i18n.ns("shop")` },
+  ],
+  [
+    "a computed member of an imported module, read before it",
+    "shop:x",
+    {
+      "a.ts": `const l = await import("./lib"); l[m](k)`,
+      "lib.ts": `export const q = i18n.ns("shop")`,
+    },
+  ],
+  [
+    "a function two files export, by an alias",
+    "x",
+    {
+      "1.ts": `export const useQ = () => i18n.ns("shop")`,
+      "2.ts": `export const useQ = 1`,
+      "a.ts": `import { useQ } from "@/1"; useQ()(k)`,
+    },
+  ],
+  [
+    "a useI18n of the app from #imports, in one namespace",
+    "x",
+    {
+      "composables/i18n.ts": `import { useI18n as use } from "@comvi/vue"; export const useI18n = () => use("shop")`,
+      "a.ts": `import { useI18n } from "#imports"; const { t: q } = useI18n(); q(k)`,
+    },
+  ],
+  ["a key in a written pattern", "x", { "a.ts": `let v; ({ [i18n.t("x")]: v } = o)` }],
+  ["a Vue event by a key", "x", { "A.vue": `<template><b @[t('x')]="go" /></template>` }],
+  [
+    "a Vue slot by a key",
+    "x",
+    { "A.vue": `<template><A><template #[t('x')]>-</template></A></template>` },
+  ],
+  ["a Vue attribute by a key", "x", { "A.vue": `<template><b :[t('x')]="go" /></template>` }],
+  [
+    "a style in a text of a Svelte script",
+    "x",
+    {
+      "A.svelte": `<script>const a = "<style>"; const l = t("x"); const b = "</style>"</script>{l}`,
+    },
+  ],
+  [
+    "the same, with styles Svelte does not read",
+    "x",
+    {
+      "A.svelte": `<script>const a = "<style>"; const l = t("x"); const b = "</style>"</script>{l}<style lang="scss">$x: 1; // no
+</style>`,
+    },
+  ],
+  ["$t given to a component", "x", { "A.vue": `<template><Row :format="$t" /></template>` }],
+  [
+    "$t provided",
+    "x",
+    { "A.vue": `<script>export default { provide() { return { tr: this.$t } } }</script>` },
+  ],
+  ["the t of a package given away", "x", { "a.ts": `const { t } = useAcme(); start(t)` }],
+  ["a constant start of a key", "a.b", { "a.ts": `const start = "a."; render(start + state)` }],
+  [
+    "a constant start in a template",
+    "a.b",
+    { "a.ts": 'const start = "a."; render(`${start}${s}`)' },
+  ],
+  [
+    "a constant end added",
+    "a.b",
+    { "a.ts": `const end = ".b"; let s = load(); s += end; render(s)` },
+  ],
+  [
+    "a catalog read whole",
+    "shop:x",
+    { "a.ts": `import shop from "./locales/shop.json"; Object.entries(shop).map(show)` },
+  ],
+  [
+    "a catalog read whole, behind an alias",
+    "shop:x",
+    { "a.ts": `import shop from "@/../locales/shop.json"; for (const k in shop) show(shop, k)` },
+  ],
+  [
+    "a catalog given to a component",
+    "shop:x",
+    { "a.tsx": `import shop from "@/locales/shop.json"; <Faq items={shop} />` },
+  ],
+  [
+    "a catalog spread in a list",
+    "shop:x",
+    { "a.ts": `import * as shop from "./locales/shop.json"; go([...shop])` },
+  ],
+  ["text: a space before the call", "x", { "a.mdx": `# {t (k)}` }],
+  ["text: an optional call", "x", { "a.astro": `<p>{t?.(k)}</p>` }],
+  ["text: a comment before the call", "x", { "a.html": `<script>t /* c */ (k)</script>` }],
+  ["text: a t in an attribute", "x", { "a.html": `<p x-text="t(k)"></p>` }],
+  ["text: a t given away", "x", { "a.astro": `<Row label={t} />` }],
+  ["text: a renamed t", "x", { "a.astro": `---\nconst { t: q } = useI18n()\n---\n{q(k)}` }],
+  ["text: a member t", "x", { "a.astro": `---\nconst q = useI18n().t\n---\n{q(k)}` }],
+  ["text: a computed t", "x", { "a.astro": `---\nconst q = useI18n()["t"]\n---\n{q(k)}` }],
+  [
+    "text: a t of a namespace",
+    "shop:x",
+    { "a.astro": `---\nconst q = i18n.ns("shop")\n---\n{q(k)}` },
+  ],
+  [
+    "text: a destructured ns()",
+    "shop:x",
+    { "a.astro": `---\nconst { ns } = i18n\n---\n{ns("shop")(k)}` },
+  ],
+  ["text: has()", "x", { "a.astro": `{i18n.has(k) && "-"}` }],
+  ["text: props spread on <T>", "x", { "a.astro": `<T class="a" {...props} />` }],
+  [
+    "text: a renamed <T>",
+    "x",
+    { "a.mdx": `import { T as Say } from "@comvi/react"\n\n<Say {...p} />` },
+  ],
+  ["text: a bound i18nKey", "x", { "a.html": `<my-t :i18n-key="k"></my-t>` }],
+  ["text: an i18nKey in braces", "x", { "a.astro": `<Label i18nKey={k} />` }],
+  [
+    "text: the instance renamed",
+    "x",
+    { "a.astro": `---\nconst q = i18n;\n---\n{q.t(k)}<A b={q} />` },
+  ],
+  ["text: the instance given away", "x", { "a.astro": `<Row translator={i18n} />` }],
+  ["text: a key with an escape", "a.b", { "a.mdx": String.raw`{t("a\u002eb")}` }],
+  ["text: a key with an entity", "a.b", { "a.html": `<b data-key="a&#46;b"></b>` }],
+  [
+    "text: an exported translator renamed",
+    "shop:x",
+    {
+      "i18n.ts": `export const tr = i18n.ns("shop")`,
+      "a.mdx": `import { tr as q } from "./i18n"\n\n{q(k)}`,
+    },
+  ],
+  [
+    "text: an exported function that gives one",
+    "shop:x",
+    {
+      "z.ts": `export const useShop = () => i18n.ns("shop")`,
+      "a.astro": `---\nimport { useShop } from "./z"\nconst q = useShop()\n---\n{q(k)}`,
+    },
+  ],
+  [
+    "text: a default export",
+    "shop:x",
+    {
+      "tr-shop.ts": `export default i18n.ns("shop")`,
+      "a.mdx": `import q from "./tr-shop"\n\n{q(k)}`,
+    },
+  ],
 ];
 afterEach(removeTempDirs);
 
@@ -469,13 +738,17 @@ it.each(cases)("%s → %j is not called unused", async (_, asked, files) => {
     const from = dirname(find(`${name}/package.json`));
     await fs.symlink(from, join(dir, "node_modules", name), "junction");
   }
-  for (const [path, text] of Object.entries(files)) await fs.writeFile(join(dir, path), text);
+  for (const [path, text] of Object.entries(files)) {
+    await fs.mkdir(dirname(join(dir, path)), { recursive: true });
+    await fs.writeFile(join(dir, path), text);
+  }
 
   const report = await findUnusedKeys({
     keys: KEYS,
     files: await listSourceFiles({ src: ["."], exclude: [], base: dir, skip: [] }),
     base: dir,
     keep: [],
+    catalogs: new Map([[join(dir, "locales/shop.json"), "shop"]]),
   });
 
   expect(report.unread).toEqual([]);

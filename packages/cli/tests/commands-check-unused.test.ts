@@ -91,9 +91,8 @@ describe("comvi check --unused", () => {
         src: ["."],
         files: 1,
         unused: ["nav.old"],
-        possiblyUsed: [
-          { key: "nav.new", reason: "dynamic", file: "src/app.ts", line: 2, pattern: "nav.n*" },
-        ],
+        unnamed: { keys: [], places: [] },
+        possiblyUsed: [{ key: "nav.new", file: "src/app.ts", line: 2, pattern: "nav.n*" }],
         unread: [],
       });
     });
@@ -134,28 +133,78 @@ describe("comvi check --unused", () => {
       expect(output.stdout).toContain("✓ no findings — exit 0");
     });
 
-    it("a place that may ask for any key → twenty keys, and how to get the rest", async () => {
-      const names = Array.from({ length: 22 }, (_, i) => `k${i + 10}`);
-      const many = Object.fromEntries(names.map((name) => [name, "x"]));
-      await write("src/locales/en.json", many);
-      await write("src/locales/de.json", many);
-      await write("src/vendor/ease.js", "t(key);");
-      await write("src/app.ts", "");
+    it("a place that reads any key → every key no text names, then the place once", async () => {
+      await write("src/app.ts", `t("home");\nt(key);\nshow("nav.new");\n`);
 
-      await run("--unused");
+      expect(await run("--unused")).toBe(0);
 
-      expect(output.stdout).toContain(
-        `possibly used  src/vendor/ease.js:1  *  ${names.slice(0, 20).join(", ")}, and 2 more (--format json lists them)\n`,
-      );
-      expect(output.stdout).toContain(
-        'note: a place marked * may ask for any key. Is a file not yours? --exclude "src/vendor/ease.js"',
+      expect(output.stdout).toBe(
+        [
+          "comvi check  ./src/locales  source=en  2 locales  3 keys",
+          "en  source: ok",
+          "de  ok",
+          "code  1 unnamed, 1 possibly used  (1 file in .)",
+          "unnamed  nav.old",
+          "no text in the code names the unnamed keys, but 1 place may read any of them: src/app.ts:2",
+          'A place in a file that is not yours? Leave it out: --exclude "src/app.ts"',
+          "possibly used  src/app.ts:3  nav.new  nav.new",
+          "✓ no findings — exit 0",
+        ].join("\n"),
       );
     });
 
-    it("no place that may ask for any key → no note about --exclude", async () => {
+    it("json → the unnamed keys and the places", async () => {
+      await write("src/app.ts", `t("home");\nt(key);\n`);
+
+      await run("--unused", "--format", "json");
+
+      const { usage, summary, warnings } = JSON.parse(output.stdout);
+      expect(usage.unnamed).toEqual({
+        keys: ["nav.new", "nav.old"],
+        places: [{ file: "src/app.ts", line: 2 }],
+      });
+      expect(summary).toMatchObject({ unused: 0, unread: 0 });
+      expect(warnings).toBe(0);
+    });
+
+    it("more than twenty keys of a place, and places → cut, and how to get the rest", async () => {
+      const names = Array.from({ length: 22 }, (_, i) => `k${i + 10}`);
+      const many = Object.fromEntries([...names, "other"].map((name) => [name, "x"]));
+      await write("src/locales/en.json", many);
+      await write("src/locales/de.json", many);
+      await write("src/app.ts", `go(\`k\${x}\`);${"\nt(key);".repeat(21)}`);
+
+      await run("--unused");
+
+      const places = Array.from({ length: 20 }, (_, i) => `src/app.ts:${i + 2}`);
+      expect(output.stdout).toContain(
+        `possibly used  src/app.ts:1  k*  ${names.slice(0, 20).join(", ")}, and 2 more (--format json lists them)\n`,
+      );
+      expect(output.stdout).toContain(
+        `but 21 places may read any of them: ${places.join(", ")}, and 1 more (--format json lists them)\n`,
+      );
+    });
+
+    it("no place that reads any key → no note about --exclude", async () => {
       await run("--unused");
 
       expect(output.stdout).not.toContain("--exclude");
+    });
+
+    it("more keys than a call takes arguments → all are printed", async () => {
+      const keys = Array.from({ length: 130_000 }, (_, i) => `k${i}`);
+      vi.mocked(findUnusedKeys).mockResolvedValueOnce({
+        files: 1,
+        unused: keys,
+        unnamed: { keys, places: [] },
+        possiblyUsed: [],
+        unread: [],
+        unmatchedKeep: [],
+      });
+
+      expect(await run("--unused")).toBe(0);
+
+      expect(output.stdout).toContain("\nunused  k129999\nunnamed  k0\n");
     });
   });
 
@@ -170,8 +219,11 @@ describe("comvi check --unused", () => {
       expect(await run("--unused", ...flags)).toBe(code);
     });
 
-    it("a possibly used key under --strict → 0: it is no finding", async () => {
-      await write("src/app.ts", `t(key);`);
+    it.each([
+      ["a possibly used key", "t(`nav.${x}`); t(`h${x}`);"],
+      ["an unnamed key", "t(key);"],
+    ])("%s under --strict → 0: it is no finding", async (_, code) => {
+      await write("src/app.ts", code);
 
       expect(await run("--unused", "--strict")).toBe(0);
     });
@@ -181,10 +233,10 @@ describe("comvi check --unused", () => {
 
       expect(await run("--unused", "--strict")).toBe(1);
 
-      expect(output.stdout).toContain("code  1 unread file, 2 possibly used  (2 files in .)");
+      expect(output.stdout).toContain("code  1 unread file, 2 unnamed  (2 files in .)");
       expect(output.stdout).toContain("unread  src/broken.ts:1  Unexpected token");
       expect(output.stdout).toContain(
-        "incomplete: an unread file may use any key, so none is called unused (2 keys not found elsewhere)",
+        "incomplete: an unread file may use any key, so none is called unused. Fix it, or leave it out with --exclude",
       );
       expect(output.stdout).not.toMatch(/^unused /m);
       expect(output.stdout).not.toMatch(/^possibly used /m);
@@ -284,6 +336,18 @@ describe("comvi check --unused", () => {
       await fs.symlink(dir, join(dir, "src/loop"), "junction");
 
       expect(await unused()).toEqual([]);
+    });
+
+    it.each([
+      ["src/keys.d.ts", []],
+      ["src/app.ts", ["--exclude", "src/app.ts"]],
+      ["src/app.ts", ["--exclude", "*.ts"]],
+    ])("a file named by --src %s with %j → no source file, exit 4", async (file, args) => {
+      await write("src/keys.d.ts", `t("nav.old");`);
+
+      expect(await run("--unused", "--src", file, ...args)).toBe(4);
+
+      expect(output.stderr).toContain(`no source files in ${file}`);
     });
 
     it.each([

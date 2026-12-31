@@ -37,13 +37,20 @@ async function find(
     await fs.writeFile(join(dir, path), text);
   }
   const found = await listSourceFiles({ src: ["."], exclude: [], base: dir, skip: [] });
-  return findUnusedKeys({ keys, files: found, base: dir, keep });
+  const catalogs = new Map([[join(dir, "locales/en.json"), "default"]]);
+  return findUnusedKeys({ keys, files: found, base: dir, keep, catalogs });
 }
 
-/** `unused` and `possibly` of one app, for the tables. */
+/** The three groups for one app every file of which was read, for the tables. */
 async function verdict(keys: Record<string, string[]>, files: Record<string, string>) {
-  const { unused, possiblyUsed } = await find(keys, files);
-  return { unused, possibly: possiblyUsed.map(({ key }) => key) };
+  const { unused, unnamed, possiblyUsed, unread } = await find(keys, files);
+  expect(unread).toEqual([]);
+  return {
+    unused,
+    possibly: possiblyUsed.map(({ key }) => key),
+    // Named only when there are some, so that a table that says nothing of them pins that.
+    ...(unnamed.keys.length > 0 ? { unnamed: unnamed.keys } : {}),
+  };
 }
 
 describe("a key the code reads", () => {
@@ -58,10 +65,6 @@ describe("a key the code reads", () => {
     ["both sides of a ternary", `t(open ? "a.b" : "a.b");`],
     ["a default", `t(x && "a.b");`],
     ["a const of the file", `const KEY = "a.b"; t(KEY);`],
-    ["a map of keys", `const KEYS = { title: "a.b" } as const; t(KEYS.title);`],
-    ["a list of keys", `for (const key of ["a.b"]) t(key);`],
-    ["items of a list", `const TABS = [{ label: "a.b" }]; TABS.map((tab) => t(tab.label));`],
-    ["an item by its place", `const TABS = [{ label: "a.b" }]; t(TABS[0].label);`],
     ["a renamed t", `const { t: tr } = useI18n(); tr("a.b");`],
     ["an alias of t", `const tr = i18n.t; tr("a.b");`],
     ["a cast", `t("a.b" as Key);`],
@@ -77,39 +80,42 @@ describe("a key the code reads", () => {
     ["<T i18nKey={…}>", `import { T } from "@comvi/react"; <T i18nKey={x ? "a.b" : "a.b"} />;`],
     ["a bound T", `const { T: Rich } = useI18n(); <Rich i18nKey="a.b" />;`],
     ["createElement(T)", `createElement(T, { i18nKey: "a.b" });`],
-    ["Solid's <For>", `<For each={["a.b"]}>{(key) => t(key)}</For>;`],
   ])("%s → used", async (_, code) => {
     expect(await verdict({ default: ["a.b", "a.c"] }, { "app.tsx": code })).toEqual({
       unused: ["a.c"],
       possibly: [],
     });
   });
-
-  it.each([
-    ["a part from a list", "['b'].map((name) => t(`a.${name}`));"],
-    ["a list `as const` given away", "const l = ['b'] as const; f(l); l.map((s) => t(`a.${s}`));"],
-  ])("%s → used, and the other keys the template may give are in doubt", async (_, code) => {
-    expect(await verdict({ default: ["a.b", "a.c", "x"] }, { "app.ts": code })).toEqual({
-      unused: ["x"],
-      possibly: ["a.c"],
-    });
-  });
 });
 
 describe("a value that is not followed", () => {
   it.each([
+    ["a map of keys", `const KEYS = { title: "a.b" } as const; t(KEYS.title);`],
+    ["a list of keys", `for (const key of ["a.b"]) t(key);`],
+    ["items of a list", `const TABS = [{ label: "a.b" }]; TABS.map((tab) => t(tab.label));`],
+    ["Solid's <For>", `<For each={["a.b"]}>{(key) => t(key)}</For>;`],
     ["Object.entries", `for (const [, key] of Object.entries({ x: "a.b" })) t(key);`],
     ["a helper", `const keyOf = (n) => (n ? "a.b" : "a.c"); t(keyOf(x));`],
     ["an enum", `enum Key { Title = "a.b" } t(Key.Title);`],
     ["a variable set later", `let key; if (x) key = "a.b"; t(key);`],
     ["a list mapped by t", `const { t } = useI18n(); ["a.b"].map(t);`],
-    ["an imported constant", `import { KEYS } from "./keys"; t(KEYS.title);`],
     ["Solid's <Index>", `<Index each={["a.b"]}>{(key) => t(key())}</Index>;`],
     ["useMemo", `const key = useMemo(() => "a.b", []); t(key);`],
-  ])("%s → any key of the namespace is in doubt", async (_, code) => {
+  ])("%s → its text is possibly used, any other key is unnamed", async (_, code) => {
     expect(await verdict({ default: ["a.b", "x"] }, { "app.tsx": code })).toEqual({
       unused: [],
-      possibly: ["a.b", "x"],
+      unnamed: ["x"],
+      possibly: ["a.b"],
+    });
+  });
+
+  it("an imported constant → every key is unnamed", async () => {
+    const code = `import { KEYS } from "./keys"; t(KEYS.title);`;
+
+    expect(await verdict({ default: ["a.b", "x"] }, { "app.ts": code })).toEqual({
+      unused: [],
+      unnamed: ["a.b", "x"],
+      possibly: [],
     });
   });
 });
@@ -193,8 +199,8 @@ describe("a key that cannot be read", () => {
 
     expect(report.unused).toEqual(["x"]);
     expect(report.possiblyUsed).toEqual([
-      { key: "status.new", reason: "dynamic", file: "app.ts", line: 3, pattern: "status.*" },
-      { key: "status.old", reason: "dynamic", file: "app.ts", line: 3, pattern: "status.*" },
+      { key: "status.new", file: "app.ts", line: 3, pattern: "status.*" },
+      { key: "status.old", file: "app.ts", line: 3, pattern: "status.*" },
     ]);
   });
 
@@ -203,19 +209,10 @@ describe("a key that cannot be read", () => {
     ["a const template", "const key = `status.${code}`; t(key);"],
     ["an imported part", 'import { code } from "lib"; t(`status.${code}`);'],
     ["a changed list", "const all = ['a']; all.push(x); all.map((s) => t(`status.${s}`));"],
-    [
-      "a list a function may fill",
-      "const all = ['a']; fill(all); all.map((s) => t(`status.${s}`));",
-    ],
-    [
-      "a list changed under another name",
-      "const all = ['a']; const same = all; same.push(x); all.map((s) => t(`status.${s}`));",
-    ],
     ["a var written again in a block", "var s = 'a'; if (x) { var s = y; } t(`status.${s}`);"],
     ["a template type", "type Key = `status.${Code}`;"],
     ["a template no call takes", "render(`status.${code}`);"],
     ["a concatenation no call takes", `const map = { key: "status." + code };`],
-    ["a list of lengths", "const l = ['a']; go(l.length); all.push(l); t(`status.${l[0]}`);"],
     ["a known end no call takes", "render(`${kind}.new`);"],
   ])("%s → possibly used", async (_, code) => {
     expect(await verdict({ default: ["status.new", "x"] }, { "app.ts": code })).toEqual({
@@ -241,10 +238,11 @@ describe("a key that cannot be read", () => {
     ["a returned t", `const ui = () => { const { t } = useI18n(); return { t }; };`],
     ["a result given away", `const ui = useI18n(); start(ui);`],
     ["a promise of a result", `getI18n().then(({ t }) => t("a"));`],
-  ])("wholly, by %s → the whole namespace is in doubt", async (_, code) => {
+  ])("wholly, by %s → the whole namespace is unnamed", async (_, code) => {
     expect(await verdict({ default: ["b", "c"], shop: ["b"] }, { "app.tsx": code })).toEqual({
       unused: ["shop:b"],
-      possibly: ["b", "c"],
+      unnamed: ["b", "c"],
+      possibly: [],
     });
   });
 
@@ -255,10 +253,11 @@ describe("a key that cannot be read", () => {
     ["a lost t and an unread ns", `const { t } = useI18n(); f(t); f({ ns: "shop" });`],
     ["a lost t and a computed ns", `const { t } = useI18n(); f(t); f({ ["n" + "s"]: "shop" });`],
     ["a lost t and an assigned ns", `const { t } = useI18n(); f(t); params.ns = "shop";`],
-  ])("wholly, by %s → every namespace is in doubt", async (_, code) => {
+  ])("wholly, by %s → every namespace is unnamed", async (_, code) => {
     expect(await verdict({ default: ["b", "c"], shop: ["b"] }, { "app.tsx": code })).toEqual({
       unused: [],
-      possibly: ["b", "c", "shop:b"],
+      unnamed: ["b", "c", "shop:b"],
+      possibly: [],
     });
   });
 
@@ -267,7 +266,8 @@ describe("a key that cannot be read", () => {
 
     expect(await verdict({ default: ["a"], shop: ["a"] }, { "app.ts": code })).toEqual({
       unused: ["a"],
-      possibly: ["shop:a"],
+      unnamed: ["shop:a"],
+      possibly: [],
     });
   });
 
@@ -278,16 +278,16 @@ describe("a key that cannot be read", () => {
 
     expect(report.unused).toEqual(["nav.old"]);
     expect(report.possiblyUsed).toEqual([
-      { key: "nav.home", reason: "text", file: "page.ts", line: 2, pattern: "nav.home" },
+      { key: "nav.home", file: "page.ts", line: 2, pattern: "nav.home" },
     ]);
   });
 
-  it("a member of an imported catalog → possibly used", async () => {
+  it("a member of an imported catalog → used", async () => {
     const code = `import en from "./locales/en.json"; show(en.nav.home);`;
 
     expect(await verdict({ default: ["nav.home", "nav.old"] }, { "app.ts": code })).toEqual({
       unused: ["nav.old"],
-      possibly: ["nav.home"],
+      possibly: [],
     });
   });
 
@@ -338,7 +338,7 @@ describe("t under another name", () => {
       await fs.rm(join(dir, "2.tsx"));
       const back = await verdict(keys, { ...more, "1.tsx": giver, "0.tsx": taker });
 
-      const expected = { unused: ["c"], possibly: ["shop:a.b", "shop:c"] };
+      const expected = { unused: ["c"], unnamed: ["shop:a.b", "shop:c"], possibly: [] };
       expect([forth, back]).toEqual([expected, expected]);
     },
   );
@@ -370,7 +370,7 @@ describe(".vue files", () => {
     expect(await verdict(keys, { "App.vue": code })).toEqual({
       unused: ["old", "shop:old"],
       // Texts of a call of the other namespace, and what `tab.*` may give.
-      possibly: ["a", "tab.two"],
+      possibly: ["a", "tab.one", "tab.two"],
     });
   });
 
@@ -378,11 +378,12 @@ describe(".vue files", () => {
     ["a ref", `const tab = ref("one");`, `<Tabs :tab="tab" />`],
     ["a v-model", `let tab = "one";`, `<Tabs v-model="tab" />`],
   ])("%s may change → its first value is not the only one", async (_, script, markup) => {
-    const code = `<script setup>${script}</script><template>${markup}{{ $t("tab." + tab) }}</template>`;
+    const code = `<script setup>${script}</script><template>${markup}{{ $t(tab) }}</template>`;
 
-    expect(await verdict({ default: ["tab.one", "tab.two"] }, { "App.vue": code })).toEqual({
+    expect(await verdict({ default: ["one", "two"] }, { "App.vue": code })).toEqual({
       unused: [],
-      possibly: expect.arrayContaining(["tab.two"]),
+      unnamed: ["two"],
+      possibly: ["one"],
     });
   });
 
@@ -391,9 +392,7 @@ describe(".vue files", () => {
 
     const report = await find({ default: ["a"] }, { "App.vue": code });
 
-    expect(report.possiblyUsed).toEqual([
-      { key: "a", reason: "dynamic", file: "App.vue", line: 3, pattern: "*" },
-    ]);
+    expect(report.unnamed).toEqual({ keys: ["a"], places: [{ file: "App.vue", line: 3 }] });
   });
 
   it.each([
@@ -433,7 +432,7 @@ describe(".svelte files", () => {
 
     expect(await verdict(keys, { "App.svelte": code })).toEqual({
       unused: ["old", "shop:old"],
-      possibly: ["a"],
+      possibly: ["a", "tab.one"],
     });
   });
 
@@ -442,11 +441,12 @@ describe(".svelte files", () => {
     ["bind:", `let tab = "one";`, `<Tabs bind:tab />`],
     ["a prop", `export let tab = "one";`, ``],
   ])("%s may change → its first value is not the only one", async (_, script, markup) => {
-    const code = `<script>${script}</script>${markup}{i18n.t("tab." + tab)}`;
+    const code = `<script>${script}</script>${markup}{i18n.t(tab)}`;
 
-    expect(await verdict({ default: ["tab.one", "tab.two"] }, { "App.svelte": code })).toEqual({
+    expect(await verdict({ default: ["one", "two"] }, { "App.svelte": code })).toEqual({
       unused: [],
-      possibly: expect.arrayContaining(["tab.two"]),
+      unnamed: ["two"],
+      possibly: ["one"],
     });
   });
 
@@ -457,20 +457,48 @@ describe(".svelte files", () => {
 
     expect(report.unused).toEqual(["x"]);
     expect(report.possiblyUsed).toEqual([
-      { key: "status.new", reason: "dynamic", file: "App.svelte", line: 2, pattern: "status.*" },
+      { key: "status.new", file: "App.svelte", line: 2, pattern: "status.*" },
     ]);
   });
 });
 
 describe("files read as text", () => {
   it.each([
+    ["a plain import", "page.mdx", `import { t } from "./i18n"\n\n# {t("a")}`],
+    ["a plain destructuring", "page.astro", `---\nconst { t, locale } = useI18n()\n---\n{t("a")}`],
+    ["a t that is declared", "page.astro", `---\nconst t = translatorOf(Astro)\n---\n{t("a")}`],
+    ["a word that ends in t", "page.mdx", `I don’t (really) say "a" and can't (now) either`],
+    ["a call in the prose", "page.mdx", 'Call `t()` or t() for "a"'],
+    ["a set", "page.astro", `{seen.has(id) && t("a")}`],
+    ["a literal of i18nKey", "page.html", `<my-t i18n-key="a"></my-t>`],
+    ["a literal of has()", "page.astro", `{i18n.has("a") && "-"}`],
+    ["the instance under its own name", "page.astro", `<A i18n={i18n} b={i18n.t("a")} />`],
+  ])("%s → no other key is in doubt", async (_, file, code) => {
+    expect(await verdict({ default: ["a", "b"] }, { [file]: code })).toEqual({
+      unused: ["b"],
+      possibly: ["a"],
+    });
+  });
+
+  it("a key only the run knows → every key is unnamed, with the first place", async () => {
+    const report = await find(
+      { default: ["a", "b"], shop: ["a"] },
+      { "page.astro": "---\n---\n<T i18nKey={key} />\n{t(`${x}`)}" },
+    );
+
+    expect(report.unused).toEqual([]);
+    expect(report.unnamed).toEqual({
+      keys: ["a", "b", "shop:a"],
+      places: [{ file: "page.astro", line: 3 }],
+    });
+  });
+
+  it.each([
     ["page.astro", `<h1>{t("a")}</h1>\n<p>It's {t('b')}</p>`, ["c"], ["a", "b"]],
     ["page.html", `<p data-i18n="a">c</p>`, ["b", "c"], ["a"]],
     ["page.mdx", "{t(`a${x}`)}", ["b", "c"], ["a"]],
     ["page.mdx", "{t(`a${f({ x: 1 })}`)}", ["b", "c"], ["a"]],
     ["page.astro", `{label(x + "b")}`, ["a", "c"], ["b"]],
-    ["page.mdx", "{t(`${x}`)}", [], ["a", "b", "c"]],
-    ["page.astro", `<T i18nKey={key} />`, [], ["a", "b", "c"]],
   ])("%s: %s", async (file, code, unused, possibly) => {
     expect(await verdict({ default: ["a", "b", "c"] }, { [file]: code })).toEqual({
       unused,
@@ -486,9 +514,7 @@ describe("a file that cannot be read", () => {
     const report = await find({ default: ["a", "b"] }, files);
 
     expect(report.unused).toEqual([]);
-    expect(report.possiblyUsed).toEqual([
-      { key: "b", reason: "unread", file: "broken.ts", line: 2 },
-    ]);
+    expect(report.unnamed).toEqual({ keys: ["b"], places: [] });
     expect(report.unread).toEqual([
       { file: "broken.ts", line: 2, message: expect.stringContaining("Unexpected token") },
     ]);

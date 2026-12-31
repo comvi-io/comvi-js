@@ -6,7 +6,7 @@ import { parse, parseExpression, type ParserOptions } from "@babel/parser";
 /**
  * A syntax node: ESTree (Babel's `estree` plugin and Svelte's parser agree on it), plus the
  * shapes the templates of Vue and Svelte are turned into: `Element` (with its attributes), `Each`
- * (a loop that binds `pattern` to the items of `expression`) and `Isolated` (code that sees no
+ * (a loop over `expression` that binds `names`) and `Isolated` (code that sees no
  * name of the script).
  */
 export type Node = { type: string; [key: string]: any };
@@ -36,9 +36,6 @@ export class UnreadableSource extends Error {
 
 export const camelize = (name: string) =>
   name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
-
-/** A two-way binding: the element writes what it reads. */
-const changed = (argument: Node): Node => ({ type: "UpdateExpression", argument });
 
 /** The line of an offset in the text. */
 export function linesOf(text: string): (offset: number) => number {
@@ -88,7 +85,8 @@ function babelOptions(lang: string, startLine = 1): ParserOptions {
     allowUndeclaredExports: true,
     allowNewTargetOutsideFunction: true,
     plugins: [
-      "estree",
+      // Class fields as ESTree has them, and Svelte's parser.
+      ["estree", { classFeatures: true }],
       "decorators-legacy",
       "decoratorAutoAccessors",
       "explicitResourceManagement",
@@ -98,7 +96,8 @@ function babelOptions(lang: string, startLine = 1): ParserOptions {
   };
 }
 
-function babelError(error: unknown): UnreadableSource {
+function babelError(error: unknown): Error {
+  if (error instanceof RangeError) return error;
   const { message, loc } = error as Error & { loc?: { line: number } };
   return new UnreadableSource(message.replace(/\s*\(\d+:\d+\)$/, ""), loc?.line);
 }
@@ -224,6 +223,8 @@ function vueNode(node: Node, code: (exp: Node) => Node): Node[] {
       continue;
     }
     const { name, arg, exp } = prop;
+    // `@[event]`, `#[slot]`, `:[name]`.
+    if (arg && !arg.isStatic) attributes.push({ value: code(arg) });
     if (name === "for") loop = prop.forParseResult;
     else if (name === "slot") {
       if (exp)
@@ -240,8 +241,7 @@ function vueNode(node: Node, code: (exp: Node) => Node): Node[] {
         : known && ({ type: "Identifier", name: camelize(arg.content), line } as Node);
       if (value)
         attributes.push(known ? { name: camelize(arg.content), value } : { spread: true, value });
-      if (arg && !known) attributes.push({ spread: true, value: code(arg) });
-    } else if (exp) attributes.push({ value: name === "model" ? changed(code(exp)) : code(exp) });
+    } else if (exp) attributes.push({ value: code(exp) });
   }
   const element: Node = {
     type: "Element",
@@ -258,27 +258,38 @@ function vueNode(node: Node, code: (exp: Node) => Node): Node[] {
     {
       type: "Each",
       expression: code(source),
-      pattern: head.params[0],
-      others: head.params.slice(1),
+      names: head.params,
       body: [element],
       line,
     },
   ];
 }
 
+/** Blanks the styles: they may be in a language Svelte does not read. */
+const withoutStyles = (text: string) =>
+  text.replace(/<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?(?=<\/\1\s*>)/g, (block, name?: string) =>
+    name === "style"
+      ? block.replace(
+          /^(<style\b[^>]*>)([^]*)$/,
+          (_, open: string, css: string) => open + css.replace(/[^\r\n]/g, " "),
+        )
+      : block,
+  );
+
 function parseSvelte(file: string, text: string): ParsedSource {
   const compiler = compilerOf(file, ["svelte/compiler"], ["@comvi/svelte"]);
-  // Only the script and the markup matter; the styles may be in a language Svelte does not read.
-  const code = text.replace(
-    /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g,
-    (_, open: string, css: string, close: string) => open + css.replace(/[^\r\n]/g, " ") + close,
-  );
+  const options = { modern: true, filename: file };
   let ast: Node;
   try {
-    ast = compiler.parse(code, { modern: true, filename: file });
-  } catch (error) {
-    const { message, start } = error as Error & { start?: { line: number } };
-    throw new UnreadableSource(message.split("\n")[0], start?.line);
+    ast = compiler.parse(text, options);
+  } catch {
+    try {
+      ast = compiler.parse(withoutStyles(text), options);
+    } catch (error) {
+      if (error instanceof RangeError) throw error;
+      const { message, start } = error as Error & { start?: { line: number } };
+      throw new UnreadableSource(message.split("\n")[0], start?.line);
+    }
   }
   const at = linesOf(text);
   const line = (node: Node) => node.line ?? node.loc?.start.line ?? at(node.start ?? 0);
@@ -315,8 +326,9 @@ function svelteNodes(fragment: Node | null | undefined, line: (node: Node) => nu
           {
             type: "Each",
             expression: node.expression,
-            pattern: node.context,
-            others: node.index ? [{ type: "Identifier", name: node.index }] : [],
+            names: [node.context, node.index && { type: "Identifier", name: node.index }].filter(
+              Boolean,
+            ),
             body: [...(node.key ? [node.key] : []), ...svelteNodes(node.body, line)],
             line: line(node),
           },
@@ -360,11 +372,12 @@ function svelteNodes(fragment: Node | null | undefined, line: (node: Node) => nu
         lets.push(attribute.expression ?? { type: "Identifier", name: attribute.name });
       else {
         const value = attribute.expression ?? svelteValue(attribute.value, line(attribute));
-        if (value)
-          attributes.push({ value: attribute.type === "BindDirective" ? changed(value) : value });
+        if (value) attributes.push({ value });
       }
     }
-    if (node.expression) attributes.push({ value: node.expression });
+    // `<svelte:component this>`, `<svelte:element this>`.
+    const what = node.expression ?? node.tag;
+    if (what) attributes.push({ value: what });
     const children = svelteNodes(node.fragment, line);
     return [
       {
@@ -417,7 +430,7 @@ export function parseSource(file: string, text: string): ParsedSource {
     if (file.endsWith(".svelte")) return parseSvelte(file, text);
     return { body: parseScript(text, extname(file).slice(1)), line: lineOf };
   } catch (error) {
-    if (error instanceof UnreadableSource) throw error;
+    if (error instanceof UnreadableSource || error instanceof RangeError) throw error;
     throw new UnreadableSource(error instanceof Error ? error.message : String(error));
   }
 }
