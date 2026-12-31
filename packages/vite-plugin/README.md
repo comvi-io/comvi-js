@@ -121,12 +121,14 @@ files, or was not connected yet when you saved:
 - the page runs the production build of `@comvi/core`, or one of another version than this plugin
   knows;
 - a catalog you saved fails to load, or arrives after the save changed by the loader;
-- a web worker imports the catalog, or two files hold the same locale and namespace.
+- a web worker imports the catalog, or two files Vite has served hold the same locale and
+  namespace.
 
 The plugin compares messages, not where they came from: a catalog from elsewhere with exactly the
 file's messages is taken for the file, and so is the result of a loader that changes messages but
 happened to leave these as they are. After a save, code that adds exactly the file's earlier
-messages gets the new ones.
+messages gets the new ones, unless the file has new keys since: `add()` merges, so the page then
+shows what your code added.
 
 Two cases keep the old text until you reload. An instance of the production core is not updated when
 an instance of the development core is on the same page. A loader that changes or merges a file's messages and

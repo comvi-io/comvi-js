@@ -979,6 +979,22 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     expect(sent).toEqual([PLACED]);
   });
 
+  it("a save the watcher reports under the symlink's name → the new messages for the page", async () => {
+    const root = app();
+    const shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "comvi-shared-")));
+    roots.push(shared);
+    fs.renameSync(path.join(root, "src/locales"), path.join(shared, "locales"));
+    fs.symlinkSync(path.join(shared, "locales"), path.join(root, "src/locales"));
+    entry(root);
+    const { s, sent, settled } = await devWith(root);
+    await s.ssrLoadModule("/entry.js");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([PLACED]);
+  });
+
   it("a JSON outside the catalogs → the in-place update, no reload", async () => {
     const root = app();
     entry(root);

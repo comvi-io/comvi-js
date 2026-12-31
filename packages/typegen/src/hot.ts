@@ -5,8 +5,9 @@
  * The rule: after a save, no instance on the page holds an earlier version of that file. The page
  * keeps, per file edited since it began, the earlier versions' fingerprints and the current
  * messages, and looks at every catalog of an instance on a save and on each later change: an
- * earlier version is replaced through `i18n.add()`, and what cannot be told reloads the page once.
- * A page that begins after the save has no edits, so it has nothing to reload for.
+ * earlier version is replaced through `i18n.add()`, and what cannot be told reloads the page (one
+ * slow to connect, a second time). A page that begins after the save has no edits, so it has
+ * nothing to reload for.
  */
 import fs from "node:fs";
 import { flat, type CatalogInput } from "./v2/flat";
@@ -217,6 +218,15 @@ function inWorker(modules: Iterable<Mod>, seen = new Set<Mod>()): boolean {
   return false;
 }
 
+/** One file can have two names: a watcher reports a save under a symlink too. */
+function realPath(file: string): string {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return file;
+  }
+}
+
 function parse(text: string): Messages {
   const json: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
   if (typeof json !== "object" || json === null || Array.isArray(json))
@@ -357,12 +367,18 @@ export function catalogHot(
       return true;
     }
 
-    const sums = state.files.get(file)?.sums;
-    if (sums) remember(sums, messages);
+    const real = realPath(file);
+    const own = new Set<string>();
+    for (const name of same) {
+      if (realPath(name) !== real) continue;
+      const { sums } = state.files.get(name)!;
+      remember(sums, messages);
+      for (const sum of sums) own.add(sum);
+    }
     const served = [...state.files.values()].map((of) => `${of.pair} ${[...of.sums].at(-1)}`);
-    const data: CatalogUpdate = { pair, messages, own: [...(sums ?? [])], served };
-    // Two files of one pair (or two spellings of one path): which one a page has cannot be told.
-    const twin = same.some((name) => name !== file && fs.existsSync(name));
+    const data: CatalogUpdate = { pair, messages, own: [...own], served };
+    // Two files of one pair: which one a page has cannot be told.
+    const twin = same.some((name) => realPath(name) !== real && fs.existsSync(name));
     const reload = worker || twin || !stable;
     state.sent = performance.now();
     for (const page of ws.clients)
