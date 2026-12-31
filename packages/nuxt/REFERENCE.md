@@ -813,6 +813,31 @@ Limits:
   one that a newer navigation overtakes before the redirect shows Nuxt's 404 page until the
   next navigation ends. Build links with `useLocalePath()` or `<NuxtLinkLocale>`.
 
+## Static sites
+
+`nuxt generate` writes files, and no server answers a request. The module adds what the server
+would do:
+
+- **The first visit to `/`** opens in the visitor's language. The root page has one small inline
+  script. It follows `localeDetection` (`order`, `queryParam`, your own `resolveAcceptLanguage`),
+  keeps the query and the hash, and writes the locale cookie. Only `/` does this: any other page
+  stays in the language of its URL. Search engine crawlers stay on `/`.
+- **An old address of a translated page** (`/de/pricing` where German has `/preise`) is a page that
+  goes on to `/de/preise`. A page with a parameter has one for each address Nuxt generated.
+- **`/` under `localePrefix: "always"`** is such a page too. It goes to the default locale.
+
+`localeDetection: false` turns the script off. Four limits:
+
+- The `header` source of `order` is skipped, because a page cannot read request headers. If
+  `resolveAcceptLanguage` is your own function, it must not use variables from outside itself.
+- A Content Security Policy that blocks inline scripts blocks this one, and `/` stays in the
+  default locale, as it does without JavaScript. Nuxt's own inline script needs the same
+  permission. The script changes only with your `comvi` options, so you can allow it by its hash,
+  which the browser prints in the console.
+- An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).
+- Under `never` every language has the same `/`, so it stays in the default locale. With
+  `ssr: false` the module adds nothing.
+
 ## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 
 Each of these is a `comvi` key. The module adds the code of `domains` and `alternateLinks` to the

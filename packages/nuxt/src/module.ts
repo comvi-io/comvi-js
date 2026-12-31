@@ -24,6 +24,7 @@ import type {
   LocaleObject,
 } from "./types";
 import { detectionTemplate } from "./locale-options";
+import { staticSite, type StaticNitro } from "./static-site";
 import { setupTypes } from "./typegen";
 import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
@@ -805,6 +806,18 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // own included, and runs after theirs (Hookable runs a hook's functions in the order
     // registered).
     nuxt.hook("modules:done", () => {
+      // A static site: the root page's language, and the redirects no link leads to. Pages the
+      // server renders only (`ssr: false` writes the same empty page for every route).
+      if (!nuxt.options.dev && nuxt.options.ssr !== false && !domains)
+        (nuxt as unknown as { hook(name: string, fn: (nitro: StaticNitro) => void): void }).hook(
+          "nitro:init",
+          (nitro) =>
+            staticSite(nitro, {
+              routing: { ...routing, trailingSlash: options.trailingSlash, localePrefixes },
+              unprefixed,
+              pathnames: () => runtimeMap,
+            }),
+        );
       nuxt.hook("app:resolve", (app) => {
         app.middleware.unshift({
           name: "comvi-start",

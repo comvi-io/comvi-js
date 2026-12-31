@@ -95,6 +95,35 @@ beforeEach(() => {
   extendPagesHandler = undefined;
 });
 
+describe("what the module adds to a static site (`static-site.ts`)", () => {
+  const hooksOf = async (nuxtOptions: object, options = {}) => {
+    const { nuxt, hooks } = nuxtStub();
+    Object.assign((nuxt as { options: object }).options, nuxtOptions);
+    await setup(options, nuxt);
+    hooks.get("modules:done")!();
+    return hooks;
+  };
+
+  it("a build → reads Nitro's prerender; a dev server, `ssr: false` → nothing", async () => {
+    expect((await hooksOf({})).has("nitro:init")).toBe(true);
+    expect((await hooksOf({ dev: true })).has("nitro:init")).toBe(false);
+    expect((await hooksOf({ ssr: false })).has("nitro:init")).toBe(false);
+  });
+
+  it("a server build → none of Nitro's hooks", async () => {
+    const hook = vi.fn();
+    const init = (await hooksOf({})).get("nitro:init")!;
+    init({ options: { static: false }, hooks: { hook } });
+    expect(hook).not.toHaveBeenCalled();
+    init({ options: { static: true }, hooks: { hook } });
+    expect(hook.mock.calls.map(([name]) => name)).toEqual([
+      "prerender:routes",
+      "prerender:route",
+      "prerender:done",
+    ]);
+  });
+});
+
 describe("build-time validation of comvi.pathnames", () => {
   it("validates with the Nuxt grammar: [[name]] is accepted, [[...name]] is not", async () => {
     await expect(
