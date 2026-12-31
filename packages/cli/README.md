@@ -136,8 +136,15 @@ possibly used  src/Order.tsx:14  status.*  status.paid, status.sent
 
 ``t(`status.${code}`)`` can be any key that starts with `status.`, so those keys are listed as
 possibly used, with the place that builds them. `t(key)`, where the CLI cannot tell what `key` is,
-puts its whole namespace in doubt. A key that appears as plain text anywhere in the code is possibly
-used too. Read the list before you delete anything: the CLI sees only the files it is given.
+puts its whole namespace in doubt, and so does a `t` that is passed to a function or a component. A
+key that appears as plain text anywhere in the code is possibly used too, in every namespace.
+
+Read the list before you delete anything. The CLI sees only the files it is given, and it cannot see
+a key that is made of run-time values alone, as in `` `${group}.${name}` ``, and handed to a library
+that calls `t` itself. Name such keys with `--keep`.
+
+A place marked `*` may ask for any key. If it is in a file that is not yours, such as a copied
+library with a function named `t`, leave that file out with `--exclude`.
 
 - **Files.** It reads the JavaScript, TypeScript, `.vue` and `.svelte` files of the project, and
   looks for keys in the text of `.astro`, `.mdx` and `.html` files. It skips `node_modules`, build
@@ -146,8 +153,8 @@ used too. Read the list before you delete anything: the CLI sees only the files 
 - **Keys used elsewhere**, for example by a server: `--keep "errors.*,shop:*"`. `*` is any text.
 - **Exit code.** An unused key is a warning: it fails the run only with `--strict`. A possibly used
   key never does.
-- **A file with a syntax error** is listed as `unread`. It may use any key, so the run then calls no
-  key unused.
+- **A file that cannot be opened or parsed** is listed as `unread`. It may use any key, so the run
+  then calls no key unused. When there is nothing to read at all, the run ends with exit code 4.
 
 The same settings in `.comvirc.json`:
 
@@ -162,7 +169,7 @@ The same settings in `.comvirc.json`:
 }
 ```
 
-With `--format json`, the report has a `usage` object with the lists, and `summary` has `unused` and
+With `--format json`, the report has a `usage` object with the full lists, and `summary` has `unused` and
 `unread`.
 
 ## With a Comvi project

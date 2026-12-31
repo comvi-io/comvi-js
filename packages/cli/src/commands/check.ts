@@ -204,7 +204,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
         keep,
       });
     } catch (error) {
-      return fail(error, readFailureCode(error));
+      // Never 1, which says "ran and found something".
+      return fail(error, EXIT_VALIDATION);
     }
     for (const pattern of unused.unmatchedKeep)
       process.stderr.write(`ℹ  keep pattern "${pattern}" matches no key\n`);
@@ -247,7 +248,6 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
                     files: unused.files,
                     unused: unused.unused,
                     possiblyUsed: unused.possiblyUsed,
-                    dynamic: unused.dynamic,
                     unread: unused.unread,
                   },
                 }
@@ -404,7 +404,7 @@ function usageCounts({ unused, unread }: UnusedKeysReport): string {
 }
 
 /** How many of the keys one dynamic place puts in doubt are named on its line. */
-const NAMED_KEYS = 5;
+const NAMED_KEYS = 20;
 
 /** The `unused`, `possibly used` and `unread` lines: a doubt is printed once per place. */
 function usageLines(report: UnusedKeysReport): string[] {
@@ -416,9 +416,21 @@ function usageLines(report: UnusedKeysReport): string[] {
     places.set(place, [...(places.get(place) ?? []), key]);
   }
   for (const [place, keys] of places) {
-    const more = keys.length > NAMED_KEYS ? `, and ${keys.length - NAMED_KEYS} more` : "";
+    const more =
+      keys.length > NAMED_KEYS
+        ? `, and ${keys.length - NAMED_KEYS} more (--format json lists them)`
+        : "";
     lines.push(`possibly used  ${place}  ${keys.slice(0, NAMED_KEYS).join(", ")}${more}`);
   }
+  const anyKey = [
+    ...new Set(
+      report.possiblyUsed.filter(({ pattern }) => pattern === "*").map(({ file }) => file),
+    ),
+  ];
+  if (anyKey.length > 0)
+    lines.push(
+      `note: a place marked * may ask for any key. Is a file not yours? --exclude "${anyKey[0]}"`,
+    );
   for (const { file, line, message } of report.unread)
     lines.push(`unread  ${file}${line === undefined ? "" : `:${line}`}  ${message}`);
   if (report.unread.length > 0) {

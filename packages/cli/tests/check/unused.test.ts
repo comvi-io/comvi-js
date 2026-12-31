@@ -61,24 +61,10 @@ describe("a key the code reads", () => {
     ["a map of keys", `const KEYS = { title: "a.b" } as const; t(KEYS.title);`],
     ["a list of keys", `for (const key of ["a.b"]) t(key);`],
     ["items of a list", `const TABS = [{ label: "a.b" }]; TABS.map((tab) => t(tab.label));`],
-    ["a part from a list", "['b'].map((name) => t(`a.${name}`));"],
-    [
-      "a fixed list given to a function",
-      "const all = ['b'] as const; log(all); all.map((s) => t(`a.${s}`));",
-    ],
-    [
-      "a list that is only printed",
-      "const all = ['b']; console.log(all); all.map((s) => t(`a.${s}`));",
-    ],
-    ["Object.entries", `for (const [, key] of Object.entries({ x: "a.b" })) t(key);`],
-    ["Object.keys", `Object.keys({ b: 1 }).forEach((name) => t("a." + name));`],
-    ["a helper", `const keyOf = (n) => (n ? "a.b" : "a.b"); t(keyOf(x));`],
-    ["an enum", `enum Key { Title = "a.b" } t(Key.Title);`],
-    ["a variable set later", `let key; if (x) key = "a.b"; t(key);`],
+    ["an item by its place", `const TABS = [{ label: "a.b" }]; t(TABS[0].label);`],
     ["a renamed t", `const { t: tr } = useI18n(); tr("a.b");`],
     ["an alias of t", `const tr = i18n.t; tr("a.b");`],
     ["a cast", `t("a.b" as Key);`],
-    ["a list mapped by t", `const { t } = useI18n(); ["a.b"].map(t);`],
   ])("%s → used", async (_, code) => {
     expect(await verdict({ default: ["a.b", "a.c"] }, { "app.ts": code })).toEqual({
       unused: ["a.c"],
@@ -92,8 +78,6 @@ describe("a key the code reads", () => {
     ["a bound T", `const { T: Rich } = useI18n(); <Rich i18nKey="a.b" />;`],
     ["createElement(T)", `createElement(T, { i18nKey: "a.b" });`],
     ["Solid's <For>", `<For each={["a.b"]}>{(key) => t(key)}</For>;`],
-    ["Solid's <Index>", `<Index each={["a.b"]}>{(key) => t(key())}</Index>;`],
-    ["useMemo", `const key = useMemo(() => (x ? "a.b" : "a.b"), [x]); t(key);`],
   ])("%s → used", async (_, code) => {
     expect(await verdict({ default: ["a.b", "a.c"] }, { "app.tsx": code })).toEqual({
       unused: ["a.c"],
@@ -102,42 +86,41 @@ describe("a key the code reads", () => {
   });
 
   it.each([
-    ["./keys", "src/keys.ts"],
-    ["./keys.js", "src/keys.ts"],
-    ["./keys", "src/keys/index.ts"],
-    ["@/keys", "src/keys.ts"],
-  ])("a constant imported from %s (%s) → used", async (source, file) => {
-    const files = {
-      "src/app.ts": `import { KEYS } from "${source}"; t(KEYS.title);`,
-      [file]: `export const KEYS = { title: "a.b" };`,
-    };
-
-    expect(await verdict({ default: ["a.b", "a.c"] }, files)).toEqual({
-      unused: ["a.c"],
-      possibly: [],
+    ["a part from a list", "['b'].map((name) => t(`a.${name}`));"],
+    ["a list `as const` given away", "const l = ['b'] as const; f(l); l.map((s) => t(`a.${s}`));"],
+  ])("%s → used, and the other keys the template may give are in doubt", async (_, code) => {
+    expect(await verdict({ default: ["a.b", "a.c", "x"] }, { "app.ts": code })).toEqual({
+      unused: ["x"],
+      possibly: ["a.c"],
     });
   });
+});
 
-  it("a constant imported through a barrel → used", async () => {
-    const files = {
-      "app.ts": `import { TITLE } from "./all"; t(TITLE);`,
-      "all.ts": `export * from "./keys";`,
-      "keys.ts": `export const TITLE = "a.b";`,
-    };
-
-    expect(await verdict({ default: ["a.b", "a.c"] }, files)).toEqual({
-      unused: ["a.c"],
-      possibly: [],
+describe("a value that is not followed", () => {
+  it.each([
+    ["Object.entries", `for (const [, key] of Object.entries({ x: "a.b" })) t(key);`],
+    ["a helper", `const keyOf = (n) => (n ? "a.b" : "a.c"); t(keyOf(x));`],
+    ["an enum", `enum Key { Title = "a.b" } t(Key.Title);`],
+    ["a variable set later", `let key; if (x) key = "a.b"; t(key);`],
+    ["a list mapped by t", `const { t } = useI18n(); ["a.b"].map(t);`],
+    ["an imported constant", `import { KEYS } from "./keys"; t(KEYS.title);`],
+    ["Solid's <Index>", `<Index each={["a.b"]}>{(key) => t(key())}</Index>;`],
+    ["useMemo", `const key = useMemo(() => "a.b", []); t(key);`],
+  ])("%s → any key of the namespace is in doubt", async (_, code) => {
+    expect(await verdict({ default: ["a.b", "x"] }, { "app.tsx": code })).toEqual({
+      unused: [],
+      possibly: ["a.b", "x"],
     });
   });
 });
 
 describe("namespaces", () => {
   const keys = { default: ["title", "x"], shop: ["title", "x"], admin: ["title", "x"] };
-  const allBut = (...used: string[]) =>
-    ["admin:title", "admin:x", "shop:title", "shop:x", "title", "x"].filter(
-      (key) => !used.includes(key),
-    );
+  /** The text of a key puts it in doubt in the namespaces the call does not read. */
+  const only = (...used: string[]) => ({
+    unused: ["admin:x", "shop:x", "x"],
+    possibly: ["admin:title", "shop:title", "title"].filter((key) => !used.includes(key)),
+  });
 
   it.each([
     ["useI18n()", `const { t } = useI18n(); t("title");`, ["title"]],
@@ -181,10 +164,7 @@ describe("namespaces", () => {
       ["admin:title", "shop:title", "title"],
     ],
   ])("%s → read from its namespace", async (_, code, used) => {
-    expect(await verdict(keys, { "app.tsx": code })).toEqual({
-      unused: allBut(...used),
-      possibly: [],
-    });
+    expect(await verdict(keys, { "app.tsx": code })).toEqual(only(...used));
   });
 
   it("getI18n imported from the module that creates it → its namespace", async () => {
@@ -193,16 +173,15 @@ describe("namespaces", () => {
       "server.ts": `export const getI18n = createGetI18n({});`,
     };
 
-    expect(await verdict(keys, files)).toEqual({ unused: allBut("shop:title"), possibly: [] });
+    expect(await verdict(keys, files)).toEqual(only("shop:title"));
   });
 
-  it("params in a variable → its own namespace is used, the others are in doubt", async () => {
+  it("params in a variable → they may name any namespace", async () => {
     const code = `const { t } = useI18n(); const show = (params) => t("title", params);`;
 
-    expect(await verdict(keys, { "app.ts": code })).toEqual({
-      unused: ["admin:x", "shop:x", "x"],
-      possibly: ["admin:title", "shop:title"],
-    });
+    expect(await verdict(keys, { "app.ts": code })).toEqual(
+      only("title", "shop:title", "admin:title"),
+    );
   });
 });
 
@@ -217,15 +196,11 @@ describe("a key that cannot be read", () => {
       { key: "status.new", reason: "dynamic", file: "app.ts", line: 3, pattern: "status.*" },
       { key: "status.old", reason: "dynamic", file: "app.ts", line: 3, pattern: "status.*" },
     ]);
-    expect(report.dynamic).toEqual([
-      { file: "app.ts", line: 3, pattern: "status.*", namespaces: ["default"] },
-    ]);
   });
 
   it.each([
     ["a concatenation", `t("status." + code);`],
     ["a const template", "const key = `status.${code}`; t(key);"],
-    ["a helper", "function keyOf(code) { return `status.${code}`; } t(keyOf(code));"],
     ["an imported part", 'import { code } from "lib"; t(`status.${code}`);'],
     ["a changed list", "const all = ['a']; all.push(x); all.map((s) => t(`status.${s}`));"],
     [
@@ -237,8 +212,10 @@ describe("a key that cannot be read", () => {
       "const all = ['a']; const same = all; same.push(x); all.map((s) => t(`status.${s}`));",
     ],
     ["a var written again in a block", "var s = 'a'; if (x) { var s = y; } t(`status.${s}`);"],
+    ["a template type", "type Key = `status.${Code}`;"],
     ["a template no call takes", "render(`status.${code}`);"],
     ["a concatenation no call takes", `const map = { key: "status." + code };`],
+    ["a list of lengths", "const l = ['a']; go(l.length); all.push(l); t(`status.${l[0]}`);"],
     ["a known end no call takes", "render(`${kind}.new`);"],
   ])("%s → possibly used", async (_, code) => {
     expect(await verdict({ default: ["status.new", "x"] }, { "app.ts": code })).toEqual({
@@ -250,9 +227,8 @@ describe("a key that cannot be read", () => {
   it.each([
     ["a variable", `const { t } = useI18n(); t(item.labelKey);`],
     ["a parameter", `const { t } = useI18n(); const label = (key) => t(key);`],
-    ["a changed map", `const { t } = useI18n(); const m = { a: "x" }; m.b = load(); t(m[k]);`],
+    ["a changed map", `const { t } = useI18n(); const m = { a: "y" }; m.b = load(); t(m[k]);`],
     ["has()", `const { has } = useI18n(); has(key);`],
-    ["spread arguments", `const { t } = useI18n(); (...args) => t(...args);`],
     ["props spread on <T>", `const { T } = useI18n(); <T {...props} />;`],
     ["t given to unknown code", `import { f } from "lib"; const { t } = useI18n(); f(t);`],
     ["t given to a rest parameter", `const { t } = useI18n(); const f = (...fns) => 1; f(t);`],
@@ -260,13 +236,30 @@ describe("a key that cannot be read", () => {
       "t given to a package function the app has a namesake of",
       `import { f } from "lib"; const { t } = useI18n(); f(t); const o = { f(x) {} };`,
     ],
-    ["t bound", `const { t } = useI18n(); const f = t.bind(null);`],
+    ["t given to a component", `const { t } = useI18n(); <Row translate={t} />;`],
+    ["t in an object", `const { t } = useI18n(); start({ translate: t });`],
+    ["a returned t", `const ui = () => { const { t } = useI18n(); return { t }; };`],
+    ["a result given away", `const ui = useI18n(); start(ui);`],
+    ["a promise of a result", `getI18n().then(({ t }) => t("a"));`],
   ])("wholly, by %s → the whole namespace is in doubt", async (_, code) => {
-    const report = await verdict({ default: ["a", "b"], shop: ["a"] }, { "app.tsx": code });
+    expect(await verdict({ default: ["b", "c"], shop: ["b"] }, { "app.tsx": code })).toEqual({
+      unused: ["shop:b"],
+      possibly: ["b", "c"],
+    });
+  });
 
-    // `useI18n()` reads `default`; spread arguments may name any namespace.
-    expect(report.possibly).toEqual(expect.arrayContaining(["a", "b"]));
-    expect(report.unused).not.toContain("a");
+  it.each([
+    ["spread arguments", `const { t } = useI18n(); (...args) => t(...args);`],
+    ["an instance given away", `const { i18n } = useI18n(); start(i18n);`],
+    ["t with options in a variable", `const { t } = useI18n(); (key, params) => t(key, params);`],
+    ["a lost t and an unread ns", `const { t } = useI18n(); f(t); f({ ns: "shop" });`],
+    ["a lost t and a computed ns", `const { t } = useI18n(); f(t); f({ ["n" + "s"]: "shop" });`],
+    ["a lost t and an assigned ns", `const { t } = useI18n(); f(t); params.ns = "shop";`],
+  ])("wholly, by %s → every namespace is in doubt", async (_, code) => {
+    expect(await verdict({ default: ["b", "c"], shop: ["b"] }, { "app.tsx": code })).toEqual({
+      unused: [],
+      possibly: ["b", "c", "shop:b"],
+    });
   });
 
   it("wholly, in a known namespace → the other namespaces are still judged", async () => {
@@ -315,56 +308,40 @@ describe("a key that cannot be read", () => {
 describe("t under another name", () => {
   it.each([
     [
-      "a function parameter",
-      `const { t } = useI18n(); columns(t);`,
-      "export const columns = (translate) => translate(`a.${x}`);",
-    ],
-    [
-      "a component prop",
-      `const { t } = useI18n(); <Row translate={t} />;`,
-      "export const Row = ({ translate }) => translate(`a.${x}`);",
-    ],
-    [
-      "a property",
-      `const { t } = useI18n(); start({ translate: t });`,
-      "export const start = (options) => options.translate(`a.${x}`);",
-    ],
-    [
       "an export",
-      `export const translate = createI18n({}).t;`,
-      "import { translate } from './1'; translate(`a.${x}`);",
+      `export const translate = useI18n("shop").t;`,
+      "import { translate } from './1'; translate(x);",
+    ],
+    [
+      "an export of a barrel",
+      `export { translate } from "./3";`,
+      "import { translate } from './1'; translate(x);",
+      `export const translate = useI18n("shop").t;`,
     ],
     [
       "a function that returns it",
-      `export const useTranslate = () => useI18n().t;`,
-      "import { useTranslate } from './1'; const tr = useTranslate(); tr(`a.${x}`);",
+      `export const useShop = () => useI18n("shop").t;`,
+      "import { useShop } from './1'; const tr = useShop(); tr(x);",
     ],
-  ])("%s → its calls are read, in whichever order the files come", async (_, giver, taker) => {
-    const keys = { default: ["a.b", "c"] };
+    [
+      "a default export",
+      `export default createI18n({}).ns("shop");`,
+      "import tr from './1'; tr(x);",
+    ],
+  ])(
+    "%s → its calls are read, in whichever order the files come",
+    async (_, giver, taker, deep?: string) => {
+      const keys = { default: ["c"], shop: ["a.b", "c"] };
+      const more: Record<string, string> = deep ? { "3.tsx": deep } : {};
 
-    const forth = await verdict(keys, { "1.tsx": giver, "2.tsx": taker });
-    await fs.rm(join(dir, "2.tsx"));
-    const back = await verdict(keys, { "1.tsx": giver, "0.tsx": taker });
+      const forth = await verdict(keys, { ...more, "1.tsx": giver, "2.tsx": taker });
+      await fs.rm(join(dir, "2.tsx"));
+      const back = await verdict(keys, { ...more, "1.tsx": giver, "0.tsx": taker });
 
-    expect([forth, back]).toEqual([
-      { unused: ["c"], possibly: ["a.b"] },
-      { unused: ["c"], possibly: ["a.b"] },
-    ]);
-  });
-
-  it("a parameter called with an unknown key → everything is in doubt at that call", async () => {
-    const files = {
-      "app.ts": `const { t } = useI18n(); describeAll(t);`,
-      "lib.ts": `export function describeAll(tr) {\n  return tr(load());\n}`,
-    };
-
-    const report = await find({ default: ["a"] }, files);
-
-    expect(report.unused).toEqual([]);
-    expect(report.possiblyUsed).toEqual([
-      { key: "a", reason: "dynamic", file: "lib.ts", line: 2, pattern: "*" },
-    ]);
-  });
+      const expected = { unused: ["c"], possibly: ["shop:a.b", "shop:c"] };
+      expect([forth, back]).toEqual([expected, expected]);
+    },
+  );
 });
 
 describe(".vue files", () => {
@@ -391,8 +368,9 @@ describe(".vue files", () => {
     };
 
     expect(await verdict(keys, { "App.vue": code })).toEqual({
-      unused: ["a", "old", "shop:old", "tab.two"],
-      possibly: [],
+      unused: ["old", "shop:old"],
+      // Texts of a call of the other namespace, and what `tab.*` may give.
+      possibly: ["a", "tab.two"],
     });
   });
 
@@ -413,8 +391,8 @@ describe(".vue files", () => {
 
     const report = await find({ default: ["a"] }, { "App.vue": code });
 
-    expect(report.dynamic).toEqual([
-      { file: "App.vue", line: 3, pattern: "*", namespaces: ["default"] },
+    expect(report.possiblyUsed).toEqual([
+      { key: "a", reason: "dynamic", file: "App.vue", line: 3, pattern: "*" },
     ]);
   });
 
@@ -454,8 +432,8 @@ describe(".svelte files", () => {
     };
 
     expect(await verdict(keys, { "App.svelte": code })).toEqual({
-      unused: ["a", "old", "shop:old"],
-      possibly: [],
+      unused: ["old", "shop:old"],
+      possibly: ["a"],
     });
   });
 
@@ -478,8 +456,8 @@ describe(".svelte files", () => {
     const report = await find({ default: ["status.new", "x"] }, { "App.svelte": code });
 
     expect(report.unused).toEqual(["x"]);
-    expect(report.dynamic).toEqual([
-      { file: "App.svelte", line: 2, pattern: "status.*", namespaces: ["default"] },
+    expect(report.possiblyUsed).toEqual([
+      { key: "status.new", reason: "dynamic", file: "App.svelte", line: 2, pattern: "status.*" },
     ]);
   });
 });
@@ -489,6 +467,9 @@ describe("files read as text", () => {
     ["page.astro", `<h1>{t("a")}</h1>\n<p>It's {t('b')}</p>`, ["c"], ["a", "b"]],
     ["page.html", `<p data-i18n="a">c</p>`, ["b", "c"], ["a"]],
     ["page.mdx", "{t(`a${x}`)}", ["b", "c"], ["a"]],
+    ["page.mdx", "{t(`a${f({ x: 1 })}`)}", ["b", "c"], ["a"]],
+    ["page.astro", `{label(x + "b")}`, ["a", "c"], ["b"]],
+    ["page.mdx", "{t(`${x}`)}", [], ["a", "b", "c"]],
     ["page.astro", `<T i18nKey={key} />`, [], ["a", "b", "c"]],
   ])("%s: %s", async (file, code, unused, possibly) => {
     expect(await verdict({ default: ["a", "b", "c"] }, { [file]: code })).toEqual({

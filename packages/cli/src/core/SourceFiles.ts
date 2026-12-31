@@ -71,8 +71,18 @@ interface IgnoreRule {
   directoryOnly: boolean;
 }
 
-/** The rules of one `.gitignore` text (or of `exclude`, written the same way). */
-function ignoreRules(lines: string[], base: string, braces = false): IgnoreRule[] {
+/** A pattern `RegExp` refuses, as in `[z-a]`. */
+function invalidPattern(pattern: string): never {
+  throw inputError(`"${pattern}" is not a valid pattern`);
+}
+
+/** The rules of `exclude`, or of one `.gitignore`: git skips a pattern it cannot read. */
+function ignoreRules(
+  lines: string[],
+  base: string,
+  braces: boolean,
+  onInvalid: (pattern: string) => void,
+): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
   for (const line of lines) {
     let pattern = line.replace(/\r$/, "").replace(/(?<!\\)[ \t]+$/, "");
@@ -82,8 +92,8 @@ function ignoreRules(lines: string[], base: string, braces = false): IgnoreRule[
     const directoryOnly = pattern.endsWith("/");
     if (directoryOnly) pattern = pattern.slice(0, -1);
     const anchored = pattern.includes("/");
-    const source = globSource(pattern.replace(/^\.?\//, ""), braces);
     try {
+      const source = globSource(pattern.replace(/^\.?\//, ""), braces);
       rules.push({
         base,
         test: new RegExp(anchored ? `^${source}$` : `^(?:.*/)?${source}$`),
@@ -91,7 +101,7 @@ function ignoreRules(lines: string[], base: string, braces = false): IgnoreRule[
         directoryOnly,
       });
     } catch {
-      throw inputError(`"${line}" is not a valid pattern`);
+      onInvalid(line);
     }
   }
   return rules;
@@ -108,12 +118,8 @@ function isIgnored(path: string, isDirectory: boolean, rules: IgnoreRule[]): boo
 }
 
 async function gitignoreOf(dir: string): Promise<IgnoreRule[]> {
-  try {
-    return ignoreRules((await fs.readFile(join(dir, ".gitignore"), "utf-8")).split("\n"), dir);
-  } catch (error) {
-    if (error instanceof TypegenError) return []; // git skips a pattern it cannot read
-    return [];
-  }
+  const text = await fs.readFile(join(dir, ".gitignore"), "utf-8").catch(() => "");
+  return ignoreRules(text.split("\n"), dir, false, () => {});
 }
 
 const exists = (path: string) =>
@@ -152,7 +158,7 @@ export interface SourceFilesOptions {
  */
 export async function listSourceFiles(options: SourceFilesOptions): Promise<string[]> {
   const { base } = options;
-  const excluded = ignoreRules(options.exclude, base, true);
+  const excluded = ignoreRules(options.exclude, base, true, invalidPattern);
   const skip = new Set(options.skip.map((path) => resolve(path)));
   const files = new Set<string>();
 
@@ -174,9 +180,12 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
       if (magic < 0) throw inputError(`the source path ${entry} does not exist`);
       const root = resolve(base, entry.slice(0, entry.lastIndexOf("/", magic) + 1) || ".");
       if (!(await exists(root))) throw inputError(`the source path ${entry} matches no file`);
-      const test = new RegExp(
-        `^${globSource(entry.slice(entry.lastIndexOf("/", magic) + 1), true)}$`,
-      );
+      let test: RegExp;
+      try {
+        test = new RegExp(`^${globSource(entry.slice(entry.lastIndexOf("/", magic) + 1), true)}$`);
+      } catch {
+        invalidPattern(entry);
+      }
       await walk(root, found, excluded);
       found.splice(
         0,

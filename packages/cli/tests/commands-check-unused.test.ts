@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCheckCommand } from "../src/commands/check";
+import { findUnusedKeys } from "../src/core/UnusedKeys";
 import {
   captureConsole,
   makeTempDir,
@@ -9,6 +10,9 @@ import {
   stubProcessExit,
   type ConsoleCapture,
 } from "./helpers";
+
+// The real one, but for the test of a failure nothing on disk can cause.
+vi.mock("../src/core/UnusedKeys", { spy: true });
 
 /** `comvi check --unused` over a real app in a temp directory; `process.exit` is observed. */
 describe("comvi check --unused", () => {
@@ -90,7 +94,6 @@ describe("comvi check --unused", () => {
         possiblyUsed: [
           { key: "nav.new", reason: "dynamic", file: "src/app.ts", line: 2, pattern: "nav.n*" },
         ],
-        dynamic: [{ file: "src/app.ts", line: 2, pattern: "nav.n*", namespaces: null }],
         unread: [],
       });
     });
@@ -131,17 +134,28 @@ describe("comvi check --unused", () => {
       expect(output.stdout).toContain("✓ no findings — exit 0");
     });
 
-    it("a place that puts many keys in doubt → one line, the first five named", async () => {
-      const many = { a1: "x", a2: "x", a3: "x", a4: "x", a5: "x", a6: "x", a7: "x" };
+    it("a place that may ask for any key → twenty keys, and how to get the rest", async () => {
+      const names = Array.from({ length: 22 }, (_, i) => `k${i + 10}`);
+      const many = Object.fromEntries(names.map((name) => [name, "x"]));
       await write("src/locales/en.json", many);
       await write("src/locales/de.json", many);
-      await write("src/app.ts", "t(key);");
+      await write("src/vendor/ease.js", "t(key);");
+      await write("src/app.ts", "");
 
       await run("--unused");
 
       expect(output.stdout).toContain(
-        "possibly used  src/app.ts:1  *  a1, a2, a3, a4, a5, and 2 more",
+        `possibly used  src/vendor/ease.js:1  *  ${names.slice(0, 20).join(", ")}, and 2 more (--format json lists them)\n`,
       );
+      expect(output.stdout).toContain(
+        'note: a place marked * may ask for any key. Is a file not yours? --exclude "src/vendor/ease.js"',
+      );
+    });
+
+    it("no place that may ask for any key → no note about --exclude", async () => {
+      await run("--unused");
+
+      expect(output.stdout).not.toContain("--exclude");
     });
   });
 
@@ -182,7 +196,13 @@ describe("comvi check --unused", () => {
     const isRead = async (path: string, ...args: string[]) => {
       await write("src/app.ts", `t("home"); t("nav.new");`);
       await write(path, `t("nav.old");`);
-      return !(await unused(...args)).includes("nav.old");
+      await run("--unused", "--format", "json", ...args);
+      const { usage } = JSON.parse(output.log[output.log.length - 1]);
+      const read = !usage.unused.includes("nav.old");
+      // A file that fails to parse, or a second one, would look the same.
+      expect(usage.unread).toEqual([]);
+      expect(usage.files).toBe(read ? 2 : 1);
+      return read;
     };
 
     it.each([
@@ -232,11 +252,12 @@ describe("comvi check --unused", () => {
       ["/generated", "src/generated/a.ts", true],
       ["*.gen.ts", "src/a.gen.ts", false],
       ["src/**/gen/*.ts", "src/a/b/gen/c.ts", false],
-      ["src/*.ts", "src/a/b.ts", true],
+      ["src/*.tsx", "src/a/b.tsx", true],
       ["*.gen.ts\n!keep.gen.ts", "src/keep.gen.ts", true],
       ["# src", "src/a.ts", true],
       ["gen[0-9].ts", "src/gen1.ts", false],
       ["{a,b}.ts", "src/a.ts", true],
+      ["[z-a]\n*.gen.ts", "src/a.gen.ts", false],
     ])(".gitignore %j, file %s → read: %s", async (ignore, path, read) => {
       await write(".gitignore", ignore);
 
@@ -339,6 +360,8 @@ describe("comvi check --unused", () => {
       [["--unused", "--src", "package.json"], "package.json is not a source file check reads"],
       [["--unused", "--exclude", "src"], "no source files in ."],
       [["--unused", "--keep", ""], "--keep was given an empty value"],
+      [["--unused", "--src", "src/[z-a].ts"], '"src/[z-a].ts" is not a valid pattern'],
+      [["--unused", "--exclude", "[z-a].ts"], '"[z-a].ts" is not a valid pattern'],
       [["--src", "src"], "--src is an option of --unused: add --unused"],
       [["--keep", "home"], "--keep is an option of --unused: add --unused"],
     ])("%j", async (args, message) => {
@@ -347,6 +370,40 @@ describe("comvi check --unused", () => {
       expect(output.stderr).toContain(message);
       expect(output.stdout).toBe("");
     });
+  });
+
+  it("only generated declarations to read → exit 4, never every key unused", async () => {
+    await write("src/app.ts", "/** this file is generated from your translation schema */");
+
+    expect(await run("--unused")).toBe(4);
+
+    expect(output.stderr).toContain("the source files are all generated declarations");
+    expect(output.stdout).toBe("");
+  });
+
+  // Root reads any file, and Windows has no such mode.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a file that may not be opened → unread, exit 0",
+    async () => {
+      await write("src/closed.ts", `t("nav.old");`);
+      await fs.chmod(join(dir, "src/closed.ts"), 0);
+
+      expect(await run("--unused", "--format", "json")).toBe(0);
+
+      const { usage } = JSON.parse(output.stdout);
+      expect(usage.unused).toEqual([]);
+      expect(usage.unread).toEqual([
+        { file: "src/closed.ts", message: expect.stringContaining("EACCES") },
+      ]);
+    },
+  );
+
+  it("an unexpected failure of the scan → exit 4, not the 1 of findings", async () => {
+    vi.mocked(findUnusedKeys).mockRejectedValueOnce(new TypeError("boom"));
+
+    expect(await run("--unused")).toBe(4);
+
+    expect(output.stderr).toContain("boom");
   });
 
   it("--ns → judges the keys of that namespace alone", async () => {

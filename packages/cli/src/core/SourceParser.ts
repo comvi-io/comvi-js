@@ -1,15 +1,17 @@
 import { createRequire } from "node:module";
-import { extname } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, extname, resolve } from "node:path";
 import { parse, parseExpression, type ParserOptions } from "@babel/parser";
 
 /**
  * A syntax node: ESTree (Babel's `estree` plugin and Svelte's parser agree on it), plus the
- * three shapes the templates of Vue and Svelte are turned into: `Markup` (an element with its
- * attributes), `Each` (a loop that binds `pattern` to the items of `expression`) and `Block`.
+ * shapes the templates of Vue and Svelte are turned into: `Element` (with its attributes), `Each`
+ * (a loop that binds `pattern` to the items of `expression`) and `Isolated` (code that sees no
+ * name of the script).
  */
 export type Node = { type: string; [key: string]: any };
 
-export interface MarkupAttribute {
+interface ElementAttribute {
   /** Camelized; `undefined` for a directive that is no attribute. */
   name?: string;
   /** A spread (`{...props}`, `v-bind="props"`): its names are unknown. */
@@ -37,6 +39,22 @@ export const camelize = (name: string) =>
 
 /** A two-way binding: the element writes what it reads. */
 const changed = (argument: Node): Node => ({ type: "UpdateExpression", argument });
+
+/** The line of an offset in the text. */
+export function linesOf(text: string): (offset: number) => number {
+  const starts = [0];
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
+  return (offset) => {
+    let low = 0;
+    let high = starts.length;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (starts[middle] <= offset) low = middle;
+      else high = middle;
+    }
+    return low + 1;
+  };
+}
 
 const literal = (value: string, line: number): Node => ({ type: "Literal", value, line });
 
@@ -72,6 +90,7 @@ function babelOptions(lang: string, startLine = 1): ParserOptions {
     plugins: [
       "estree",
       "decorators-legacy",
+      "decoratorAutoAccessors",
       "explicitResourceManagement",
       ...(typed ? (["typescript"] as const) : (["flow"] as const)),
       ...(typed && lang !== "tsx" ? [] : (["jsx"] as const)),
@@ -143,13 +162,15 @@ function parseVue(file: string, text: string): ParsedSource {
   const { descriptor, errors } = compiler.parse(text, { filename: file, sourceMap: false });
   if (errors.length > 0)
     throw new UnreadableSource(errors[0].message, errors[0].loc?.start.line ?? undefined);
-  const { script, scriptSetup, template } = descriptor;
+  const { script, scriptSetup } = descriptor;
+  const template = descriptor.template?.src
+    ? externalTemplate(file, descriptor.template, compiler)
+    : descriptor.template;
   const lang = scriptSetup?.lang ?? script?.lang ?? "js";
-  const body: Node[] = [];
-  for (const block of [script, scriptSetup])
-    if (block && !block.src)
-      body.push(...parseScript(block.content, block.lang ?? "js", block.loc.start.line));
-  if (template && !template.src) {
+  const statements = (block: Node | null): Node[] =>
+    block && !block.src ? parseScript(block.content, block.lang ?? "js", block.loc.start.line) : [];
+  const markup: Node[] = [];
+  if (template) {
     if (!template.ast || (template.lang && template.lang !== "html"))
       throw new UnreadableSource(
         `a <template${template.lang ? ` lang="${template.lang}"` : ""}> cannot be read`,
@@ -158,16 +179,39 @@ function parseVue(file: string, text: string): ParsedSource {
     // TSX reads both, but not `<T>x` casts, which a template cannot hold either.
     const code = (exp: Node) =>
       parseTemplateCode(exp.content, /^tsx?$/.test(lang) ? "ts" : "js", exp.loc.start.line);
-    body.push(...template.ast.children.flatMap((child: Node) => vueNode(child, code)));
+    markup.push(...template.ast.children.flatMap((child: Node) => vueNode(child, code)));
   }
-  return { body, line: lineOf };
+  return {
+    body: [
+      ...statements(script),
+      // Without `setup` a template sees what the component returns, not the names of the script.
+      scriptSetup
+        ? { type: "BlockStatement", body: [...statements(scriptSetup), ...markup] }
+        : { type: "Isolated", body: markup },
+    ],
+    line: lineOf,
+  };
+}
+
+/** `<template src="./view.html">`: the lines are those of that file. */
+function externalTemplate(file: string, { src, lang, loc }: Node, compiler: any): Node {
+  if (!/\.html$/.test(src) || (lang && lang !== "html"))
+    throw new UnreadableSource(`the template ${src} is not HTML`, loc.start.line);
+  let content: string;
+  try {
+    content = readFileSync(resolve(dirname(file), src), "utf-8");
+  } catch {
+    throw new UnreadableSource(`the template ${src} cannot be read`, loc.start.line);
+  }
+  return compiler.parse(`<template>${content}</template>`, { sourceMap: false }).descriptor
+    .template;
 }
 
 function vueNode(node: Node, code: (exp: Node) => Node): Node[] {
   if (node.type === (5 as never)) return [code(node.content)];
   if (node.type !== (1 as never)) return [];
   const line = node.loc.start.line as number;
-  const attributes: MarkupAttribute[] = [];
+  const attributes: ElementAttribute[] = [];
   let children: Node[] = node.children.flatMap((child: Node) => vueNode(child, code));
   let loop: Node | undefined;
   for (const prop of node.props as Node[]) {
@@ -196,11 +240,11 @@ function vueNode(node: Node, code: (exp: Node) => Node): Node[] {
         : known && ({ type: "Identifier", name: camelize(arg.content), line } as Node);
       if (value)
         attributes.push(known ? { name: camelize(arg.content), value } : { spread: true, value });
-      if (arg && !known) attributes.push({ value: code(arg) });
+      if (arg && !known) attributes.push({ spread: true, value: code(arg) });
     } else if (exp) attributes.push({ value: name === "model" ? changed(code(exp)) : code(exp) });
   }
   const element: Node = {
-    type: "Markup",
+    type: "Element",
     name: nameNode(node.tag, line),
     attributes,
     children,
@@ -236,24 +280,15 @@ function parseSvelte(file: string, text: string): ParsedSource {
     const { message, start } = error as Error & { start?: { line: number } };
     throw new UnreadableSource(message.split("\n")[0], start?.line);
   }
-  const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
-  const at = (offset: number) => {
-    let low = 0;
-    let high = starts.length;
-    while (high - low > 1) {
-      const middle = (low + high) >> 1;
-      if (starts[middle] <= offset) low = middle;
-      else high = middle;
-    }
-    return low + 1;
-  };
+  const at = linesOf(text);
   const line = (node: Node) => node.line ?? node.loc?.start.line ?? at(node.start ?? 0);
   return {
     body: [
       ...(ast.module?.content.body ?? []),
-      ...(ast.instance?.content.body ?? []),
-      ...svelteNodes(ast.fragment, line),
+      {
+        type: "BlockStatement",
+        body: [...(ast.instance?.content.body ?? []), ...svelteNodes(ast.fragment, line)],
+      },
     ],
     line,
   };
@@ -314,7 +349,7 @@ function svelteNodes(fragment: Node | null | undefined, line: (node: Node) => nu
     }
     if (!node.attributes) return node.expression ? [node.expression] : [];
     const lets: Node[] = [];
-    const attributes: MarkupAttribute[] = [];
+    const attributes: ElementAttribute[] = [];
     for (const attribute of node.attributes as Node[]) {
       if (attribute.type === "Attribute") {
         const value = svelteValue(attribute.value, line(attribute));
@@ -333,7 +368,7 @@ function svelteNodes(fragment: Node | null | undefined, line: (node: Node) => nu
     const children = svelteNodes(node.fragment, line);
     return [
       {
-        type: "Markup",
+        type: "Element",
         name: nameNode(node.name ?? "", line(node)),
         attributes,
         children: [

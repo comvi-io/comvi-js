@@ -41,6 +41,16 @@
       // The type tests of the bindings run tooling/pin-diagnostics.mjs, outside any package.
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tooling/pin-diagnostics.mjs"]
     },
+    // `check --unused` is run over the examples.
+    "@comvi/cli#test": {
+      "outputs": [],
+      "dependsOn": ["build", "^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/examples/*/src/**",
+        "$TURBO_ROOT$/examples/locales/**"
+      ]
+    },
     "@comvi/chrome-extension#test": {
       "outputs": [],
       "dependsOn": ["^build"]
