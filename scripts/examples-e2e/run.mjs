@@ -408,6 +408,9 @@ async function runScenario(
             .default,
         )
       : {};
+  // Outside the app while its dev server runs: Vite reloads the page for an `.html` written under
+  // its root, and a trace has them. Moved next to the other diagnostics afterwards.
+  const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "comvi-e2e-artifacts-"));
   const { status, output } = await run(PLAYWRIGHT, args, {
     cwd: REPO_ROOT,
     env: childEnv(null, {
@@ -419,7 +422,7 @@ async function runScenario(
       E2E_LOCALES_DIR: LOCALES_DIR,
       E2E_CONSOLE_LOG: consoleLog,
       E2E_JSON_REPORT: reportFile,
-      E2E_OUTPUT_DIR: path.join(workDir, `e2e-artifacts-${phase}`),
+      E2E_OUTPUT_DIR: artifacts,
       E2E_PHASE: phase,
       E2E_CATALOG: path.join(workDir, "src", "locales", "en.json"),
       E2E_SERVER_LOG: path.join(workDir, `e2e-server-${phase}.log`),
@@ -430,6 +433,10 @@ async function runScenario(
     }),
   });
   fs.writeFileSync(path.join(workDir, `e2e-playwright-${phase}.log`), output);
+  if (fs.existsSync(artifacts)) {
+    fs.cpSync(artifacts, path.join(workDir, `e2e-artifacts-${phase}`), { recursive: true });
+    fs.rmSync(artifacts, { recursive: true });
+  }
   if (!fs.existsSync(reportFile)) {
     throw new Error(`Playwright wrote no report (exit ${status}):\n${tail(output)}`);
   }
