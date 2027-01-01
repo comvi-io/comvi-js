@@ -174,6 +174,9 @@ describe("NuxtLinkLocale component", () => {
       expect(link.given.to).toEqual({ path: "/file.pdf", query: { a: "1" } });
       const named = await template(`<NuxtLinkLocale :to="{ name: 'products' }" external />`);
       expect(named.given.to).toEqual({ name: "products" });
+      // NuxtLink writes a path as it is, without the router
+      const path = await template(`<NuxtLinkLocale :to="{ path: './/file.pdf' }" external />`);
+      expect(path.given.to).toEqual({ path: ".//file.pdf" });
     });
 
     it("a route whose parameters make another origin stays an inert link", async () => {

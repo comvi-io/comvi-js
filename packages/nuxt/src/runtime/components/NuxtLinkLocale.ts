@@ -65,14 +65,11 @@ export default defineComponent({
           warn("with `external` goes to its target as written: `locale` is ignored.");
       }
       // a string, the path of a route object, or a named route
-      const path = to && (((to as { path?: string }).path ?? to) as string);
+      const path = to && (((to as { path?: string }).path ?? to) as string | RouteLocationRaw);
       if (!path) return "";
-      // NuxtLink resolves a route object: its parameters can make another origin (`//host`).
+      // NuxtLink resolves a named route: its parameters can make another origin (`//host`).
       if (props.external)
-        return allowedUrl(path) &&
-          (typeof to === "string" || allowedUrl(router.resolve(to as RouteLocationRaw).href))
-          ? to
-          : "";
+        return allowedUrl(typeof path === "string" ? path : router.resolve(path).href) ? to : "";
       // (A locale outside `locales` has no URL: `localeUrl` gives "", never a raw prefix.)
       return localeUrl(to, props.locale, !!props.locale && props.locale !== current.value);
     });
