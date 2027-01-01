@@ -404,9 +404,9 @@ export const useI18n: {
       const [wait] = createResource(
         () =>
           new Promise<void>((y) => {
-            const busy = () => isFetching() || x.t();
-            const d = i.on(() => busy() || c());
-            const c = (): unknown => (busy() && x.s().ld.length ? i.ready.then(c) : (d(), y()));
+            const d = i.on(() => x.t() || isFetching() || c());
+            const c = (): unknown =>
+              x.t() || (isFetching() && x.s().ld.length) ? i.ready.then(c) : (d(), y());
             c();
           }),
         { deferStream: true },

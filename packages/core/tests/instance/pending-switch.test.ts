@@ -139,7 +139,38 @@ describe("the end of a pending switch is published", () => {
   });
 });
 
+describe("a subscriber that always asks for the locale on screen", () => {
+  it.each([
+    ["with a load in flight", [prefetch]],
+    ["during a plugin's switch", [prefetch, switchTo("fr")]],
+  ])("%s → ends, with no endless publishing", (_n, plugins) => {
+    const { i18n } = starting({ plugins });
+    let calls = 0;
+    i18n.on(() => {
+      if (++calls > 50) throw new Error("endless");
+      void i18n.setLocale("en");
+    });
+
+    i18n.add("en", { a: "b" });
+
+    expect(calls).toBeLessThan(10);
+    expect(i18n.locale).toBe("en");
+  });
+});
+
 describe("what a pending switch does not make loading", () => {
+  it("a destroyed instance → not loading", async () => {
+    const { l, i18n, hold } = starting();
+    hold();
+    await l.fail("en:shop");
+    await l.answer("fr:shop");
+
+    i18n.destroy();
+
+    expect(flag(i18n)).toBe("unavailable");
+    expect(core(i18n).t()).toBe(false);
+  });
+
   it("a namespace with text on screen whose target catalog landed → no busy indicator", async () => {
     const { l, i18n, hold } = starting();
     hold();

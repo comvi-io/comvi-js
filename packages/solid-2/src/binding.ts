@@ -135,7 +135,7 @@ const landed = (i: I18n, n: string): Promise<void> => {
     };
     const off = i.on(() => busy() || end());
     const follow = (): unknown =>
-      m[n] == r && (busy() && x.s().ld.length ? i.ready.then(follow) : end());
+      m[n] == r && (x.t() || (busy() && x.s().ld.length) ? i.ready.then(follow) : end());
     void i.ready.then(follow);
   }
   return new Promise<void>((y) => {
@@ -146,11 +146,10 @@ const landed = (i: I18n, n: string): Promise<void> => {
 
 /**
  * A load of `n` is in flight; or `n` is held and has nothing usable while a switch is pending: its
- * target's catalog may be in place, with nothing of `n` to load. Nothing in flight at all is a
- * destroyed instance, whose switch never ends.
+ * target's catalog may be in place, with nothing of `n` to load.
  */
 const due = (i: I18n, n: string, x = core(i)) =>
-  loading(x.s(), n) || (x.t() && x.s().ld.length && !x.r(x.s(), n) && x.w(x.s(), n, !x.k[n]));
+  loading(x.s(), n) || (x.t() && !x.r(x.s(), n) && x.w(x.s(), n, !x.k[n]));
 
 /** On a server, suspends the reader while `n` is due. */
 const wait = (i: I18n, n: string): void => {

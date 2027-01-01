@@ -117,6 +117,48 @@ describe("a server render during a pending switch", () => {
     i18n.destroy();
   });
 
+  // The switch decides a few microtasks after its last load: the wait must not end in between.
+  it.each([0, 1, 2, 3, 4])(
+    "the app overtakes the switch with a locale its loader has in memory (%i microtasks) → that locale's text",
+    async (n) => {
+      const l = manualLoader();
+      const { i18n, html } = await starting({
+        loader: async (locale, ns, signal) => {
+          if (locale != "de") return l.load(locale, ns, signal);
+          for (let k = 0; k < n; k++) await Promise.resolve();
+          return { title: "Laden" };
+        },
+      });
+
+      await l.fail("en:shop");
+      void i18n.setLocale("de");
+      await tick();
+      await tick();
+
+      expect(i18n.locale).toBe("de");
+      expect(html()).toContain("Laden");
+      i18n.destroy();
+    },
+  );
+
+  it("the app returns to the locale on screen as the target lands, a prefetch never answers → the render ends", async () => {
+    const { l, i18n, html } = await starting({ plugins: [prefetch, switchTo("uk")] });
+    await l.answer("en:shop", EN);
+    let back = 0;
+    i18n.on(() => {
+      if (i18n.has("title", { ns: "shop", locale: "uk", fallback: false }) && !back++)
+        void i18n.setLocale("en");
+    });
+
+    await l.answer("uk:shop", UK);
+    await tick();
+
+    expect(back).toBeGreaterThan(0);
+    expect(i18n.locale).toBe("en");
+    expect(html()).toContain("Store");
+    i18n.destroy();
+  });
+
   it("destroyed while the switch is pending → the render ends", async () => {
     const { l, i18n, html } = await starting();
 

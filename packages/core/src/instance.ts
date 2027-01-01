@@ -696,10 +696,15 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 
   /**
    * Nothing of `n` is usable in the published state `s`, but a catalog of the locale a pending
-   * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`):
-   * that renders what the server did.
+   * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`),
+   * nor for a namespace `handover()` gave a `null` for the locale on screen until something of it
+   * changes: a hydration renders what the server did.
    */
-  const near = (s: State, n: string) => !s.x && !usable(s, n) && usable(s, n, chain(to));
+  const near = (s: State, n: string) =>
+    !s.x &&
+    (s.c[n] != c0[n] || cats[n]?.[s.locale] !== null) &&
+    !usable(s, n) &&
+    usable(s, n, chain(to));
 
   /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
@@ -1031,6 +1036,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       return Promise.resolve(RangeError(__DEV__ ? `[${reporter()}] invalid locale "${l}"` : l));
     // The last call is decided here, whenever its body runs.
     const my = ++seq;
+    const was = to != S.locale;
     to = l;
     const ch = chain(l);
     // The active set at the call: what this switch waits for (never rebuilt meanwhile).
@@ -1077,7 +1083,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         prune();
         // A subscriber told of that cleanup, or of this publish, may have switched again:
         // the newer call wins, and a stale call starts nothing.
-        if (my == seq && l != S.locale) pub(l);
+        // `was`: back to the locale on screen ends the switch that was pending, which a server
+        // render waiting for it may learn from nothing else while a load that never answers
+        // holds `ready`. Only then: a subscriber may ask for the locale on screen every time.
+        if (my == seq && ((was && fl.size) || l != S.locale)) pub(l);
         // The active set NOW reacts to the new locale: a consumer that appeared while this
         // switch was pending (it loaded for the locale on screen) gets `l`'s catalog.
         if (my == seq) ensure(l, act());
@@ -1141,6 +1150,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     destroy() {
       if (!dead) {
         dead = ++seq;
+        // No switch is pending any more.
+        to = S.locale;
         // Detached first, as in a switch: abort listeners find no flight in the state or in
         // `ready`, the shared resolved promise from now on. Nobody is told: it is the end.
         const a = [...fl.values()];

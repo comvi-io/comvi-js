@@ -486,11 +486,13 @@ export const useI18n: {
         onServerPrefetch(
           () =>
             new Promise<void>((y) => {
-              // A pending switch too: else the page ends in a language the instance leaves.
-              const busy = () => isFetching.value || x.t();
-              const d = i.on(() => busy() || r());
-              // `destroy()` tells no subscriber: the render also ends once nothing loads at all.
-              const r = (): unknown => (busy() && x.s().ld.length ? i.ready.then(r) : (d(), y()));
+              // A pending switch too (`x.t()`): else the page ends in a language the instance
+              // leaves. It decides a few microtasks after its last load, so only the wait for
+              // the loads asks what is in flight: `destroy()` tells no subscriber, and the render
+              // also ends once nothing loads at all.
+              const d = i.on(() => x.t() || isFetching.value || r());
+              const r = (): unknown =>
+                x.t() || (isFetching.value && x.s().ld.length) ? i.ready.then(r) : (d(), y());
               r();
             }),
         );
