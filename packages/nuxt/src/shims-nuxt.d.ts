@@ -98,6 +98,7 @@ declare module "#app" {
   export function abortNavigation(error?: Error): unknown;
   export function useRouter(): {
     resolve(to: import("vue-router").RouteLocationRaw): import("vue-router").RouteLocationResolved;
+    getRoutes(): readonly unknown[];
     afterEach(
       hook: (
         to: import("vue-router").RouteLocationNormalized,
