@@ -83,10 +83,10 @@ stays on the namespace `t` reads; the scope adds no hold and no load. React's fi
 **Server-render wait.** A Vue or Solid server render of a no-argument `useI18n()` waits while its
 scope is loading (`default` or a namespace of the `namespaces` option), so the server HTML has the
 text the browser hydrates to. Once it waits, it also waits for a pending switch (`detect()` or
-`setLocale()`) to land or fail, so the HTML is in the locale `handover()` names; text already in
-place renders without waiting. A load of another namespace that is not part of the switch holds
-nothing. React and Svelte cannot wait inside a server render: the route loads
-first.
+`setLocale()`) to land or fail, so its HTML is in the locale `handover()` names. A component with its
+text in place and nothing of its scope loading does not wait: it renders in the locale of that
+moment, also while a switch is pending. A load of another namespace that is not part of the switch
+holds nothing. React and Svelte cannot wait inside a server render: the route loads first.
 
 ### `missing_key`
 
