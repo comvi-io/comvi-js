@@ -58,6 +58,28 @@ describe("the development registry", () => {
     });
   });
 
+  it("the next instance → the references of collected ones are gone from the list", async () => {
+    (() => void createI18n({ locale: "en" }))();
+    await vi.waitFor(async () => {
+      await new Promise(setImmediate);
+      collect();
+      expect(entry()).toBeUndefined();
+    });
+
+    const i18n = createI18n({ locale: "en" });
+
+    expect([...page.__COMVI_DEV__!].map((ref) => ref.deref()?.i)).toEqual([i18n]);
+  });
+
+  it("a browser without WeakRef → not listed, an instance that works", () => {
+    vi.stubGlobal("WeakRef", undefined);
+
+    const i18n = createI18n({ locale: "en", messages: { en: { hi: "Hi" } } });
+
+    expect(i18n.t("hi")).toBe("Hi");
+    expect("__COMVI_DEV__" in page).toBe(false);
+  });
+
   it("an instance the app holds → still listed after a collection", async () => {
     const i18n = createI18n({ locale: "en" });
     await new Promise(setImmediate);

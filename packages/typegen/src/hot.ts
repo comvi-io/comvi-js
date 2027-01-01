@@ -27,7 +27,10 @@ type Messages = Readonly<Record<string, string>>;
 /** What a save sends the page. A pair is `localeKey(locale) + ":" + namespace`. */
 export interface CatalogUpdate {
   pair: string;
-  messages: Messages;
+  /** Left out for a file Vite has never served: the browser may not be allowed to read it. */
+  messages?: Messages;
+  /** The fingerprint of the messages. */
+  sum: string;
   /** The fingerprints of the saved file's versions; none: Vite has never served it. */
   own: string[];
   /** `pair fingerprint` of each served file as it is now. */
@@ -85,7 +88,7 @@ export function hotClient(
   // A module worker loads Vite's client too; the server reloads the page for it.
   if (!page.document) return ready();
   /** By pair: a file edited since the page began, its earlier versions in `old`. */
-  const edits = new Map<string, { messages: Messages; sum: string; old: Set<string> }>();
+  const edits = new Map<string, { messages?: Messages; sum: string; old: Set<string> }>();
   let served = new Set<string>();
   /** The catalogs an instance held when last looked at: another one is a new arrival. */
   const seen = new WeakMap<Entry, Set<string>>();
@@ -115,6 +118,7 @@ export function hotClient(
         held.add(id);
         const edit = edits.get(pair);
         if (edit?.old.has(now)) {
+          if (!edit.messages) return false;
           const patch: Record<string, string> = Object.create(null);
           // `add()` takes no key away: an empty message is what the core reads as a missing one.
           for (const k of Object.keys({ ...slot.m, ...slot.p })) patch[k] = "";
@@ -159,9 +163,8 @@ export function hotClient(
 
   hot.on("comvi:catalog", (update) =>
     orReload(() => {
-      const { pair, messages, own } = update;
+      const { pair, messages, own, sum: now } = update;
       const last = edits.get(pair);
-      const now = sum(messages);
       const old = new Set([...(last ? [...last.old, last.sum] : []), ...own]);
       old.delete(now);
       edits.set(pair, { messages, sum: now, old });
@@ -197,7 +200,7 @@ interface Server extends Graph {
 const newState = () => ({
   /** By path: a served file's pair and versions, the oldest first. */
   files: new Map<string, { pair: string; sums: Set<string> }>(),
-  /** The timestamps of each file's events, in order. */
+  /** The timestamps of each file's last events, in order. */
   events: new Map<string, number[]>(),
   /** When each page was asked for its age. */
   asked: new WeakMap<Client, number>(),
@@ -339,6 +342,7 @@ export function catalogHot(
     if (events.includes(timestamp)) return true;
     state.events.set(file, events);
     events.push(timestamp);
+    if (events.length > VERSIONS) events.shift();
     const worker = inWorker(mods);
     // The event may come before the file is written whole, and a write right after it may have none:
     // read until two reads are equal.
@@ -379,7 +383,8 @@ export function catalogHot(
       for (const sum of sums) own.add(sum);
     }
     const served = [...state.files.values()].map((of) => `${of.pair} ${[...of.sums].at(-1)}`);
-    const data: CatalogUpdate = { pair, messages, own: [...own], served };
+    const data: CatalogUpdate = { pair, sum: fingerprint(messages), own: [...own], served };
+    if (own.size) data.messages = messages;
     // Two files of one pair: which one a page has cannot be told.
     const twin = same.some((name) => realPath(name) !== real && fs.existsSync(name));
     const reload = worker || twin || !stable;

@@ -766,6 +766,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     data: {
       pair: "en:default",
       messages: EDITED,
+      sum: SUM_EDITED,
       own: [SUM, SUM_EDITED],
       served: [`en:default ${SUM_EDITED}`],
     },
@@ -1062,7 +1063,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     });
   });
 
-  it("a catalog no one loaded → its messages, with no version a page could have", async () => {
+  it("a catalog no one loaded → its change without the messages (`server.fs.deny` may cover it)", async () => {
     const root = app();
     importer(root);
     const { s, sent, settled } = await devWith(root);
@@ -1076,7 +1077,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
         event: "comvi:catalog",
         data: {
           pair: "de:default",
-          messages: { title: "Neu" },
+          sum: expect.stringMatching(/^\d+:\d+$/),
           own: [],
           served: [`en:default ${SUM}`],
         },

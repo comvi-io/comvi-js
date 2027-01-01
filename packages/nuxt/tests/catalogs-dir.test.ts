@@ -500,12 +500,14 @@ describe("comvi.catalogs in nuxt dev", () => {
         data: {
           pair: "uk:default",
           messages: { hello: "Другий" },
+          sum: "20:2153101306",
           own: ["20:1246670248", "20:2153101306"],
           served: ["uk:default 20:2153101306"],
         },
       },
     ]);
-    expect(options).toEqual({ build: false });
+    // `{ build: false }` drops the plugin from `nuxt dev` too before @nuxt/kit 4.7.
+    expect(options).toBeUndefined();
   });
 
   it("Vite 6 and later call the hook of Vite 5 too → left to `hotUpdate`", async () => {

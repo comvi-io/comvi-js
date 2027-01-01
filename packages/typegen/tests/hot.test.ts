@@ -48,7 +48,9 @@ describe("hotClient", () => {
   function save(pair: string, messages: Catalog, served: Record<string, Catalog[]>): void {
     listener!({
       pair,
-      messages,
+      // As the server: no messages of a file it has never served.
+      ...(served[pair] && { messages }),
+      sum: fingerprint(messages),
       own: (served[pair] ?? []).map(fingerprint),
       served: Object.entries(served).map(([name, all]) => `${name} ${fingerprint(all.at(-1)!)}`),
     });
@@ -346,6 +348,18 @@ describe("hotClient", () => {
     expect(reloads()).toBe(1);
   });
 
+  it("a catalog Vite never served, fetched after one save and saved again → a reload", () => {
+    const i18n = createI18n({ locale: "de" });
+    run();
+    save("en:default", { hi: "New" }, {});
+    i18n.add("en", { hi: "New" });
+    expect(reloads()).toBe(0);
+
+    save("en:default", { hi: "Newer" }, {});
+
+    expect(reloads()).toBe(1);
+  });
+
   it("the same, after a save of another such catalog → a reload", () => {
     createI18n({ locale: "en", messages: { en: { hi: "Fetched" } } });
     run();
@@ -587,7 +601,8 @@ describe("any order of saves, loads, failures and late payloads", () => {
             .map((hi) => fingerprint({ hi }));
           listener({
             pair: `${file}:default`,
-            messages: { hi: texts.at(-1)! },
+            ...(served.has(file) && { messages: { hi: texts.at(-1)! } }),
+            sum: fingerprint({ hi: texts.at(-1)! }),
             own: served.has(file) ? sums.slice(-10) : [],
             served: [...served].map((f) => `${f}:default ${fingerprint({ hi: current(f) })}`),
           });
@@ -877,7 +892,8 @@ describe("catalogHot", () => {
   });
 
   it("a write right after the event, with no event of its own → its content", async () => {
-    const { write, sent, save } = setup();
+    const { write, sent, transform, save } = setup();
+    await transform('{"hi":"Old"}');
 
     const saved = save();
     write('{"hi":"Second"}');
@@ -887,7 +903,8 @@ describe("catalogHot", () => {
   });
 
   it("half a file read three times, then the whole → the whole one, nothing reported", async () => {
-    const { write, errors, sent, save } = setup();
+    const { write, errors, sent, transform, save } = setup();
+    await transform('{"hi":"Old"}');
     write('{"hi":"Whole"}');
     const read = vi.spyOn(fs, "readFileSync");
     for (let i = 0; i < 3; i++) read.mockReturnValueOnce('{"hi":');
@@ -899,7 +916,8 @@ describe("catalogHot", () => {
   });
 
   it("a save while the one before is being read → sent once, with the last content", async () => {
-    const { write, sent, save } = setup();
+    const { write, sent, transform, save } = setup();
+    await transform('{"hi":"Old"}');
     write('{"hi":"First"}');
     const first = save();
     write('{"hi":"Second"}');

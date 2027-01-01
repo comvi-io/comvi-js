@@ -25,27 +25,24 @@ export function setupHot(
     layouts,
     reported ? undefined : (file, message) => console.error(`[@comvi/nuxt] ${file}: ${message}`),
   );
-  addVitePlugin(
-    {
-      name: "comvi-catalogs",
-      enforce: "pre",
-      ...hot.hooks,
-      // Nuxt may run a server for the browser and one for the render: one record of what both serve.
-      configureServer: (server) => hot.open(server),
-      hotUpdate: {
-        order: "post",
-        async handler(update) {
-          const { server, type } = update;
-          if (this.environment !== server.environments.client || type !== "update") return;
-          if (await hot.save(server, update)) return [];
-        },
-      },
-      // Vite 5.
-      async handleHotUpdate(update) {
-        const { server } = update;
-        if (!server.environments && (await hot.save(server, update))) return [];
+  addVitePlugin({
+    name: "comvi-catalogs",
+    enforce: "pre",
+    ...hot.hooks,
+    // Nuxt may run a server for the browser and one for the render: one record of what both serve.
+    configureServer: (server) => hot.open(server),
+    hotUpdate: {
+      order: "post",
+      async handler(update) {
+        const { server, type } = update;
+        if (this.environment !== server.environments.client || type !== "update") return;
+        if (await hot.save(server, update)) return [];
       },
     },
-    { build: false },
-  );
+    // Vite 5.
+    async handleHotUpdate(update) {
+      const { server } = update;
+      if (!server.environments && (await hot.save(server, update))) return [];
+    },
+  });
 }

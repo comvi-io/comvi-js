@@ -1179,10 +1179,17 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   // Development, in a browser: where the script a dev server serves (typegen's `hot.ts`) finds the
   // instances of the page, to put a saved catalog in place. `s`: the slots, the failed pairs. Only
   // the instance itself (its teardown) holds the entry, so the list keeps no instance alive.
-  if (__DEV__ && typeof window != "undefined" && typeof document != "undefined") {
+  if (
+    __DEV__ &&
+    typeof window != "undefined" &&
+    typeof document != "undefined" &&
+    typeof WeakRef != "undefined"
+  ) {
     const l = ((window as { __COMVI_DEV__?: Set<WeakRef<object>> }).__COMVI_DEV__ ||= new Set());
     const e = { v: 1, i: i18n, s: () => ({ c: S.c, b: [...bad.keys()] }) };
     const r = new WeakRef(e);
+    // An instance collected without `destroy()` leaves its reference behind.
+    for (const o of l) if (!o.deref()) l.delete(o);
     l.add(r);
     downs.push(() => {
       e.v = 0;
