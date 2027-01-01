@@ -46,12 +46,14 @@ describe("an app rendered before `ready`, with detect() and a loader", () => {
   it("a detected language that fails to load → the `locale` option's text, loading until then", async () => {
     const { l, container } = open();
 
+    const before = [...l.requested];
     await l.fail("fr:default");
     const between = container.textContent;
     await l.answer("en:default");
 
     expect(between).toBe("Loading…");
     expect(container.textContent).toBe("Hello");
+    expect(before).toEqual(["fr:default"]);
     expect(l.requested).toEqual(["fr:default", "en:default"]);
   });
 });

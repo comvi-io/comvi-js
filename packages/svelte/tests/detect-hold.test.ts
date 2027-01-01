@@ -38,12 +38,14 @@ describe("an app mounted before `ready`, with detect() and a loader", () => {
   it("a detected language that fails to load → the `locale` option's text, loading until then", async () => {
     const { l, page } = open();
 
+    const before = [...l.requested];
     await l.fail("fr:default");
     const between = page.text();
     await l.answer("en:default");
 
     expect(between).toBe("loading");
     expect(page.text()).toBe("Hello");
+    expect(before).toEqual(["fr:default"]);
     expect(l.requested).toEqual(["fr:default", "en:default"]);
     page.unmount();
   });

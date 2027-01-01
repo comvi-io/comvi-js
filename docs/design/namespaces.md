@@ -120,7 +120,9 @@ failed or aborted ones too, and says nothing about a namespace's catalog.
 - After the switch applies, what the new active set lacks for `l` loads (not awaited): a consumer
   that mounted while the switch was pending ends with `l`'s catalog. During
   the switch a plugin's `setup` started (`detect()`), a hold loads for the locale the instance is
-  going to, not for the `locale` option it is leaving. A switch that fails loads
+  going to, not for the `locale` option it is leaving. Known limit: once the loads in flight at
+  creation settle with no switch decided (a `setLocale()` overtook it, or a `load(ns)` retried a
+  failed catalog of it), a hold loads for the locale on screen again. A switch that fails loads
   again what the active set lacks for the locale kept on screen.
 
 ### Development diagnostics
