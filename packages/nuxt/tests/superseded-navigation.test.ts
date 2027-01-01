@@ -1510,6 +1510,21 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     expect(at(s)).toEqual(["/about", "/about", "en"]);
   });
 
+  it("on such an address where another rule answers the path without the prefix → its own target", async () => {
+    const s = await stand("/home", {
+      lib,
+      prefix: "as-needed",
+      before: [rulesFirst(rules({ "/en/old": "/about", "/old": "/uk/home" })) as unknown as Mw],
+    });
+    // as Nuxt adds it for the rule, with the module's mark
+    s.router.addRoute({ path: "/old", component: {}, meta: { comviStub: true } } as never);
+
+    await s.router.push("/en/old");
+    await idle();
+
+    expect(at(s)).toEqual(["/about", "/about", "en"]);
+  });
+
   it("then a newer navigation while the app's middleware holds the redirected one → the newer one stays", async () => {
     const slow = gate();
     const s = await stand("/en/home", {

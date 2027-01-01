@@ -8,7 +8,7 @@
  * module's own redirects.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -39,9 +39,11 @@ const RULES = {
     "/preise": to("/de/pricing", 302),
     "/archive/**": to("/pricing", 308),
   },
+  /** None here: a page names its own (`defineRouteRules`). */
+  inline: {},
 };
 
-const SETUPS = ["map-build", "map-generate", "no-map-build"] as const;
+const SETUPS = ["map-build", "map-generate", "no-map-build", "inline-build"] as const;
 type Setup = (typeof SETUPS)[number];
 const outs = new Map<Setup, string>();
 const servers = new Map<Setup, { port: number; child: ChildProcess }>();
@@ -92,6 +94,7 @@ beforeAll(async () => {
         COMVI_FIXTURE_OUT: out,
         COMVI_FIXTURE_RULES: JSON.stringify(RULES[map]),
         COMVI_FIXTURE_MAP: map === "map" ? "on" : "off",
+        COMVI_FIXTURE_INLINE: map === "inline" ? "1" : "",
       },
     });
     if (build.status !== 0)
@@ -130,6 +133,7 @@ describe("the Node server", () => {
     ["no-map-build", "/old-pricing", 301, "/pricing"],
     ["no-map-build", "/preise", 302, "/de/pricing"],
     ["no-map-build", "/archive/2019", 308, "/pricing"],
+    ["inline-build", "/moved", 307, "/de/pricing"],
   ] as const)("%s: %s → %i to %s", async (setup, path, status, location) => {
     expect(await answer(setup, path)).toEqual({ status, location });
   });
@@ -183,5 +187,16 @@ describe("the browser", () => {
       "comvi-route-rules",
       "comvi",
     ]);
+  });
+
+  it("Nuxt's records for the redirects are marked in the app's routes, its pages are not", () => {
+    for (const setup of ["map-build", "no-map-build"] as const) {
+      const dir = join(outs.get(setup)!, ".output/public/_nuxt");
+      const code = readdirSync(dir)
+        .filter((file) => file.endsWith(".js"))
+        .map((file) => readFileSync(join(dir, file), "utf8"));
+      // one for each rule
+      expect(code.join("").match(/comviStub:/g)).toHaveLength(4);
+    }
   });
 });

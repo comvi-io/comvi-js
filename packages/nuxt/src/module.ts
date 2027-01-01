@@ -818,8 +818,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       // server: before any middleware of the app and before the module's own redirects, which
       // could go elsewhere. Nuxt's middleware for them runs after the module's, so it is run once
       // more, right after the module's first one, where no navigation has waited yet
-      // (`runtime/route-rules.ts`). Only an app with such a rule gets it. Nuxt adds its
+      // (`runtime/route-rules.ts`). Only an app with such a rule gets it, or one whose pages may
+      // name rules (`defineRouteRules`), which Nuxt reads after this hook. Nuxt adds its
       // middleware after `modules:done`: this hook is registered at `ready`.
+      // Nuxt's records for these rules are marked: the middleware must not take one for a page.
+      nuxt.hook("pages:extend", (pages: NuxtPage[]) => {
+        for (const page of pages)
+          if (isRedirectStub(page)) page.meta = { ...page.meta, comviStub: true };
+      });
       nuxt.hook("ready", () => {
         nuxt.hook("app:resolve", ({ middleware }) => {
           const nuxtRules = middleware.find((entry) => entry.name === "manifest-route-rule");
@@ -828,7 +834,9 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           const rules: { redirect?: unknown }[] = Object.values(
             (nitro ? nitro.options : nuxt.options).routeRules ?? {},
           );
-          if (!nuxtRules || !rules.some((rule) => rule.redirect)) return;
+          const inline = (nuxt.options.experimental as { inlineRouteRules?: boolean } | undefined)
+            ?.inlineRouteRules;
+          if (!nuxtRules || !(inline || rules.some((rule) => rule.redirect))) return;
           const dir = join(nuxt.options.buildDir, "comvi");
           const file = join(dir, "route-rules.mjs");
           mkdirSync(dir, { recursive: true });

@@ -375,10 +375,12 @@ describe("the redirects of `routeRules` in the browser", () => {
     routeRules: Record<string, unknown> | undefined,
     options = {},
     nitro = true,
+    experimental = {},
   ) {
     const buildDir = mkdtempSync(join(HERE, ".tmp-rules-"));
     dirs.push(buildDir);
     const { nuxt, hooks } = nuxtStub(buildDir);
+    Object.assign((nuxt as { options: object }).options, { experimental });
     await setup(options, nuxt);
     const middleware = [
       { name: "validate", path: "/nuxt/validate", global: true },
@@ -424,6 +426,29 @@ describe("the redirects of `routeRules` in the browser", () => {
 
     expect(await names({ "/old": { redirect: "/new" } })).toContain("comvi-route-rules");
     expect(await names(undefined)).not.toContain("comvi-route-rules");
+  });
+
+  it("`experimental.inlineRouteRules`, whose rules Nuxt reads from the pages later → the same", async () => {
+    const { middleware } = await middlewareOf({}, {}, true, { inlineRouteRules: true });
+
+    expect(middleware.map(({ name }) => name)).toContain("comvi-route-rules");
+  });
+
+  it("Nuxt's record for a redirect is marked, a page of the app is not", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    await setup({}, nuxt);
+    hooks.get("modules:done")!();
+    const file = "/nuxt/dist/pages/runtime/component-stub.js";
+    const pages = [
+      { path: "/old", file, _sync: true },
+      { path: "/about", file: "/app/about.vue" },
+    ];
+    hooks.get("pages:extend")!(pages);
+
+    expect(pages).toEqual([
+      { path: "/old", file, _sync: true, meta: { comviStub: true } },
+      { path: "/about", file: "/app/about.vue" },
+    ]);
   });
 
   it("an app without a redirect → its middleware as before", async () => {
