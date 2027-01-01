@@ -3965,3 +3965,20 @@ other budget, ceiling or cap changed.
 | `fw-next-client-domains`       | budget = ceiling | 12,808 |   12,871 | 12,875 |
 | `fw-nuxt-client`               | budget = ceiling | 15,720 |   15,827 | 15,830 |
 | `fw-nuxt-client-domains-nomap` | budget = ceiling | 16,768 |   16,831 | 16,835 |
+
+## 2027-01-01: hydration during a startup switch, six limits raised (owner), Node v24.22.1
+
+A page hydrated while `detect()` already loaded another language read "loading" where the server had
+rendered its text or "unavailable". The core now shows the server's flags until the first `useI18n()`
+mounts, about 10 B min+gz. The owner approved raising the six limits it put over, by 1 to 9 B. The
+baseline of `fw-vue-default` moves to the measured size, because a budget is at most the baseline
++ 5 %: 6,212 → 6,532 B (13,456 B min). No other budget, ceiling or cap changed.
+
+| Row                            | Limit                 | Before | Measured |  After |
+| ------------------------------ | --------------------- | -----: | -------: | -----: |
+| `core-icu-devtools`            | budget = ceiling      |  6,146 |    6,152 |  6,156 |
+| `core-icu-devtools`            | cap over core-icu     |   +520 |     +522 |   +525 |
+| `vue-icu-cdn`                  | cap over core-icu-cdn |   +925 |     +927 |   +930 |
+| `fw-vue-default`               | budget                |  6,523 |    6,532 |  6,536 |
+| `fw-next-client-domains`       | budget = ceiling      | 12,875 |   12,881 | 12,885 |
+| `fw-nuxt-client-domains-nomap` | budget = ceiling      | 16,835 |   16,836 | 16,840 |

@@ -94,11 +94,11 @@
       "name": "core-icu-devtools",
       "entry": ["@comvi/core", "@comvi/core/devtools"],
       "fixture": "core-icu-devtools.ts",
-      "gzipBudgetBytes": 6146,
-      "ceilingBytes": 6146,
+      "gzipBudgetBytes": 6156,
+      "ceilingBytes": 6156,
       "increment": {
         "over": "core-icu",
-        "maxBytes": 520
+        "maxBytes": 525
       },
       "baseline": {
         "minBytes": 12144,
@@ -261,7 +261,7 @@
       "ceilingBytes": 7067,
       "increment": {
         "over": "core-icu-cdn",
-        "maxBytes": 925
+        "maxBytes": 930
       },
       "baseline": {
         "minBytes": 13818,
@@ -400,13 +400,13 @@
       "entry": ["@comvi/vue"],
       "fixture": "framework/vue-default.ts",
       "external": ["vue"],
-      "gzipBudgetBytes": 6523,
+      "gzipBudgetBytes": 6536,
       "baseline": {
-        "minBytes": 12675,
-        "gzipBytes": 6212,
-        "measuredAt": "2026-12-06"
+        "minBytes": 13456,
+        "gzipBytes": 6532,
+        "measuredAt": "2027-01-01"
       },
-      "note": "Gated Vue floor: one `@comvi/vue` specifier, bundled catalogs, app.use(i18n) + useI18n() + t({name}). Re-baselined in lot 4 on the 0.8 binding (0.7: 7,709 B) and in its review fix pass (4,881 → 4,882) and final pass (4,882 → 4,880); size-budgets.md 2026-10-28 lot 4. Lot 4b (2026-10-29): baseline 4880 → 4978 budget 5124 → 5227 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 4978 → 5008 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5008 → 5002 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5002 → 5006 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5006 → 5151 B, budget 5257 → 5409, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5151 → 5202 B, budget 5409 → 5463, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5202 → 5419 B, budget 5463 → 5690, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5419 → 5309 B, budget 5690 → 5575, size-budgets.md 2026-10-31 final. Handled rejection with onError (owner decision 2026-11-26): 5850 → 5918 B, baseline 5630 → 5918, budget 5912 → 6214 (ceil × 1.05), size-budgets.md 2026-11-26. Release sweep (2026-12-06, Node v24.22.1): measured 6,212 B (was 5,918), budget 6,214 → 6,523 = ceil(6,212 × 1.05); size-budgets.md 2026-12-06 release sweep."
+      "note": "Gated Vue floor: one `@comvi/vue` specifier, bundled catalogs, app.use(i18n) + useI18n() + t({name}). Re-baselined in lot 4 on the 0.8 binding (0.7: 7,709 B) and in its review fix pass (4,881 → 4,882) and final pass (4,882 → 4,880); size-budgets.md 2026-10-28 lot 4. Lot 4b (2026-10-29): baseline 4880 → 4978 budget 5124 → 5227 (ceil × 1.05), size-budgets.md 2026-10-29 lot 4b. Lot 4b fix pass (2026-10-29): 4978 → 5008 B, size-budgets.md 2026-10-29 lot 4b fix pass. Lot 4b fix pass 2 (2026-10-29): 5008 → 5002 B, size-budgets.md 2026-10-29 lot 4b fix pass 2. Lot 4b Codex re-check fix (2026-10-29): 5002 → 5006 B, size-budgets.md 2026-10-29 lot 4b Codex re-check fix. Lot 4c (2026-10-29): 5006 → 5151 B, budget 5257 → 5409, size-budgets.md 2026-10-29 lot 4c. Lot 4c fix pass (2026-10-30): 5151 → 5202 B, budget 5409 → 5463, size-budgets.md 2026-10-30 lot 4c fix pass. Lot 4d (2026-10-31): 5202 → 5419 B, budget 5463 → 5690, size-budgets.md 2026-10-31 lot 4d. Lot 4d final (2026-10-31): 5419 → 5309 B, budget 5690 → 5575, size-budgets.md 2026-10-31 final. Handled rejection with onError (owner decision 2026-11-26): 5850 → 5918 B, baseline 5630 → 5918, budget 5912 → 6214 (ceil × 1.05), size-budgets.md 2026-11-26. Release sweep (2026-12-06, Node v24.22.1): measured 6,212 B (was 5,918), budget 6,214 → 6,523 = ceil(6,212 × 1.05); size-budgets.md 2026-12-06 release sweep. Hydration fix (2027-01-01): baseline 6,212 → 6,532, budget 6,523 → 6,536 (owner), size-budgets.md 2027-01-01 hydration fix."
     },
     {
       "name": "fw-vue-full-composite",
@@ -595,8 +595,8 @@
       "external": ["next", "next/*", "react", "react/*"],
       "absentText": ["name:\"domains\"", "name:\"alternateLinks\"", "optional_not_last"],
       "presentText": ["replaceState"],
-      "gzipBudgetBytes": 12875,
-      "ceilingBytes": 12875,
+      "gzipBudgetBytes": 12885,
+      "ceilingBytes": 12885,
       "baseline": {
         "minBytes": 29058,
         "gzipBytes": 12871,
@@ -815,8 +815,8 @@
         "import.meta.client": "true",
         "import.meta.dev": "false"
       },
-      "gzipBudgetBytes": 16835,
-      "ceilingBytes": 16835,
+      "gzipBudgetBytes": 16840,
+      "ceilingBytes": 16840,
       "baseline": {
         "minBytes": 40002,
         "gzipBytes": 16831,
