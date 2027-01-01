@@ -51,9 +51,13 @@ interface Visit {
   cookie?: string;
   search?: string;
   userAgent?: string;
+  pathname?: string;
 }
 /** Runs the script as the browser would: where it goes, the cookie it writes, the rest hidden. */
-function visit(script: string, { languages, cookie = "", search = "", userAgent = "" }: Visit) {
+function visit(
+  script: string,
+  { languages, cookie = "", search = "", userAgent = "", pathname = "/" }: Visit,
+) {
   const written: string[] = [];
   const document = {
     get cookie() {
@@ -64,7 +68,7 @@ function visit(script: string, { languages, cookie = "", search = "", userAgent 
     },
     write: vi.fn(),
   };
-  const location = { search, hash: "#top", replace: vi.fn() };
+  const location = { pathname, search, hash: "#top", replace: vi.fn() };
   new Function("navigator", "document", "location", script)(
     { languages, userAgent },
     document,
@@ -401,6 +405,8 @@ describe("an app without server rendering: the script in its one empty page", ()
     expect(at("/de/admin")).toEqual(["/de/admin"]);
     expect(at("/de/pricing")).toEqual(["/de/pricing", "comvi_locale=de"]);
     expect(at("/de")).toEqual(["/de", "comvi_locale=de"]);
+    // the script is in every page: one list for the locales that share it
+    expect(shellScript(routingOf(never), map)!.split('["admin"]')).toHaveLength(2);
     // no locale's prefix
     expect(open(never, "/deals", { languages: ["en"] })).toEqual(["/deals", "comvi_locale=en"]);
   });
@@ -520,7 +526,9 @@ describe("the files of a static site", () => {
           route,
           fileName: `${route}/index.html`,
           contents: typeof answer === "string" ? answer : "<!DOCTYPE html>error",
-          ...(typeof answer === "number" && { error: new Error(String(answer)) }),
+          ...(typeof answer === "number" && {
+            error: Object.assign(new Error(String(answer)), { statusCode: answer }),
+          }),
         } as { route: string; error?: Error; skip?: boolean };
         hooks["prerender:generate"]!(entry);
         if (entry.error) failed.push(route);
@@ -545,6 +553,8 @@ describe("the files of a static site", () => {
       written: ["/de/preise"],
       failed: [],
     });
+    // a server error is a defect of the app
+    expect(prerender({ ...page, "/de/pricing": 500 }).failed).toEqual(["/de/pricing"]);
     // a route of the app still fails
     expect(prerender({ "/de/preise": 404 }).failed).toEqual(["/de/preise"]);
   });
@@ -618,11 +628,35 @@ describe("the files of a static site", () => {
     expect(read("/")).toContain(`${policy}<script>`);
   });
 
-  it("only languages whose root page is a file are offered", () => {
-    const read = done({ "/": PAGE, "/de": PAGE });
+  const scriptOf = (html: string) => /<script>(.*?)<\/script>/s.exec(html)![1]!;
+
+  it("only languages whose root page is a file are offered; a stored choice of another stays", () => {
+    const read = done({ "/": PAGE, "/de": PAGE, "/pt-BR": refresh("/pt-BR/inicio") });
 
     expect(read("/")).toContain(`{"en":"","de":"/de"}`);
+    const script = scriptOf(read("/"));
+    const cookie = "comvi_locale=pt-BR";
+    expect(visit(script, { languages: ["de"], cookie })).toEqual({ to: undefined, written: [] });
+    expect(visit(script, { languages: ["de"] }).to).toBe("/de#top");
   });
+
+  it.each([
+    ["/", ["/"], ["/de/user/42", "/missing", "/de"]],
+    ["/my app/", ["/my%20app/", "/my%20app"], ["/my%20app/x", "/"]],
+  ])(
+    "base %s: the script acts on the root only, not where a host answers another address with this file",
+    (base, roots, others) => {
+      const script = scriptOf(done({ "/": PAGE, "/de": PAGE }, {}, base)("/"));
+
+      for (const pathname of roots)
+        expect(visit(script, { languages: ["de"], pathname }).to).toMatch(/\/de#top$/);
+      for (const pathname of others)
+        expect(visit(script, { languages: ["de"], pathname })).toEqual({
+          to: undefined,
+          written: [],
+        });
+    },
+  );
 
   it.each([
     ["the root is a redirect of the app", { "/": refresh("/start"), "/de": PAGE }, {}],

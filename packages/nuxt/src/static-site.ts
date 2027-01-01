@@ -135,9 +135,12 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
     add(more);
   });
   // The app may answer such a route itself (a catch-all page, a middleware, a rule), as on a
-  // server. An error is no page, as before, and does not fail the build.
+  // server. An address it refuses (a 404) is no page, as before, and does not fail the build; a
+  // server error does.
   nitro.hooks.hook("prerender:generate", (route) => {
-    if (!route.error || !added.has(bare(route.route))) return;
+    const at = bare(route.route);
+    if (!route.error || !added.has(at) || asked.has(at)) return;
+    if (!((route.error as { statusCode?: number }).statusCode! < 500)) return;
     route.skip = true;
     delete route.error;
   });
@@ -168,7 +171,16 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
     // app (`routeRules`, a middleware) is answered before any detection on a server too.
     if (own === undefined || homes.length < 2 || (own ? target !== own : target !== undefined))
       return;
-    const script = visitScript(routing, Object.fromEntries(homes));
+    // A host may answer any address with this file (a fallback for paths it has no file for).
+    const at = new URL(`http://x${base}`).pathname.replace(/\/$/, "");
+    const offered = Object.fromEntries(homes);
+    const script = visitScript(
+      routing,
+      offered,
+      `if(location.pathname.replace(/\\/$/,"")!==${inline(at)})return;`,
+      undefined,
+      routing.locales.filter((locale) => !(locale in offered)),
+    );
     if (!script) return;
     writeFileSync(root, inHead(html, script));
 
@@ -388,12 +400,18 @@ export function shellScript(
   }
   if (localeCookie && !prefixes) {
     // Only a page outside i18n has no URL here (a 404), and no locale lacks a page.
-    const heads = locales.map((locale) => [
+    const pages = locales.map((locale) =>
+      inline(pagesWithout({ ...routing, defaultLocale: locale }, pathnames)),
+    );
+    const lists = [...new Set(pages)];
+    const heads = locales.map((locale, i) => [
       prefixOf(locale, routing.localePrefixes).toLowerCase(),
       locale,
-      ...(pathnames ? [pagesWithout({ ...routing, defaultLocale: locale }, pathnames)] : []),
+      lists.indexOf(pages[i]!),
     ]);
-    const found = pathnames ? pageIn("N[2]", "W.slice(P.length+1+N[0].length)") : "";
+    const found = pathnames
+      ? pageIn(`[${lists.join()}][N[2]]`, "W.slice(P.length+1+N[0].length)")
+      : "";
     choice =
       `const N=${inline(heads)}.find(([p])=>p===(W.slice(P.length).split("/")[1]||"").toLowerCase());` +
       `if(N){${found && `const m=${found};if(!m||m[2])`}if(!stored(N[1]))${writes(localeCookie, "N[1]")}return}`;
@@ -426,13 +444,18 @@ export function visitScript(
   homes: Record<string, string>,
   start = "",
   go = `location.replace(U[l]+location.search+location.hash);document.write("<plaintext hidden>")`,
+  /** the locales with no root to offer: a stored choice of one stays, and the visitor here */
+  closed: readonly string[] = [],
 ): string | undefined {
   if (!localeDetection) return undefined;
   const { order, queryParam, resolveAcceptLanguage: custom } = localeDetection;
   const sources = order.flatMap((source) => {
     if (source === "query" && queryParam)
       return [`l=l||ok(new URLSearchParams(location.search).get(${inline(queryParam)}))`];
-    if (source === "cookie" && localeCookie) return ["l=l||L.find(stored)"];
+    if (source === "cookie" && localeCookie)
+      return [
+        `l=l||L.find(stored)${closed.length ? `;if(!l&&${inline(closed)}.some(stored))return` : ""}`,
+      ];
     // The header a browser sends for `navigator.languages`, read by the server's own matcher;
     // an answer outside `locales` ends the detection, as there.
     if (source === "accept-language")

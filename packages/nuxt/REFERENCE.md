@@ -821,13 +821,15 @@ would do:
 - **The first visit to `/`** opens in the visitor's language. The root page has one small inline
   script. It follows `localeDetection` (`order`, `queryParam`, your own `resolveAcceptLanguage`),
   keeps the query and the hash, and writes the locale cookie. Only `/` does this: any other page
-  stays in the language of its URL. Search engine crawlers stay on `/`.
+  stays in the language of its URL. Search engine crawlers stay on `/`. So does a visitor whose
+  stored language has no page of its own at its root (your app redirects it, for example).
 - **An old address of a translated page** (`/de/pricing` where German has `/preise`) is a page that
   goes on to `/de/preise`. A page with a parameter has one for each address Nuxt generated.
 - **`/` under `localePrefix: "always"`** is such a page too. It goes to the default locale.
 
 What your app answers at such an address stays: a file in `public/`, a page or a redirect. If it
-answers with an error, no page is written and the build does not fail.
+refuses the address (a 404), no page is written and the build does not fail. A server error (500)
+fails the build, as on any other page.
 
 With `ssr: false` every URL has the same empty page, on a Node server and in a generated site. The
 script is in that page and chooses on `/` only, before the app starts. Under `as-needed` it also
