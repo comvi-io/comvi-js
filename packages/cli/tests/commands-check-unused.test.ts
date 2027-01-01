@@ -373,6 +373,61 @@ describe("comvi check --unused", () => {
       expect(await listed("--exclude", "src/a-link/live.ts")).toEqual([]);
     });
 
+    it("a folder with two names, a glob that matches one → its files are read", async () => {
+      await write("src/z-real/live.ts", `t("nav.old");`);
+      await fs.symlink(join(dir, "src/z-real"), join(dir, "src/a-link"), "junction");
+
+      const files = await listSourceFiles({
+        src: ["src/z*/*.ts"],
+        exclude: [],
+        base: dir,
+        skip: [],
+      });
+
+      expect(files).toEqual([join(dir, "src/z-real/live.ts")]);
+    });
+
+    it("two links to the next folder in each of ten → every folder is read once", async () => {
+      for (let i = 0; i < 10; i++) {
+        await fs.mkdir(join(dir, `chain/${i}`), { recursive: true });
+        for (const name of ["a", "b"])
+          await fs.symlink(
+            join(dir, `chain/${i + 1}`),
+            join(dir, `chain/${i}/${name}`),
+            "junction",
+          );
+      }
+      await write("chain/10/live.ts", `t("nav.old");`);
+      const readdir = vi.spyOn(fs, "readdir");
+
+      const files = await listSourceFiles({ src: ["chain/0"], exclude: [], base: dir, skip: [] });
+
+      expect(files).toHaveLength(1);
+      expect(readdir).toHaveBeenCalledTimes(11);
+    });
+
+    it("a link that may not be followed → exit 4, not a list without its file", async () => {
+      await write("src/app.ts", `t("home");`);
+      await fs.symlink(join(dir, "locked/live.ts"), join(dir, "src/link.ts"));
+      const { stat } = fs;
+      vi.spyOn(fs, "stat").mockImplementation((async (path: string) => {
+        if (path.endsWith("link.ts"))
+          throw Object.assign(new Error("EACCES: permission denied, stat"), { code: "EACCES" });
+        return stat(path);
+      }) as typeof fs.stat);
+
+      expect(await run("--unused", "--src", "src")).toBe(4);
+
+      expect(output.stderr).toContain("EACCES");
+    });
+
+    it("a link to nothing → left out", async () => {
+      await write("src/app.ts", `t("home"); t("nav.new"); t("nav.old");`);
+      await fs.symlink(join(dir, "gone.ts"), join(dir, "src/link.ts"));
+
+      expect(await listed("--src", "src")).toEqual([]);
+    });
+
     it("a folder with two names → its files are read once", async () => {
       await write("src/shared/z-real/live.ts", `t("nav.old");`);
       await fs.symlink(join(dir, "src/shared/z-real"), join(dir, "src/shared/a-link"), "junction");

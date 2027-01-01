@@ -193,12 +193,8 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
       } catch {
         invalidPattern(entry);
       }
-      if (!isExcluded(root, true)) await walk(root, base, found, excluded);
-      found.splice(
-        0,
-        found.length,
-        ...found.filter((file) => test.test(posix(relative(root, file)))),
-      );
+      const named = (file: string) => test.test(posix(relative(root, file)));
+      if (!isExcluded(root, true)) await walk(root, base, found, excluded, named);
     }
     for (const file of found) if (!skip.has(file)) files.add(file);
     if (found.length === 0) {
@@ -215,15 +211,20 @@ async function walk(
   base: string,
   found: string[],
   excluded: IgnoreRule[],
+  named: (file: string) => boolean = () => true,
 ): Promise<void> {
   /** The directories being read, by real path: a linked one may lead back to one of them. */
   const open = new Set<string>();
   /** The real paths of `found`: a file with two names is read once, by the first not left out. */
   const known = new Set<string>();
+  /** The directories, by real path, that no pattern left anything out of: read once. */
+  const whole = new Set<string>();
+  let leftOut = 0;
   const enter = async (dir: string, inherited: IgnoreRule[]): Promise<void> => {
     const real = await fs.realpath(dir);
-    if (open.has(real)) return;
+    if (open.has(real) || whole.has(real)) return;
     open.add(real);
+    const before = leftOut;
     const entries = await fs.readdir(dir, { withFileTypes: true });
     const rules = [...inherited, ...(await gitignoreOf(dir))];
     const isPackage = entries.some((entry) => entry.name === "package.json");
@@ -231,27 +232,35 @@ async function walk(
       const path = join(dir, entry.name);
       let kind: { isDirectory(): boolean; isFile(): boolean } = entry;
       if (entry.isSymbolicLink()) {
-        const target = await fs.stat(path).catch(() => undefined);
+        // A link to nothing is no file. One that may not be followed stops the check, as a folder
+        // that may not be read does: the keys behind it would be listed.
+        const target = await fs.stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code && /^(?:ENOENT|ENOTDIR|ELOOP)$/.test(error.code)) return undefined;
+          throw error;
+        });
         if (!target) continue;
         kind = target;
       }
       if (kind.isDirectory()) {
         if (NEVER_ENTERED.has(entry.name) || (isPackage && BUILD_OUTPUT.has(entry.name))) continue;
-        if (isIgnored(path, true, rules) || isIgnored(path, true, excluded)) continue;
-        await enter(path, rules);
+        if (isIgnored(path, true, rules) || isIgnored(path, true, excluded)) leftOut++;
+        else await enter(path, rules);
       } else if (
         kind.isFile() &&
         SOURCE_FILE.test(basename(path)) &&
-        !NEVER_READ.test(basename(path)) &&
-        !isIgnored(path, false, rules) &&
-        !isIgnored(path, false, excluded)
+        !NEVER_READ.test(basename(path))
       ) {
+        if (isIgnored(path, false, rules) || isIgnored(path, false, excluded) || !named(path)) {
+          leftOut++;
+          continue;
+        }
         const file = entry.isSymbolicLink() ? await fs.realpath(path) : join(real, entry.name);
         if (!known.has(file)) found.push(path);
         known.add(file);
       }
     }
     open.delete(real);
+    if (leftOut === before) whole.add(real);
   };
   await enter(root, await inheritedRules(root, base));
 }
