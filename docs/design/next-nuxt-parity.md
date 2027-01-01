@@ -277,9 +277,24 @@ writesCookie, configured)`, after the cookie decision; a redirect that drops the
   - _the first document_ is a file, with no server middleware: `redirectOn` has no effect, no
     response writes the cookie, and the page shows the locale its file was generated in. A
     generated Nuxt page starts from its payload and skips the route middleware at hydration, so
-    opening even `/de/about` leaves a stale cookie as it is. `nuxt generate` writes the default
-    locale's prefixed URL (`en/about/index.html`) as a meta-refresh to `/about` (observed on Nuxt
-    3.7.0 and 4.6.2): a switch link opened in a new tab lands on `/about` without recording.
+    opening even `/de/about` leaves a stale cookie as it is. The Nuxt module adds what a file can
+    do (`src/static-site.ts`); a Next export has none of it:
+    - `/` carries one inline script, which selects the locale as the server does for `/` (`order`,
+      the query, the cookie, `navigator.languages` through the server's own matcher), writes the
+      cookie and goes to that locale's root. The `header` source cannot be read in a page. A
+      crawler is told by its user agent: on a server it names no language.
+    - `/` under `always`, and with `pathnames` a page's path of another locale
+      (`/de/about` → `/de/ueber-uns`), are written as a meta-refresh, which drops the query. Only
+      where the app has no answer of its own (a file in `public/`, a page, a redirect, an error).
+      `public/` is read at its source: Nitro copies it after the prerender, never over a page.
+    - the default locale's prefixed URL (`en/about/index.html`) is a meta-refresh to `/about`
+      (observed on Nuxt 3.7.0 and 4.6.2). It records the choice, or `/` would send the visitor
+      back.
+    - with `ssr: false` every URL has one empty page, on a server too. It carries the script, which
+      acts on the root path and sets the URL with `history.replaceState()` before the app starts;
+      under `never` it writes the cookie on any path, with `pathnames` on the root only (a path
+      can name its locale, which a server asks first). Under `as-needed` it records the choice at
+      `/en/…`, as the server's redirect does.
   - _later navigations_ in the same tab run in the browser: Nuxt's route middleware (cookie and
     query only, see the next item) and Next's routing provider record a landed navigation to
     another locale's prefixed URL as on a server. A Next app with `output: "export"` still checks
