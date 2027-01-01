@@ -50,8 +50,9 @@ their parents: what `t()` looks in.
 - **`isFetching`**: a load of the namespace is in flight (for any locale, a pending switch's target
   too), or the instance has a loader and a pair of the chain is neither in place nor failed (the
   load a consumer's hold is about to make), or nothing of it is usable and a pending switch brings
-  its text: a catalog of the target's chain is in place, another namespace still loads. A failed pair does not keep `isFetching` true, so no
-  catalog, no flight and a failure (or no loader) is `false`/`false`, never an endless loading state.
+  its text: a catalog of the target's chain is in place, another namespace still loads. A failed
+  pair does not keep `isFetching` true, so no catalog, no flight and a failure (or no loader) is
+  `false`/`false`, never an endless loading state.
 - **`isLoading`** (a binding's `useI18n()` only): `!isReady && isFetching`, the placeholder branch.
 - **`isFallback`** (a binding's `useI18n()` only): for one namespace, `isReady`, but no catalog of
   the locale's own chain (the locale and its parents) is in place, so the text is a fallback
