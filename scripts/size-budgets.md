@@ -3972,13 +3972,14 @@ A page hydrated while `detect()` already loaded another language read "loading" 
 rendered its text or "unavailable". The core now shows the server's flags until the first `useI18n()`
 mounts, about 10 B min+gz. The owner approved raising the six limits it put over, by 1 to 9 B. The
 baseline of `fw-vue-default` moves to the measured size, because a budget is at most 105 % of the
-baseline: 6,212 → 6,532 B (13,457 B min). No other budget, ceiling or cap changed.
+baseline: 6,212 → 6,532 B (13,457 B min). The approved figure becomes its ceiling, so the budget does
+not follow the baseline to 6,859 B. No other budget, ceiling or cap changed.
 
-| Row                            | Limit                 | Before | Measured |  After |
-| ------------------------------ | --------------------- | -----: | -------: | -----: |
-| `core-icu-devtools`            | budget = ceiling      |  6,146 |    6,152 |  6,156 |
-| `core-icu-devtools`            | cap over core-icu     |   +520 |     +522 |   +525 |
-| `vue-icu-cdn`                  | cap over core-icu-cdn |   +925 |     +927 |   +930 |
-| `fw-vue-default`               | budget                |  6,523 |    6,532 |  6,536 |
-| `fw-next-client-domains`       | budget = ceiling      | 12,875 |   12,881 | 12,885 |
-| `fw-nuxt-client-domains-nomap` | budget = ceiling      | 16,835 |   16,838 | 16,840 |
+| Row                            | Limit                  | Before | Measured |  After |
+| ------------------------------ | ---------------------- | -----: | -------: | -----: |
+| `core-icu-devtools`            | budget = ceiling       |  6,146 |    6,152 |  6,156 |
+| `core-icu-devtools`            | cap over core-icu      |   +520 |     +522 |   +525 |
+| `vue-icu-cdn`                  | cap over core-icu-cdn  |   +925 |     +927 |   +930 |
+| `fw-vue-default`               | budget = ceiling (new) |  6,523 |    6,532 |  6,536 |
+| `fw-next-client-domains`       | budget = ceiling       | 12,875 |   12,881 | 12,885 |
+| `fw-nuxt-client-domains-nomap` | budget = ceiling       | 16,835 |   16,838 | 16,840 |

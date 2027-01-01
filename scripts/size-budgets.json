@@ -401,6 +401,7 @@
       "fixture": "framework/vue-default.ts",
       "external": ["vue"],
       "gzipBudgetBytes": 6536,
+      "ceilingBytes": 6536,
       "baseline": {
         "minBytes": 13457,
         "gzipBytes": 6532,

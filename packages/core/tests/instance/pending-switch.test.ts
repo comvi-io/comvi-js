@@ -329,15 +329,20 @@ describe("a hydration (the options carry a `handover()`) while a plugin's switch
     expect(seen).toEqual(["loading"]);
   });
 
-  it("nothing ever holds (a store in an app of `t()` alone) → a load in flight is fetching there", async () => {
-    const { l, i18n } = hydrating(null, { plugins: [] });
+  it("nothing ever holds (a store in an app of `t()` alone) → the switch in flight is fetching there", async () => {
+    const { l, i18n } = hydrating(null);
     const fetching = () => core(i18n).w(core(i18n).s(), "shop", 1);
-    const idle = fetching();
-    void i18n.load("shop");
-    const asked = fetching();
-    await l.answer("en:shop");
+    const pending = fetching();
+    await l.answer("fr:shop");
 
-    expect([idle, asked, fetching()]).toEqual([false, true, false]);
+    expect([pending, fetching()]).toEqual([true, false]);
+  });
+
+  it("the app's `load()` of a pinned namespace before the mount → still the server's flags", async () => {
+    const { i18n } = hydrating(null);
+    await i18n.load("default");
+
+    expect(flag(i18n)).toBe("unavailable");
   });
 
   it("a payload made with `now: 0` is a handover too", () => {
