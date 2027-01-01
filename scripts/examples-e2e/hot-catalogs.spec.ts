@@ -27,6 +27,9 @@ const committed = fs.readFileSync(CATALOG, "utf8");
 /** `/en/features` or `/features`: the gallery, whose name field the greeting repeats. */
 const gallery = START.endsWith("/features");
 
+/** The core's development report of the key this test takes out of the file. */
+const REMOVED_KEY = /^\[@comvi\/\w+\] missing_key "greeting\.hello" \(en\)$/;
+
 /** As in `scenario.spec.ts`: a `console.error` or an uncaught error fails the test. */
 const test = base.extend<{ browserErrors: void }>({
   browserErrors: [
@@ -35,7 +38,8 @@ const test = base.extend<{ browserErrors: void }>({
       const lines: string[] = [];
       page.on("console", (entry) => {
         lines.push(`${entry.type()}: ${entry.text()}`);
-        if (entry.type() === "error") errors.push(`console.error: ${entry.text()}`);
+        if (entry.type() === "error" && !REMOVED_KEY.test(entry.text()))
+          errors.push(`console.error: ${entry.text()}`);
       });
       page.on("pageerror", (error) => {
         lines.push(`uncaught: ${error.message}`);
