@@ -89,8 +89,10 @@ const rawTargetPath = (target: RouteLocationRaw): string | undefined => {
  *   second `?`;
  * - a fragment the target already carries wins, and `hash` is dropped rather
  *   than appended as a second `#`.
+ *
+ * Exported for `<NuxtLinkLocale>` (not auto-imported).
  */
-const appendQueryAndHash = (
+export const appendQueryAndHash = (
   target: string,
   location: { query?: unknown; hash?: unknown },
 ): string => {
