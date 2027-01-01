@@ -143,10 +143,17 @@ const landed = (i: I18n, n: string): Promise<void> => {
   });
 };
 
-/** On a server, suspends the reader while a load of `n` is in flight. */
+/**
+ * A load of `n` is in flight; or `n` is held and has nothing usable while the switch a plugin
+ * started at creation has not decided (`Core.g`): its target's catalog may be in place, with
+ * nothing of `n` to load.
+ */
+const due = (i: I18n, n: string, x = core(i)) =>
+  loading(x.s(), n) || (x.g && !x.r(x.s(), n) && x.w(x.s(), n, !x.k[n]));
+
+/** On a server, suspends the reader while `n` is due. */
 const wait = (i: I18n, n: string): void => {
-  if (isServer && (waits.get(i)?.[n] || loading(core(i).s(), n)))
-    throw new NotReadyError(landed(i, n));
+  if (isServer && (waits.get(i)?.[n] || due(i, n))) throw new NotReadyError(landed(i, n));
 };
 /**
  * Holds a stream's first flush until the namespaces `a()` land, so the document has their text
@@ -156,7 +163,7 @@ const wait = (i: I18n, n: string): void => {
 const defer = (i: I18n, a: () => string[]) =>
   createMemo<unknown>(
     () => {
-      const m = isServer ? a().filter((n) => loading(core(i).s(), n)) : [];
+      const m = isServer ? a().filter((n) => due(i, n)) : [];
       return m.length ? Promise.all(m.map((n) => landed(i, n))).then(() => {}) : undefined;
     },
     { deferStream: true },
@@ -189,7 +196,7 @@ export const I18nProvider = (p: I18nProviderProps): Element => {
   const open = isServer || isHydrating();
   const busy = slice(() => {
     const v = s();
-    return !open && (x.g || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
+    return !open && (x.g > 0 || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
   });
   return createComponent(C, {
     value: [i, s, slice(() => s().locale), slice(() => s().dir)],
