@@ -128,12 +128,15 @@ const exists = (path: string) =>
     () => false,
   );
 
-/** The `.gitignore` files above `dir`, up to the root of its repository. */
-async function inheritedRules(dir: string): Promise<IgnoreRule[]> {
-  const chain: string[] = [];
+/** The `.gitignore` files above `dir`, up to the root of its repository, or to `base` without one. */
+async function inheritedRules(dir: string, base: string): Promise<IgnoreRule[]> {
+  let chain: string[] = [];
   for (let at = dir; ; at = dirname(at)) {
     if (await exists(join(at, ".git"))) break;
-    if (dirname(at) === at) return [];
+    if (dirname(at) === at) {
+      chain = chain.filter((above) => above === base || above.startsWith(base + sep));
+      break;
+    }
     chain.unshift(dirname(at));
   }
   return (await Promise.all(chain.map(gitignoreOf))).flat();
@@ -159,6 +162,11 @@ export interface SourceFilesOptions {
 export async function listSourceFiles(options: SourceFilesOptions): Promise<string[]> {
   const { base } = options;
   const excluded = ignoreRules(options.exclude, base, true, invalidPattern);
+  /** As git: a file is out when a folder above it is. */
+  const isExcluded = (path: string, isDirectory: boolean): boolean =>
+    path !== base &&
+    path !== dirname(path) &&
+    (isIgnored(path, isDirectory, excluded) || isExcluded(dirname(path), true));
   const skip = new Set(options.skip.map((path) => resolve(path)));
   const files = new Set<string>();
 
@@ -171,9 +179,9 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
     const found: string[] = [];
     if (stat?.isFile()) {
       if (!SOURCE_FILE.test(path)) throw inputError(`${entry} is not a source file check reads`);
-      if (!NEVER_READ.test(basename(path)) && !isIgnored(path, false, excluded)) found.push(path);
+      if (!NEVER_READ.test(basename(path)) && !isExcluded(path, false)) found.push(path);
     } else if (stat) {
-      await walk(path, found, excluded);
+      if (!isExcluded(path, true)) await walk(path, base, found, excluded);
     } else {
       const magic = entry.search(/[*?[{]/);
       if (magic < 0) throw inputError(`the source path ${entry} does not exist`);
@@ -185,7 +193,7 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
       } catch {
         invalidPattern(entry);
       }
-      await walk(root, found, excluded);
+      if (!isExcluded(root, true)) await walk(root, base, found, excluded);
       found.splice(
         0,
         found.length,
@@ -202,7 +210,12 @@ export async function listSourceFiles(options: SourceFilesOptions): Promise<stri
   return [...files].sort();
 }
 
-async function walk(root: string, found: string[], excluded: IgnoreRule[]): Promise<void> {
+async function walk(
+  root: string,
+  base: string,
+  found: string[],
+  excluded: IgnoreRule[],
+): Promise<void> {
   const seen = new Set<string>();
   const enter = async (dir: string, inherited: IgnoreRule[]): Promise<void> => {
     // A linked directory may lead back to one of its parents.
@@ -234,5 +247,5 @@ async function walk(root: string, found: string[], excluded: IgnoreRule[]): Prom
         found.push(path);
     }
   };
-  await enter(root, await inheritedRules(root));
+  await enter(root, await inheritedRules(root, base));
 }

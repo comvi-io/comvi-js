@@ -166,19 +166,34 @@ describe("comvi check --unused", () => {
 
     it("more than twenty keys of a place, and places → cut, and how to get the rest", async () => {
       const names = Array.from({ length: 22 }, (_, i) => `k${i + 10}`);
-      const many = Object.fromEntries([...names, "other"].map((name) => [name, "x"]));
+      const many = Object.fromEntries(
+        [...names.map((name) => `key.${name}`), "other"].map((name) => [name, "x"]),
+      );
       await write("src/locales/en.json", many);
       await write("src/locales/de.json", many);
-      await write("src/app.ts", `go(\`k\${x}\`);${"\nt(key);".repeat(21)}`);
+      await write("src/app.ts", `go(\`key.\${x}\`);${"\nt(key);".repeat(21)}`);
 
       await run("--unused");
 
       const places = Array.from({ length: 20 }, (_, i) => `src/app.ts:${i + 2}`);
       expect(output.stdout).toContain(
-        `possibly used  src/app.ts:1  k*  ${names.slice(0, 20).join(", ")}, and 2 more (--format json lists them)\n`,
+        `possibly used  src/app.ts:1  key.*  ${names
+          .slice(0, 20)
+          .map((name) => `key.${name}`)
+          .join(", ")}, and 2 more (--format json lists them)\n`,
       );
       expect(output.stdout).toContain(
         `21 places read a key known only at run time: ${places.join(", ")}, and 1 more (--format json lists them)\n`,
+      );
+    });
+
+    it("no key to list, a place that reads any key → the place is named", async () => {
+      await write("src/app.ts", `t("home"); t("nav.old"); t("nav.new");\nt(key);`);
+
+      await run("--unused");
+
+      expect(output.stdout).toContain(
+        "code  every key is used  (1 file in .)\n1 place reads a key known only at run time: src/app.ts:2\n",
       );
     });
 
@@ -320,6 +335,25 @@ describe("comvi check --unused", () => {
       expect(await listed("--src", "app/src")).toEqual(["nav.new", "nav.old"]);
     });
 
+    it("no repository (an archive, a Docker build) → the .gitignore of the project still holds for --src", async () => {
+      await write(".gitignore", "*.gen.ts");
+      await write("src/a.gen.ts", `t("nav.old");`);
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+
+      expect(await listed("--src", "src")).toEqual(["nav.old"]);
+    });
+
+    it.each(["src/generated", "src/generated/*.ts", "src/generated/old.ts"])(
+      "--src %s in a folder --exclude names → left out",
+      async (src) => {
+        await write("src/generated/old.ts", `t("nav.old");`);
+
+        expect(await run("--unused", "--src", src, "--exclude", "src/generated/")).toBe(4);
+
+        expect(output.stderr).toContain(`no source files in ${src}`);
+      },
+    );
+
     it("a linked folder → read, a link to a parent is no loop", async () => {
       await write("src/app.ts", `t("home"); t("nav.new");`);
       const shared = await makeTempDir("comvi-shared");
@@ -427,6 +461,19 @@ describe("comvi check --unused", () => {
       expect(output.stdout).toBe("");
     });
   });
+
+  // Root reads any file, and Windows has no such mode.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "no file that can be opened → exit 4, never every key listed",
+    async () => {
+      await fs.chmod(join(dir, "src/app.ts"), 0);
+
+      expect(await run("--unused")).toBe(4);
+
+      expect(output.stderr).toContain("no source file can be read: src/app.ts: EACCES");
+      expect(output.stdout).toBe("");
+    },
+  );
 
   it("only generated declarations to read → exit 4, never every key listed", async () => {
     await write("src/app.ts", "/** this file is generated from your translation schema */");

@@ -402,14 +402,13 @@ const more = (count: number) =>
 /** The lines of `--unused`: a possible use is printed once per place, not once per key. */
 function usageLines({ notInCode, openReads, possiblyUsed, unread }: KeyUsageReport): string[] {
   const lines = notInCode.map((key) => `not in the code  ${key}`);
-  if (notInCode.length > 0) {
+  if (notInCode.length > 0)
     lines.push("check these keys by hand before you delete one: the code may put a key together");
-    const reads = openReads.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
-    if (reads.length > 0)
-      lines.push(
-        `${counted(openReads.length, "place")} ${openReads.length === 1 ? "reads" : "read"} a key known only at run time: ${reads.join(", ")}${more(openReads.length)}`,
-      );
-  }
+  const reads = openReads.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
+  if (reads.length > 0)
+    lines.push(
+      `${counted(openReads.length, "place")} ${openReads.length === 1 ? "reads" : "read"} a key known only at run time: ${reads.join(", ")}${more(openReads.length)}`,
+    );
   const places = new Map<string, string[]>();
   for (const { key, file, line, pattern } of possiblyUsed) {
     const place = `${file}:${line}  ${pattern}`;

@@ -43,9 +43,18 @@ export interface KeyUsageReport {
 
 const posix = (path: string) => (sep === "/" ? path : path.split(sep).join("/"));
 
-function toRegExp(pattern: string, any: string): RegExp {
-  const parts = pattern.split(any).map((part) => part.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
-  return new RegExp(`^${parts.join("[^]*")}$`);
+/** Whether `text` is these parts in this order, with any text between them. */
+function fits(text: string, parts: string[]): boolean {
+  const last = parts.at(-1)!;
+  if (parts.length === 1) return text === last;
+  if (!text.startsWith(parts[0])) return false;
+  let end = parts[0].length;
+  for (const part of parts.slice(1, -1)) {
+    const at = text.indexOf(part, end);
+    if (at < 0) return false;
+    end = at + part.length;
+  }
+  return text.endsWith(last) && text.length - last.length >= end;
 }
 
 const QUOTES = [`"`, "'", "`"];
@@ -55,39 +64,38 @@ const hideQuote = (escaped: string) => ESCAPED[QUOTES.indexOf(escaped[1])];
 const showQuotes = (text: string) =>
   text.replace(/[\uE000-\uE002]/g, (hidden) => QUOTES[ESCAPED.indexOf(hidden)]);
 
-const triplesOf = (text: string) =>
-  Array.from({ length: Math.max(0, text.length - 2) }, (_, i) => text.slice(i, i + 3));
-
-/** The index of the first of the sorted `names` that is not before `start`. */
-function firstFrom(names: string[], start: string): number {
+/** The index of the first of the sorted `items` that is not before `start`. */
+function firstFrom<T extends string | number>(items: T[], start: T): number {
   let low = 0;
-  for (let high = names.length; low < high;) {
+  for (let high = items.length; low < high;) {
     const middle = (low + high) >> 1;
-    if (names[middle] < start) low = middle + 1;
+    if (items[middle] < start) low = middle + 1;
     else high = middle;
   }
   return low;
 }
 
 /** The text right before a quoted key that a call or `<T>` reads: that key is in use. */
-const READS = /(?:(?<![\w$])\$?t\(\s*|\bi18n-?[kK]ey\s*[=:]\s*\{?\s*)$/;
+const READS = /(?:(?<![\w$])\$?t\(\s*|(?<![:\w])i18n-?[kK]ey\s*[=:]\s*\{?\s*|:i18n-?[kK]ey="\s*)$/;
 /** `t(key)`, `i18nKey={key}`: a key only the run knows. */
 const OPEN_READ =
   /(?<![\w$])\$?t\(\s*(?!["'`)\s])|\bi18nKey=\{\s*(?!["'`\s])|:i18n-?[kK]ey="(?!['`])/g;
 
-/** Every quoted text, and what is written of a template or of a sum. */
+/** Every quoted text as it is written, and with `ANY` for the unknown of a template or a sum. */
 function* textsOf(text: string): Generator<{ pattern: string; at: number; read: boolean }> {
   for (const quote of QUOTES) {
     // An apostrophe opens nothing, so every pair of neighbours is looked at.
     let from = text.indexOf(quote);
     for (let to; from >= 0 && (to = text.indexOf(quote, from + 1)) >= 0; from = to) {
       let pattern = showQuotes(text.slice(from + 1, to));
-      if (quote === "`")
+      const before = text.slice(Math.max(0, from - 40), from);
+      yield { pattern, at: from, read: READS.test(before) };
+      if (quote === "`") {
         pattern = pattern
           .replace(/^(?:(?!\$\{)[^])*?\}/, ANY)
           .replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*(?:\}|$)/g, ANY);
-      const before = text.slice(Math.max(0, from - 40), from);
-      yield { pattern, at: from, read: READS.test(before) };
+        if (pattern.includes(ANY)) yield { pattern, at: from, read: false };
+      }
       if (/^\s*\+/.test(text.slice(to + 1, to + 40)))
         yield { pattern: pattern + ANY, at: from, read: false };
       if (/\+\s*$/.test(before)) yield { pattern: ANY + pattern, at: from, read: false };
@@ -113,10 +121,12 @@ export async function findKeyUsage(options: KeyUsageOptions): Promise<KeyUsageRe
     }
   ids.sort();
   const names = [...named.keys()].sort();
-  /** Every three characters in a row of the names: most text of the code has others. */
-  const triples = new Set(names.flatMap((name) => triplesOf(name)));
-  const kept = options.keep.map((pattern) => ({ pattern, test: toRegExp(pattern, "*") }));
-  const used = new Set(ids.filter((id) => kept.some(({ test }) => test.test(id))));
+  // Most text between two quotes is code: it has a character that no key has, or is longer.
+  const allNames = names.join("\n");
+  const characters = new Set(names.join(""));
+  const longest = names.reduce((length, name) => Math.max(length, name.length), 0);
+  const kept = options.keep.map((pattern) => ({ pattern, parts: pattern.split("*") }));
+  const used = new Set(ids.filter((id) => kept.some(({ parts }) => fits(id, parts))));
   const possible = new Map<string, PossiblyUsedKey & { known: number }>();
   const openReads: KeyUsageReport["openReads"] = [];
   const unread: KeyUsageReport["unread"] = [];
@@ -135,48 +145,40 @@ export async function findKeyUsage(options: KeyUsageOptions): Promise<KeyUsageRe
     }
     if (text.slice(0, 2000).includes(GENERATED)) continue;
     files++;
-    const lineAt = (at: number) => text.slice(0, at).split("\n").length;
+    const breaks = [...text.matchAll(/\n/g)].map(({ index }) => index);
+    const lineAt = (at: number) => firstFrom(breaks, at) + 1;
     for (const { pattern, at, read } of textsOf(text)) {
-      if (pattern.length > 300 || !/[\p{L}\p{N}]/u.test(pattern)) continue;
-      const open = pattern.includes(ANY);
-      if (
-        open &&
-        !pattern
-          .split(ANY)
-          .flatMap(triplesOf)
-          .every((triple) => triples.has(triple))
-      )
-        continue;
+      const parts = pattern.split(ANY);
+      const open = parts.length > 1;
+      const known = open ? pattern.length - parts.length + 1 : Infinity;
       let found: Iterable<string> | undefined = named.get(pattern);
       if (open) {
+        // `"on" + name`: too little is written to tell a key by.
+        if (known < 3 || known > longest || !/[\p{L}\p{N}]/u.test(pattern)) continue;
+        if (!parts.every((part) => [...part].every((character) => characters.has(character))))
+          continue;
         if (!matches.has(pattern)) {
-          const test = toRegExp(pattern, ANY);
-          const start = pattern.slice(0, pattern.indexOf(ANY));
           const hits: string[] = [];
-          for (let i = firstFrom(names, start); names[i]?.startsWith(start); i++)
-            if (test.test(names[i])) hits.push(...named.get(names[i])!);
+          if (parts.every((part) => allNames.includes(part)))
+            for (let i = firstFrom(names, parts[0]); names[i]?.startsWith(parts[0]); i++)
+              if (fits(names[i], parts)) hits.push(...named.get(names[i])!);
           matches.set(pattern, hits);
         }
         found = matches.get(pattern);
       }
       for (const key of found ?? []) {
-        if (read && !open) used.add(key);
-        const known = open ? pattern.split(ANY).join("").length : Infinity;
+        if (read) used.add(key);
         if (known > (possible.get(key)?.known ?? 0))
-          possible.set(key, {
-            key,
-            file,
-            line: lineAt(at),
-            pattern: pattern.split(ANY).join("*"),
-            known,
-          });
+          possible.set(key, { key, file, line: lineAt(at), pattern: parts.join("*"), known });
       }
     }
     for (const { index } of text.matchAll(OPEN_READ)) openReads.push({ file, line: lineAt(index) });
   }
-  if (files + unread.length === 0)
+  if (files === 0)
     throw new TypegenError(
-      "the source files are all generated declarations: nothing to look for keys in",
+      unread.length > 0
+        ? `no source file can be read: ${unread[0].file}: ${unread[0].message}`
+        : "the source files are all generated declarations: nothing to look for keys in",
       ErrorCodes.VALIDATION_FAILED,
     );
   return {
@@ -189,7 +191,7 @@ export async function findKeyUsage(options: KeyUsageOptions): Promise<KeyUsageRe
     }),
     unread,
     unmatchedKeep: kept
-      .filter(({ test }) => !ids.some((id) => test.test(id)))
+      .filter(({ parts }) => !ids.some((id) => fits(id, parts)))
       .map(({ pattern }) => pattern),
   };
 }

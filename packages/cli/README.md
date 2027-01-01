@@ -141,12 +141,11 @@ possibly used  src/Order.tsx:2  status.*  status.paid, status.sent
 A key in quotes right after `t(` or `i18nKey=` is in use and is not printed. The others are in one of
 two lists:
 
-- **`not in the code`**: the code names neither the key nor a part of it. Before you delete such a
-  key, check whether it comes from a server, a database or a JSON file, or whether another project
+- **`not in the code`**: the command found neither the key nor a part of it. Before you delete such a key, check whether it comes from a server, a database or a JSON file, or whether another project
   uses it.
 - **`possibly used`**: the key is in quotes somewhere else, or the code writes a part of it.
   ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and what
-  is written there.
+  is written there. A part shorter than three characters, as in ``t(`E${code}`)``, does not count.
 
 The places that read a key known only at run time, such as `t(item.labelKey)`, are printed too. They
 are the first places to look at. A `t` under another name is not among them.
@@ -163,8 +162,7 @@ the list when the same text is in quotes elsewhere: a plain word such as `"title
   `--exclude "*.test.ts"` leaves files out.
 - **Keys to leave out.** `--keep "errors.*,shop:*"` does not list these keys. `*` is any text.
 - **A file that cannot be opened** is printed as `unread`. It may use any key, so this is a warning,
-  and it fails the run with `--strict`. When there is nothing to read at all, the run ends with exit
-  code 4.
+  and it fails the run with `--strict`. When no file can be read at all, the run ends with exit code 4.
 
 The same settings in `.comvirc.json`:
 

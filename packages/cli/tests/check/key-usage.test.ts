@@ -38,6 +38,7 @@ describe("one key and the text of the code", () => {
     [`<T i18nKey={"status.paid"} />`],
     [`<T i18n-key="status.paid" />`],
     [`t("default:status.paid")`],
+    [`<T :i18n-key="'status.paid'" />`],
   ])("%s → used", async (code) => {
     expect(await kindOf(code)).toBe("used");
   });
@@ -60,6 +61,9 @@ describe("one key and the text of the code", () => {
     ["// status.paid"],
     [`t("status.paid.now")`],
     ["t(`${group}.${name}`)"],
+    // Fewer than three characters: too little to tell a key by.
+    [`t("st" + code)`],
+    ["t(`${group}id`)"],
     ["t(`other.${name}`)"],
     [`render(["status", code].join("."))`],
   ])("%s → not in the code", async (code) => {
@@ -71,8 +75,26 @@ describe("one key and the text of the code", () => {
     [`t('Don\\'t')`, "Don't"],
     [`t("Say \\"hi\\"")`, `Say "hi"`],
     [`t("Price (net)?")`, "Price (net)?"],
-  ])("%s, a key with quotes or signs → used", async (code, key) => {
+    ["t(`Hello {name}`)", "Hello {name}"],
+    [`t("…")`, "…"],
+    [`t("${"long ".repeat(70)}")`, "long ".repeat(70)],
+  ])("%s, a key that is a text → used", async (code, key) => {
     expect(await kindOf(code, key)).toBe("used");
+  });
+
+  it('`:i18n-key="title"` of Vue, a variable with the name of a key → possibly used', async () => {
+    expect(await kindOf(`<T :i18n-key="title" />`, "title", "a.vue")).toBe("title");
+  });
+
+  it.each([
+    ["t(`${a}${b}.tu${c}aid`)", "**.tu*aid"],
+    ["t(`status.${a}status.paid`)", "not in the code"],
+    ["t(`status.paid${a}paid`)", "not in the code"],
+    ["t(`${a}.paid${b}.paid`)", "not in the code"],
+  ])("%s → the parts in their order, none twice: %s", async (code, kind) => {
+    expect(await kindOf(code, kind === "not in the code" ? "status.paid" : "status.tupaid")).toBe(
+      kind,
+    );
   });
 
   it("the files of every framework are read as text", async () => {
@@ -132,6 +154,8 @@ describe("six small apps", () => {
     expect(app.deadPossiblyUsed.filter((key) => !possible.includes(key))).toEqual([]);
     // Keys that come from a server or a JSON file: the reason the list is checked by hand.
     expect(app.used.filter((key) => listed.includes(key))).toEqual(app.usedListed);
+    // The rest of them are in a call, so they are in neither list.
+    expect(app.used.filter((key) => possible.includes(key))).toEqual(app.usedPossibly);
   });
 });
 
@@ -143,7 +167,7 @@ describe("hard cases", () => {
     "src/locales/shop/en.json": catalog,
   };
 
-  it.each(Object.entries(fixtures.cases))("%s", async (name, { files, listed }) => {
+  it.each(Object.entries(fixtures.cases))("%s", async (name, { files, listed, possible }) => {
     const own = Object.fromEntries(
       Object.entries(files as unknown as Files).map(([path, text]) => [
         `src/${name}/${path}`,
@@ -151,7 +175,7 @@ describe("hard cases", () => {
       ]),
     );
 
-    expect((await reportOf({ ...locales, ...own })).listed).toEqual(listed);
+    expect(await reportOf({ ...locales, ...own })).toEqual({ listed, possible });
   });
 });
 
