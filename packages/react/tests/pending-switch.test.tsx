@@ -61,9 +61,14 @@ describe("a hydration while a plugin's switch is pending", () => {
   const OPTS: I18nOptions = { locale: "en", fallbackLocale: "en", timeZone: "UTC" };
 
   /** The server's page in `en` (its `shop` as given, `undefined` fails) and the browser's first render. */
-  const hydrate = async (shop?: Record<string, string>, inline: I18nOptions["catalogs"] = {}) => {
+  const hydrate = async (
+    shop?: Record<string, string>,
+    inline: I18nOptions["catalogs"] = {},
+    more: I18nOptions = {},
+  ) => {
     const server = createI18n({
       ...OPTS,
+      ...more,
       catalogs: inline,
       loader: async (_l, n) => {
         if (n == "shop" && !shop) throw new Error("down");
@@ -78,7 +83,7 @@ describe("a hydration while a plugin's switch is pending", () => {
     el.innerHTML = html;
     document.body.append(el);
     const l = manualLoader();
-    const { i18n } = make({ ...OPTS, loader: l.load, plugins: [toFr], ...payload });
+    const { i18n } = make({ ...OPTS, ...more, loader: l.load, plugins: [toFr], ...payload });
     const mismatches: unknown[] = [];
     const err = vi.spyOn(console, "error").mockImplementation((e) => void mismatches.push(e));
     const root = await act(async () =>
@@ -122,5 +127,54 @@ describe("a hydration while a plugin's switch is pending", () => {
     expect(html).not.toContain("<i>");
     expect(mismatches).toEqual([]);
     await act(async () => root.unmount());
+  });
+
+  describe("the namespace is in the `namespaces` option, so the switch loads it from the start", () => {
+    const pinned: I18nOptions = { namespaces: ["default", "shop"] };
+
+    it("text and an `isFetching` spinner → the server's text, no mismatch; then the spinner until the switch lands", async () => {
+      const { html, mismatches, el, l, root } = await hydrate({ title: "Store" }, {}, pinned);
+
+      const pending = el.innerHTML;
+      await l.answer("fr:shop", { title: "Boutique" });
+      await l.answer("fr:default");
+
+      expect(html).not.toContain("<i>");
+      expect(mismatches).toEqual([]);
+      expect(pending).toBe("<p>Store<i></i></p>");
+      expect(el.innerHTML).toMatch(/^<p>Boutique(<!---->)?<\/p>$/);
+      await act(async () => root.unmount());
+    });
+
+    it("handed over as `null` → the server's branch, no mismatch; then loading until the switch lands", async () => {
+      const { html, mismatches, el, l, root } = await hydrate(undefined, {}, pinned);
+
+      const pending = el.textContent;
+      await l.answer("fr:shop", { title: "Boutique" });
+      await l.answer("fr:default");
+
+      expect(html).toContain("unavailable");
+      expect(mismatches).toEqual([]);
+      expect(pending).toBe("Loading…");
+      expect(el.textContent).toBe("Boutique");
+      await act(async () => root.unmount());
+    });
+
+    it("the switch goes to the fallback locale, which failed on the server too → the server's branch, no mismatch", async () => {
+      const { html, mismatches, el, l, root } = await hydrate(
+        undefined,
+        {},
+        { ...pinned, fallbackLocale: "fr" },
+      );
+
+      const pending = el.textContent;
+      await l.answer("fr:shop", { title: "Boutique" });
+
+      expect(html).toContain("unavailable");
+      expect(mismatches).toEqual([]);
+      expect(pending).toBe("Loading…");
+      expect(el.textContent).toBe("Boutique");
+      await act(async () => root.unmount());
+    });
   });
 });

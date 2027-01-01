@@ -169,3 +169,40 @@ describe("hydration of useI18n()'s flags (ready/loading scope, check 9)", () => 
     await unmount(app);
   });
 });
+
+it("a plugin's switch in the browser already loads a namespace the server failed → the server's branch, no mismatch; then loading", async () => {
+  const options = {
+    locale: "en",
+    fallbackLocale: "en",
+    timeZone: "UTC",
+    namespaces: ["default", "account"],
+    messages: { en: {} },
+  };
+  const { body, payload } = await serve(options, async () => {
+    throw new Error("down");
+  });
+  const target = document.createElement("div");
+  target.innerHTML = body;
+  const l = manualLoader();
+  const i18n = createI18n({
+    ...options,
+    ...payload,
+    onError() {},
+    loader: l.load,
+    plugins: [{ name: "switch", setup: (i) => void i.setLocale("fr") }],
+  });
+  let app: Record<string, unknown>;
+  const logged = await warnings(async () => {
+    app = hydrate(AccountApp as Component<any>, { target, props: { i18n } });
+    flushSync();
+    await settle();
+  });
+  const pending = target.textContent;
+  await l.answer("fr:account", { title: "Compte" });
+  await l.answer("fr:default");
+  flushSync();
+
+  expect(body).toContain("unavailable");
+  expect([logged, pending, target.textContent]).toEqual([[], "loading", "Compte"]);
+  await unmount(app!);
+});

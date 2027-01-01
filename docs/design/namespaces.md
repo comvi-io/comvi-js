@@ -88,6 +88,12 @@ text in place and nothing of its scope loading does not wait: it renders in the 
 moment, also while a switch is pending. A load of another namespace that is not part of the switch
 holds nothing. React and Svelte cannot wait inside a server render: the route loads first.
 
+**Hydration.** An instance made from a `handover()` shows the server's flags until its first component
+mounts: a catalog a plugin's switch (`detect()`) already loads does not count as loading there, and a
+pair handed over as `null` counts as failed though the switch asks for it again. The first mount
+publishes the live flags. A component hydrated after that mount (a Suspense boundary that arrives
+later, a lazily hydrated one) reads the live flags.
+
 ### `missing_key`
 
 One rule for `t()`, `$t()`, the exported and the bound `<T>`. A read reports `missing_key` when the

@@ -261,3 +261,80 @@ describe("what a pending switch does not make loading", () => {
     expect(coming(i18n, v, "shop")).toBe(false);
   });
 });
+
+describe("a hydration (the options carry a `handover()`) while a plugin's switch loads", () => {
+  /** The browser's start from a payload: `shop` in `en` as given, the switch loads it from the start. */
+  const hydrating = (shop: object | null, o: Partial<I18nOptions> = {}) =>
+    starting({
+      serverNow: 1,
+      namespaces: ["default", "shop"],
+      catalogs: { default: { en: {} }, shop: { en: shop } } as I18nOptions["catalogs"],
+      ...o,
+    });
+  const busy = (i: I18n) => coming(i, core(i).s(), "shop");
+
+  it("text on screen → not fetching until the first component mounts, then until the switch lands", async () => {
+    const { l, i18n, hold } = hydrating({ title: "Store" });
+    const first = busy(i18n);
+    hold();
+    const mounted = busy(i18n);
+    await l.answer("fr:shop");
+    await l.answer("fr:default");
+
+    expect([first, mounted, busy(i18n)]).toEqual([false, true, false]);
+  });
+
+  it("`null` → unavailable until the first component mounts; the mount publishes the change, once", () => {
+    const { i18n, seen, hold } = hydrating(null);
+    const first = flag(i18n);
+    hold();
+    hold();
+
+    expect(first).toBe("unavailable");
+    expect(seen).toEqual(["loading"]);
+  });
+
+  it("`null` for the fallback locale the switch goes to → unavailable, though it is asked for again", () => {
+    const { i18n, l } = hydrating(null, {
+      fallbackLocale: "fr",
+      catalogs: { default: { en: {} }, shop: { en: null, fr: null } },
+    });
+
+    expect(l.requested).toContain("fr:shop");
+    expect(flag(i18n)).toBe("unavailable");
+  });
+
+  it("a namespace the payload does not have → loading, as on the server", () => {
+    const { i18n } = hydrating(null, { catalogs: { default: { en: {} } } });
+
+    expect(flag(i18n)).toBe("loading");
+  });
+
+  it("nothing loads → the first mount publishes nothing", () => {
+    const { seen, hold } = hydrating({}, { plugins: [] });
+    hold();
+
+    expect(seen).toEqual([]);
+  });
+
+  it("no handover: a browser render → loading from the start", () => {
+    const { i18n } = hydrating(null, { serverNow: undefined });
+
+    expect(flag(i18n)).toBe("loading");
+  });
+});
+
+it("a namespace handed over as `null`, retried in vain → loading while a later switch brings its text", async () => {
+  const { l, i18n, hold } = starting({
+    plugins: [],
+    serverNow: 1,
+    catalogs: { default: { en: {} }, shop: { en: null, fr: {} } },
+  });
+  hold();
+  void i18n.load("shop");
+  await l.fail("en:shop");
+  const before = flag(i18n);
+  void i18n.setLocale("fr");
+
+  expect([before, flag(i18n)]).toEqual(["unavailable", "loading"]);
+});
