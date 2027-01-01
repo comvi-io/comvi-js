@@ -47,6 +47,7 @@
       "dependsOn": ["build", "^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/examples/*/*",
         "$TURBO_ROOT$/examples/*/src/**",
         "$TURBO_ROOT$/examples/locales/**"
       ]
