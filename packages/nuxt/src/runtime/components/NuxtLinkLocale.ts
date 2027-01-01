@@ -5,7 +5,6 @@ import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { allowedUrl, isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
-import { routing as baked } from "#build/comvi.routing";
 
 /**
  * Prefixes the `to` prop (or `href`, NuxtLink's alias of it) with the current or specified
@@ -48,16 +47,12 @@ export default defineComponent({
   setup(props, { slots, attrs }) {
     const localeUrl = useLocaleUrl();
     const router = useRouter();
-    const { locales, defaultLocale } = baked;
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
     // in every mode, so it works in a new tab and from a copied URL;
     // the route middleware records the choice and redirects to the public path.
     const localizedTo = computed(() => {
-      // A locale outside `locales` has no URL (`localeUrl` gives "", as `useSwitchLocalePath`):
-      // the inert link, never a raw prefix.
-      const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home. No target at all is none either.
       const to = props.to || props.href;
@@ -78,7 +73,8 @@ export default defineComponent({
           (typeof to === "string" || allowedUrl(router.resolve(to as RouteLocationRaw).href))
           ? to
           : "";
-      return localeUrl(to, props.locale, !!locale && locale !== current.value);
+      // (A locale outside `locales` has no URL: `localeUrl` gives "", never a raw prefix.)
+      return localeUrl(to, props.locale, !!props.locale && props.locale !== current.value);
     });
 
     // No URL in that locale (the page's path there is another page's): an inert link, never a
