@@ -833,8 +833,9 @@ With `ssr: false` every URL has the same empty page, on a Node server and in a g
 script is in that page and chooses on `/` only, before the app starts. Under `as-needed` it also
 records the choice when someone opens a switch link to the default locale (`/en/about`), as the
 pages of a generated site do. A page that does not exist in the visitor's stored language keeps
-that choice, as on a server. Under `never` it only writes the cookie, on every URL; with `pathnames` on `/` only, because `/preise`
-already names its language.
+that choice, as on a server. Under `never` it only writes the cookie: on a switch link
+(`/de/about`) the language of the link, on any other URL the visitor's language. With `pathnames`
+the visitor's language is written on `/` only, because `/preise` already names its language.
 
 `localeDetection: false` turns the script off. The limits:
 
@@ -847,6 +848,9 @@ already names its language.
   and the version of `@comvi/nuxt`.
 - A page that goes on to another one drops the query and the hash. Only the script on `/` keeps
   them.
+- Opening a page by its address records its language only for the switch links above. A visitor who
+  opens `/en/about` in a new tab under `always` is still sent to `/de` from `/` if `de` is stored.
+  A switch inside the app records the language in every mode.
 - An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).
 - Under `never` every language has the same `/`, so in a generated site with server rendering it
   stays in the default locale.

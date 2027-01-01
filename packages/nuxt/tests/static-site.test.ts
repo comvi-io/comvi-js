@@ -245,7 +245,7 @@ describe("an app without server rendering: the script in its one empty page", ()
   });
 
   it("as-needed: a switch link to the default locale records the choice, as a server does", () => {
-    for (const path of ["/en", "/en/", "/en/pricing"]) {
+    for (const path of ["/en", "/en/", "/en/pricing", "/EN/pricing"]) {
       expect(open({}, path)).toEqual([path, "comvi_locale=en"]);
       expect(open({}, `/app${path}`, {}, "/app/")).toEqual([`/app${path}`, "comvi_locale=en"]);
     }
@@ -366,6 +366,25 @@ describe("an app without server rendering: the script in its one empty page", ()
     expect(open({ localePrefix: "never", localeDetection: order }, "/")).toBeUndefined();
   });
 
+  it("never: a switch link names its language, whatever the browser speaks", () => {
+    const never = { localePrefix: "never" } as const;
+    for (const map of [undefined, {}])
+      for (const [path, locale] of [
+        ["/de", "de"],
+        ["/de/pricing", "de"],
+        ["/en/pricing/", "en"],
+        ["/PT-br/pricing", "pt-BR"],
+      ] as const) {
+        const cookie = `comvi_locale=${locale}`;
+        const languages = [locale === "de" ? "en" : "de"];
+        expect(open(never, path, { languages }, "/", map)).toEqual([path, cookie]);
+        expect(open(never, `/app${path}`, { languages }, "/app/", map)?.[1]).toBe(cookie);
+        expect(open(never, path, { languages, cookie }, "/", map)).toEqual([path]);
+      }
+    // no locale's prefix
+    expect(open(never, "/deals", { languages: ["en"] })).toEqual(["/deals", "comvi_locale=en"]);
+  });
+
   it("detection off → no script", () => {
     expect(open({ localeDetection: false }, "/")).toBeUndefined();
   });
@@ -436,7 +455,11 @@ describe("the files of a static site", () => {
    * adds, which are written and which fail the build. `publicFiles` are in the app's `public/`,
    * which Nitro copies after it.
    */
-  function prerender(answers: Record<string, string | number>, publicFiles: string[] = []) {
+  function prerender(
+    answers: Record<string, string | number>,
+    publicFiles: string[] = [],
+    { asked = ["/de/preise"], trailingSlash = false } = {},
+  ) {
     const source = mkdtempSync(join(tmpdir(), "comvi-static-"));
     dirs.push(source);
     for (const file of publicFiles) {
@@ -451,29 +474,40 @@ describe("the files of a static site", () => {
         hooks: { hook: (name: string, fn: never) => (hooks[name] = fn) },
       } as never,
       {
-        routing: routingOf(),
+        routing: routingOf({ trailingSlash }),
         unprefixed: [],
         pathnames: () => ({ "/pricing": { de: "/preise" } }),
       },
     );
-    const routes = new Set(["/de/preise"]);
+    const routes = new Set(asked.slice(0, 1));
     hooks["prerender:routes"]!(routes);
+    // another module's, after this one's hook
+    for (const route of asked.slice(1)) routes.add(route);
+    const all: string[] = [];
     const written: string[] = [];
     const failed: string[] = [];
-    for (const route of routes) {
-      const answer = answers[route] ?? 404;
-      const entry = {
-        route,
-        fileName: `${route}/index.html`,
-        contents: typeof answer === "string" ? answer : "<!DOCTYPE html>error",
-        ...(typeof answer === "number" && { error: new Error(String(answer)) }),
-      } as { route: string; error?: Error; skip?: boolean };
-      hooks["prerender:generate"]!(entry);
-      if (entry.error) failed.push(route);
-      else if (!entry.skip) written.push(route);
-      hooks["prerender:route"]!(entry);
-    }
-    return { routes: [...routes], written, failed };
+    // Nitro takes a route out of the set when it begins it, and begins several at once.
+    const next = () => {
+      const batch = [...routes].filter((route) => !all.includes(route));
+      routes.clear();
+      all.push(...batch);
+      return batch;
+    };
+    for (let batch = next(); batch.length; batch = next())
+      for (const route of batch) {
+        const answer = answers[route] ?? 404;
+        const entry = {
+          route,
+          fileName: `${route}/index.html`,
+          contents: typeof answer === "string" ? answer : "<!DOCTYPE html>error",
+          ...(typeof answer === "number" && { error: new Error(String(answer)) }),
+        } as { route: string; error?: Error; skip?: boolean };
+        hooks["prerender:generate"]!(entry);
+        if (entry.error) failed.push(route);
+        else if (!entry.skip) written.push(route);
+        hooks["prerender:route"]!(entry);
+      }
+    return { routes: all, written, failed };
   }
 
   it("an added address is written with the app's answer; an error is no page", () => {
@@ -495,12 +529,33 @@ describe("the files of a static site", () => {
     expect(prerender({ "/de/preise": 404 }).failed).toEqual(["/de/preise"]);
   });
 
+  it.each([
+    ["/de/preise", "/de/pricing"],
+    ["/de/pricing", "/de/preise"],
+  ])("an old address the app asks for itself still fails the build: %s, %s", (...asked) => {
+    const { routes, failed } = prerender({ "/de/preise": PAGE }, [], { asked });
+
+    expect(routes).toEqual(asked);
+    expect(failed).toEqual(["/de/pricing"]);
+  });
+
   it.each(["de/pricing/index.html", "de/pricing.html"])(
     "a file of the app's `public/` keeps its address: %s",
     (file) => {
       expect(prerender({ "/de/preise": PAGE }, [file]).routes).toEqual(["/de/preise"]);
     },
   );
+
+  it("so does one without an extension, with `trailingSlash`; a folder there holds no page", () => {
+    const page = { "/de/preise/": PAGE };
+    const slash = { asked: ["/de/preise/"], trailingSlash: true };
+
+    expect(prerender(page, ["de/pricing"], slash).routes).toEqual(["/de/preise/"]);
+    expect(prerender(page, ["de/pricing/logo.svg"], slash).routes).toEqual([
+      "/de/preise/",
+      "/de/pricing/",
+    ]);
+  });
 
   /** Nitro after its prerender wrote `files` (route → HTML); the files once the module is done. */
   function done(
