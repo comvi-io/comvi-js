@@ -206,7 +206,7 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
       return fail(error, EXIT_VALIDATION);
     }
     for (const pattern of usage.unmatchedKeep)
-      process.stderr.write(`ℹ  keep pattern "${pattern}" matches no key\n`);
+      console.error(`ℹ  keep pattern "${pattern}" matches no key`);
     // A listed key is no finding, also under --strict: the list is there to be checked by hand.
     report.warnings += usage.unread.length;
     if (usage.unread.length > 0 && settings.strict) report.ok = false;
@@ -287,14 +287,24 @@ function resolveSettings(options: CheckCommandOptions, config: ComviConfig) {
   };
 }
 
-/** A comma, but not one inside a glob's braces: `src/*.{ts,tsx}` is one item. */
-const BETWEEN_GLOBS = /,(?![^{}]*\})/;
+/** At its commas, but not at one inside a glob's braces: `src/*.{ts,tsx}` is one item. */
+function splitGlobs(list: string): string[] {
+  const items = [""];
+  let depth = 0;
+  for (const c of list) {
+    if (c === "{") depth++;
+    else if (c === "}" && depth > 0) depth--;
+    if (c === "," && depth === 0) items.push("");
+    else items[items.length - 1] += c;
+  }
+  return items;
+}
 
 /** What `--unused` reads; `undefined` when it is off. */
 function resolveUnused(options: CheckCommandOptions, config: ComviConfig) {
   const flags = {
-    src: parseListFlag(options.src, "--src", BETWEEN_GLOBS),
-    exclude: parseListFlag(options.exclude, "--exclude", BETWEEN_GLOBS),
+    src: parseListFlag(options.src, "--src", splitGlobs),
+    exclude: parseListFlag(options.exclude, "--exclude", splitGlobs),
     keep: parseListFlag(options.keep, "--keep"),
   };
   if (!(options.unused ?? config.check?.unused)) {

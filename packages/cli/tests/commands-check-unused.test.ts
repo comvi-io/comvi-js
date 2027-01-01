@@ -404,6 +404,8 @@ describe("comvi check --unused", () => {
       [["--src", "src,other"], []],
       [["--src", "src/app.ts"], ["nav.old"]],
       [["--src", "{src,other}/*.ts"], []],
+      [["--src", "{src,{none,other}}/*.ts"], []],
+      [["--src", "{src,{none,{gone,other}}}/*.ts,src"], []],
       [["--src", "**/*.ts", "--exclude", "other"], ["nav.old"]],
       [["--exclude", "*.{old,test}.ts"], ["nav.old"]],
     ])("%j → listed: %j", async (args, expected) => {
@@ -459,8 +461,17 @@ describe("comvi check --unused", () => {
   it("a keep pattern that matches no key → a note on stderr", async () => {
     await run("--unused", "--keep", "home,gone.*");
 
-    expect(progress.join("")).toContain(`keep pattern "gone.*" matches no key`);
-    expect(progress.join("")).not.toContain(`"home"`);
+    expect(output.stderr).toContain(`keep pattern "gone.*" matches no key`);
+    expect(output.stderr).not.toContain(`"home"`);
+  });
+
+  it("a keep pattern of the config with a terminal control sequence → escaped in the note", async () => {
+    await write(".comvirc.json", { check: { unused: true, keep: ["\u001b[2J"] } });
+
+    await run();
+
+    expect(output.stderr).toContain(`keep pattern "\\u001b[2J" matches no key`);
+    expect(output.stderr + progress.join("")).not.toContain("\u001b");
   });
 
   describe("invalid input → exit 4, never a list of keys", () => {

@@ -26,11 +26,10 @@ export interface FilterResolution {
 export function parseListFlag(
   value: unknown,
   flag = "filter",
-  separator: string | RegExp = ",",
+  split = (list: string) => list.split(","),
 ): string[] | undefined {
   if (typeof value !== "string") return undefined;
-  const items = value
-    .split(separator)
+  const items = split(value)
     .map((v) => v.trim())
     .filter((v) => v !== "");
   if (items.length === 0) {
