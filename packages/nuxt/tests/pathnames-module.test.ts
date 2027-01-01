@@ -4,7 +4,7 @@
  * the runtime template, the case transport through `pages:routerOptions` (probe #3), and an
  * app without a map keeping lot A's generator.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -365,5 +365,101 @@ describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, prob
       ["x", false],
     ]);
     expect(routes[1].children[0].sensitive).toBe(true);
+  });
+});
+
+describe("the redirects of `routeRules` in the browser", () => {
+  const NUXT = "/nuxt/app/middleware/route-rules";
+  /** The global middleware after `app:resolve`, as Nuxt fires the hooks. */
+  async function middlewareOf(
+    routeRules: Record<string, unknown> | undefined,
+    options = {},
+    nitro = true,
+    experimental = {},
+  ) {
+    const buildDir = mkdtempSync(join(HERE, ".tmp-rules-"));
+    dirs.push(buildDir);
+    const { nuxt, hooks } = nuxtStub(buildDir);
+    Object.assign((nuxt as { options: object }).options, { experimental });
+    await setup(options, nuxt);
+    const middleware = [
+      { name: "validate", path: "/nuxt/validate", global: true },
+      { name: "app", path: "/app/middleware/app.global.ts", global: true },
+      { name: "comvi", path: "/comvi/i18n.global", global: true },
+      { name: "manifest-route-rule", path: NUXT, global: true },
+    ];
+    hooks.get("modules:done")!();
+    const app = nuxt as { options: { routeRules?: object }; _nitro?: object };
+    if (nitro) app._nitro = { options: { routeRules } };
+    else app.options.routeRules = routeRules;
+    hooks.get("ready")!();
+    hooks.get("app:resolve")!({ middleware });
+    return { middleware, buildDir };
+  }
+
+  it("an app with a redirect → Nuxt's middleware also runs right after the module's first one", async () => {
+    const { middleware } = await middlewareOf({ "/old": { redirect: { to: "/new" } } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "comvi-route-rules",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
+  });
+
+  it("the added middleware is Nuxt's own, through the module's check", async () => {
+    const { buildDir } = await middlewareOf({ "/old": { redirect: "/new" } });
+
+    expect(readFileSync(join(buildDir, "comvi/route-rules.mjs"), "utf8")).toBe(
+      `import rules from "${NUXT}";\n` +
+        `import { rulesFirst } from "/resolved/./runtime/route-rules";\n` +
+        `export default rulesFirst(rules);\n`,
+    );
+  });
+
+  it("a server builder without Nitro → the rules of the Nuxt config, or none", async () => {
+    const names = async (rules: Record<string, unknown> | undefined) =>
+      (await middlewareOf(rules, {}, false)).middleware.map(({ name }) => name);
+
+    expect(await names({ "/old": { redirect: "/new" } })).toContain("comvi-route-rules");
+    expect(await names(undefined)).not.toContain("comvi-route-rules");
+  });
+
+  it("`experimental.inlineRouteRules`, whose rules Nuxt reads from the pages later → the same", async () => {
+    const { middleware } = await middlewareOf({}, {}, true, { inlineRouteRules: true });
+
+    expect(middleware.map(({ name }) => name)).toContain("comvi-route-rules");
+  });
+
+  it("Nuxt's record for a redirect is marked, a page of the app is not", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    await setup({}, nuxt);
+    hooks.get("modules:done")!();
+    const file = "/nuxt/dist/pages/runtime/component-stub.js";
+    const pages = [
+      { path: "/old", file, _sync: true },
+      { path: "/about", file: "/app/about.vue" },
+    ];
+    hooks.get("pages:extend")!(pages);
+
+    expect(pages).toEqual([
+      { path: "/old", file, _sync: true, meta: { comviStub: true } },
+      { path: "/about", file: "/app/about.vue" },
+    ]);
+  });
+
+  it("an app without a redirect → its middleware as before", async () => {
+    const { middleware } = await middlewareOf({ "/cached": { swr: 60 } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
   });
 });

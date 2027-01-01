@@ -462,6 +462,35 @@ redirect's status; the browser's next request, for the `Location`, writes the co
 301 or 308 never skips a switch: the named switch's redirect drops a prefix and stays 307. In the
 browser a client navigation has no status: the router follows any redirect alike.
 
+A redirect of your own in Nuxt's `routeRules` comes before the module's, on the server and in a
+client navigation. It covers the path it names and no other locale's, so an old URL of two locales
+needs two rules:
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  routeRules: {
+    "/old-pricing": { redirect: "/pricing" },
+    "/de/old-pricing": { redirect: "/de/preise" },
+  },
+});
+```
+
+The status is Nitro's: 307 for a string, or your own with `{ to: "/pricing", statusCode: 301 }`.
+
+In a client navigation a language switch comes first. `/en/about`, where English is the default
+locale and `/about` is its page, is the link of a switch to English, so the module goes to `/about`
+in English whatever a rule such as `/en/**` says. The same holds for a domain's default locale and,
+under `never`, for every locale. An old address with no such page (`/en/old-pricing`) follows its
+rule, and so does one that is not the page's own in that locale (`/de/pricing` under `never`, where
+German has `/preise`). With a catch-all page every address has a page, and an app without pages has none to compare
+with, so there add a rule for `/old-pricing` too. Under
+`prefix-and-default`, where `/en/about` is a page, your middleware sees `/en/about`, then the rule
+is followed. The cookie records the switch when that navigation completes.
+
+Two differences are Nuxt's own: a client navigation to a redirected path drops the query, and on
+Nuxt 3 it does not fill in a target that ends with `/**`.
+
 `nuxt generate` writes `about/index.html` for every page. With `trailingSlash: true` every link
 (`/about/`) loads that file on any static server. With `false` (or unset) a link is `/about`: a
 host that serves `about/index.html` for it answers at once, a plain static server (nginx's
@@ -526,7 +555,7 @@ stops the build when:
 - a page's path begins with a locale's prefix, its custom prefix or else its code (`prefix_page`,
   with or without a map, in every prefix mode): move the page, or give the locale another prefix
   in `localePrefixes`. Under `never` there are no prefixes, so the check is by code and the only
-  fix is to move the page;
+  fix is to move the page. A `routeRules` redirect from such a path is not a page and is allowed;
 - a locale's prefix is one the middleware leaves alone, `api`, `_nuxt` or one starting with
   `__nuxt` (`prefix_reserved`), with or without a map;
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
