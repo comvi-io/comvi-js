@@ -126,8 +126,11 @@ async function overHttp(context: BrowserContext) {
 const on = (host: string, path: string) =>
   new RegExp(`^https?://${host.replace(/\./g, "\\.")}${path}$`);
 
-// A routed request still in flight when a test ends belongs to no test: drop the routes first.
-test.afterEach(async ({ context }) => {
+// A routed request still in flight when a test ends belongs to no test: drop the routes first. The
+// page goes before them: a prefetch it starts without the routes is an `https:` request to the HTTP
+// server, a console error (`ERR_SSL_PROTOCOL_ERROR`) that is not the app's.
+test.afterEach(async ({ context, page }) => {
+  await page.goto("about:blank");
   await context.unrouteAll({ behavior: "ignoreErrors" });
 });
 
