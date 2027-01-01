@@ -85,7 +85,7 @@
     "prettier": "^3.10.2",
     "solid-js": "^2.0.6",
     "typescript": "~6.0.3",
-    "vite": "^8.3.5",
+    "vite": "^8.4.6",
     "vite-plugin-dts": "^5.1.2",
     "vitest": "^5.1.2"
   }
