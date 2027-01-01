@@ -137,9 +137,11 @@ describe("what the module adds to a static site (`static-site.ts`)", () => {
   });
 
   it("`ssr: false` with `pathnames` → the script knows the pages a locale does not have", async () => {
-    await hooksOf({ ssr: false }, { pathnames: { "/about": { de: false } } });
+    const hooks = await hooksOf({ ssr: false }, { pathnames: { "/about": { de: false } } });
     const code = templates.get("comvi/first-visit.mjs")!();
-    pagesHook!([{ name: "about", path: "/about", file: "/app/pages/about.vue" }] as NuxtPage[]);
+    hooks.get("pages:extend")!([
+      { name: "about", path: "/about", file: "/app/pages/about.vue" },
+    ] as NuxtPage[]);
 
     expect(await code).toContain(JSON.stringify('[["about"],0,["de"]]').slice(1, -1));
   });

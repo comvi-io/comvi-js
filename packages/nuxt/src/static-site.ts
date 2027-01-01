@@ -252,11 +252,11 @@ const writes = (cookie: Exclude<StaticRouting["localeCookie"], false>, of: strin
  * For a script that reads a path under the default locale's prefix: the pages some locale does not
  * have (`recordsLocale`), each with the fixed segments of its path (`0`: a parameter), its tail
  * (`Tail`) and those locales, or `0` for a page the default locale does not have, a 404. The first
- * match is the page, in the order `resolvePath` comes to: a path without parameters first, then by
- * rank, the locale's own before a key, and last a path only one page has in another language. So a
- * page every locale has is listed too where a later pattern would match it. Not seen: a page with
- * parameters whose URL in the other locale is another page's, and a path that is at once the key
- * of a page the default locale does not have and matched by another page's parameters.
+ * match is the page, in the order `resolvePath` comes to: the locale's own paths (without
+ * parameters first, then by rank), a key it does not use before the patterns that are their own
+ * key and rank lower (the path is that key's page), and last a path only one page has in another
+ * language. So a page every locale has is listed too where a later pattern would match it. Not
+ * seen: a page with parameters whose URL in the other locale is another page's.
  */
 function pagesWithout(
   { locales, defaultLocale }: StaticRouting,
@@ -266,6 +266,7 @@ function pagesWithout(
   if (!compiled) return [];
   const literal = (t: Template) => !t.t && t.f.every((part) => typeof part === "string");
   const own: Entry[] = [];
+  const unused: Entry[] = [];
   const foreign = new Map<string, Entry | undefined>();
   for (const [key, byLocale] of Object.entries(map!)) {
     const here = byLocale && byLocale[defaultLocale];
@@ -273,20 +274,31 @@ function pagesWithout(
       byLocale === false || here === false
         ? (0 as const)
         : locales.filter((locale) => !enabledIn(compiled, key, locale));
-    const entry = (path: string, late: boolean): Entry => {
+    const entry = (path: string): Entry => {
       const t = parseTemplate(path, true) as Template;
-      return { t, without, late, literal: literal(t), rank: rankOf(t) };
+      return { t, without, keyed: path === key, literal: literal(t), rank: rankOf(t) };
     };
-    for (const path of new Set([here || key, key]))
-      own.push(entry(path, byLocale !== false && (here === false || path !== (here || key))));
+    // (a page outside i18n is its key in every locale)
+    if (byLocale === false || here !== false) own.push(entry(here || key));
+    if (byLocale && (here === false || (here && here !== key))) unused.push(entry(key));
     for (const path of new Set(Object.values(byLocale || {}))) {
-      const other = path && entry(path, true);
+      const other = path && entry(path);
       if (!other || !other.literal) continue;
       const at = other.t.f.join("/");
       foreign.set(at, foreign.has(at) ? undefined : other);
     }
   }
-  own.sort((a, b) => +b.literal - +a.literal || compareRank(a.rank, b.rank) || +a.late - +b.late);
+  const order = (a: Entry, b: Entry) => +b.literal - +a.literal || compareRank(a.rank, b.rank);
+  own.sort(order);
+  for (const entry of unused.sort(order)) {
+    const at = own.findIndex(
+      (other) =>
+        !other.literal && other.keyed && order(entry, other) < 0 && intersects(entry.t, other.t),
+    );
+    // A path without parameters is one page's: the first that matches it.
+    const taken = entry.literal && own.slice(0, at).some((other) => intersects(entry.t, other.t));
+    own.splice(at < 0 || taken ? own.length : at, 0, entry);
+  }
   const lacks = ({ without }: Entry) => without === 0 || without.length > 0;
   return [...own, ...foreign.values()]
     .filter((entry) => entry !== undefined)
@@ -301,12 +313,20 @@ function pagesWithout(
       without,
     ]);
 }
+/**
+ * The source of an expression: the entry of `list` (`pagesWithout`) the path `of` is. The path is
+ * read as the engine compares it; one with a malformed escape is no page of the map.
+ */
+const pageIn = (list: string, of: string) =>
+  `((X,p)=>{try{const R=p.split("/").filter(Boolean).map(s=>encodeURIComponent(decodeURIComponent(s))),n=R.length;` +
+  `return n?X.find(([f,t])=>n>=f.length&&(t>1||n<=f.length+t)&&f.every((s,i)=>!s||s===R[i])):0}catch{}})(${list},${of})`;
+
 /** A path of a page in `pagesWithout`. */
 interface Entry {
   t: Template;
   without: string[] | 0;
-  /** a key's path where the page has another one */
-  late: boolean;
+  /** the path is the page's key */
+  keyed: boolean;
   literal: boolean;
   rank: number[];
 }
@@ -363,18 +383,20 @@ export function shellScript(
   if (localeCookie && prefixes && prefixUse(localePrefix, true) === 0) {
     const head = `/${prefixOf(defaultLocale, routing.localePrefixes)}`.toLowerCase();
     const without = pagesWithout(routing, pathnames);
-    // The path as the engine compares it; a malformed escape is no page of the map.
-    const find =
-      `let m;try{const R=W.slice(P.length+${head.length}).split("/").filter(Boolean).map(s=>encodeURIComponent(decodeURIComponent(s))),n=R.length;` +
-      `m=n&&${inline(without)}.find(([f,t])=>n>=f.length&&(t>1||n<=f.length+t)&&f.every((s,i)=>!s||s===R[i]))}catch{}` +
-      `if(!m||m[2]&&!m[2].some(stored))`;
+    const find = `const m=${pageIn(inline(without), `W.slice(P.length+${head.length})`)};if(!m||m[2]&&!m[2].some(stored))`;
     choice = `if((W+"/").toLowerCase().startsWith(P.toLowerCase()+${inline(`${head}/`)})){${without.length ? find : ""}document.cookie=${inline(serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure))}}`;
   }
   if (localeCookie && !prefixes) {
-    const heads = locales.map((l) => [prefixOf(l, routing.localePrefixes).toLowerCase(), l]);
+    // Only a page outside i18n has no URL here (a 404), and no locale lacks a page.
+    const heads = locales.map((locale) => [
+      prefixOf(locale, routing.localePrefixes).toLowerCase(),
+      locale,
+      ...(pathnames ? [pagesWithout({ ...routing, defaultLocale: locale }, pathnames)] : []),
+    ]);
+    const found = pathnames ? pageIn("N[2]", "W.slice(P.length+1+N[0].length)") : "";
     choice =
       `const N=${inline(heads)}.find(([p])=>p===(W.slice(P.length).split("/")[1]||"").toLowerCase());` +
-      `if(N){if(!stored(N[1]))${writes(localeCookie, "N[1]")}return}`;
+      `if(N){${found && `const m=${found};if(!m||m[2])`}if(!stored(N[1]))${writes(localeCookie, "N[1]")}return}`;
   }
   // `app.baseURL` as the running server has it: Nuxt's own script, just before this one.
   const base = `const B=((window.__NUXT__||{}).config||{app:{}}).app.baseURL||"/",P=B.replace(/\\/+$/,"");`;

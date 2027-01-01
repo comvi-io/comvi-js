@@ -340,6 +340,20 @@ describe("an app without server rendering: the script in its one empty page", ()
       expect(wrong).toEqual([]);
     });
 
+    it("a page moved onto the key of another one → its own path answers there, as on a server", () => {
+      const map: PathnamesMap = {
+        "/blog/[slug]": { en: "/news/[slug]" },
+        "/news/sale": { en: "/special", de: false },
+        "/news/[slug]/more": { de: false },
+      };
+      const cookie = "comvi_locale=de";
+      const at = (path: string) => open({}, path, { cookie }, "/", map)!.slice(1);
+
+      expect(at("/en/news/sale")).toEqual(["comvi_locale=en"]);
+      expect(at("/en/special")).toEqual([]);
+      expect(at("/en/news/a/more")).toEqual([]);
+    });
+
     it.each(["/en/nur", "/en/nur-hier", "/en/outside"])(
       "%s, a 404 in the default locale → nothing",
       (path) => {
@@ -381,6 +395,12 @@ describe("an app without server rendering: the script in its one empty page", ()
         expect(open(never, `/app${path}`, { languages }, "/app/", map)?.[1]).toBe(cookie);
         expect(open(never, path, { languages, cookie }, "/", map)).toEqual([path]);
       }
+    // a 404: the page is outside i18n
+    const map: PathnamesMap = { "/admin": false, "/pricing": { de: "/preise" } };
+    const at = (path: string) => open(never, path, { cookie: "comvi_locale=en" }, "/", map)!;
+    expect(at("/de/admin")).toEqual(["/de/admin"]);
+    expect(at("/de/pricing")).toEqual(["/de/pricing", "comvi_locale=de"]);
+    expect(at("/de")).toEqual(["/de", "comvi_locale=de"]);
     // no locale's prefix
     expect(open(never, "/deals", { languages: ["en"] })).toEqual(["/deals", "comvi_locale=en"]);
   });
