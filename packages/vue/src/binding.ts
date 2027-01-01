@@ -486,10 +486,11 @@ export const useI18n: {
         onServerPrefetch(
           () =>
             new Promise<void>((y) => {
-              const d = i.on(() => isFetching.value || r());
+              // A pending switch too: else the page ends in a language the instance leaves.
+              const busy = () => isFetching.value || x.t();
+              const d = i.on(() => busy() || r());
               // `destroy()` tells no subscriber: the render also ends once nothing loads at all.
-              const r = (): unknown =>
-                isFetching.value && x.s().ld.length ? i.ready.then(r) : (d(), y());
+              const r = (): unknown => (busy() && x.s().ld.length ? i.ready.then(r) : (d(), y()));
               r();
             }),
         );

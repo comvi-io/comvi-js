@@ -49,7 +49,8 @@ their parents: what `t()` looks in.
   the target.
 - **`isFetching`**: a load of the namespace is in flight (for any locale, a pending switch's target
   too), or the instance has a loader and a pair of the chain is neither in place nor failed (the
-  load a consumer's hold is about to make). A failed pair does not keep `isFetching` true, so no
+  load a consumer's hold is about to make), or nothing of it is usable and a pending switch brings
+  its text: a catalog of the target's chain is in place, another namespace still loads. A failed pair does not keep `isFetching` true, so no
   catalog, no flight and a failure (or no loader) is `false`/`false`, never an endless loading state.
 - **`isLoading`** (a binding's `useI18n()` only): `!isReady && isFetching`, the placeholder branch.
 - **`isFallback`** (a binding's `useI18n()` only): for one namespace, `isReady`, but no catalog of
@@ -80,7 +81,10 @@ stays on the namespace `t` reads; the scope adds no hold and no load. React's fi
 
 **Server-render wait.** A Vue or Solid server render of a no-argument `useI18n()` waits while its
 scope is loading (`default` or a namespace of the `namespaces` option), so the server HTML has the
-text the browser hydrates to. React and Svelte cannot wait inside a server render: the route loads
+text the browser hydrates to. Once it waits, it also waits for a pending switch (`detect()` or
+`setLocale()`) to land or fail, so the HTML is in the locale `handover()` names; text already in
+place renders without waiting. A load of another namespace that is not part of the switch holds
+nothing. React and Svelte cannot wait inside a server render: the route loads
 first.
 
 ### `missing_key`

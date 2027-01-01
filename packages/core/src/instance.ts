@@ -308,6 +308,13 @@ export interface Core {
    */
   g: number;
   /**
+   * Whether a switch is pending: the locale the instance is going to is not the one on screen. A
+   * server render that waits for a namespace waits for that too, or it ends in a language the
+   * instance leaves. `false` once the switch landed or failed, whatever else still loads; the end
+   * of a switch is always published while anything loads.
+   */
+  t(): boolean;
+  /**
    * A slot a server payload hands over after creation (a binding's handover):
    * it fully replaces the instance's slot, every time. A catalog BECOMES the slot (a key the
    * server no longer has is gone, `{}` is empty) and a failure of the pair is forgotten; `null`
@@ -688,6 +695,13 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   );
 
   /**
+   * Nothing of `n` is usable in the published state `s`, but a catalog of the locale a pending
+   * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`):
+   * that renders what the server did.
+   */
+  const near = (s: State, n: string) => !s.x && !usable(s, n) && usable(s, n, chain(to));
+
+  /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
    * fallback, the target of a pending switch), or the
    * instance has a loader and a pair of the chain of the state's locale is neither in place
@@ -695,14 +709,16 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * the render). A failed pair is a known result, so no catalog and nothing in flight is never
    * an endless loading state; so is a pair a render-local state carries as a server's `null`
    * (`x`, `view()`), even with a load of it in flight (the commit's `Core.f` aborts that load).
+   * Or nothing of `n` loads and its text comes with the pending switch (`near`).
    */
   const coming = (s: State, n: string, f?: unknown): unknown =>
     s.ld.some((x) => x.endsWith(K + n) && !s.x?.includes(x)) ||
     (!f &&
-      load &&
-      chain(s.locale).some(
-        (x) => !s.c[n]?.[x[0]] && !bad.has(x[0] + K + n) && !s.x?.includes(x[0] + K + n),
-      ));
+      (near(s, n) ||
+        (load &&
+          chain(s.locale).some(
+            (x) => !s.c[n]?.[x[0]] && !bad.has(x[0] + K + n) && !s.x?.includes(x[0] + K + n),
+          ))));
 
   /**
    * A catalog of namespace `n` is in place for a pair of `q` (a chain, or its head) and every
@@ -1048,7 +1064,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         // payload brought: a pair it carries as `null` is the server's result, not a reason to
         // stay. A failure from anywhere else (the browser, an earlier payload) still is.
         if (ns.length && ns.every((n) => lost(n, l, ch) && p?.[n]?.[l] !== null)) {
-          ensure((to = S.locale), act());
+          // Published though nothing starts: a namespace that was `near` is not any more, and a
+          // server render that waits for the switch may have no other news (`fl`: a load that
+          // never answers holds `ready`).
+          const z = fl.size || act().some((n) => near(S, n));
+          ensure((to = S.locale), act(), z);
           // A hold may have started loads for `l` that this switch did not wait for (`Core.h`).
           prune();
           return my == seq ? fv(l, ns[0]) : undefined;
@@ -1065,8 +1085,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     };
     // Nothing to load: the switch happens inside this call.
     return new Promise((y) => {
+      // The target's own failures are asked for again (but the handover payload's `null`s): those
+      // of the locale on screen before the cleanup publishes, or a switch back to it would say
+      // "unavailable" there, and a server render waiting for its text would end with the keys.
+      if (l == S.locale) retry(0, l, p);
       prune();
-      // The target's own failures are asked for again (but the handover payload's `null`s).
       if (my == seq) retry(0, l, p);
       y(go() as Error | undefined);
     });
@@ -1158,6 +1181,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     w: coming,
     r: usable,
     g: 3,
+    t: () => to != S.locale,
     f: (l, n, m, k = l + K + n) => {
       if (dead || !valid(l)) return;
       // A load of the pair in flight: the server's state wins, its late answer is aborted.

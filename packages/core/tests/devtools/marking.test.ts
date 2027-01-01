@@ -249,6 +249,8 @@ describe("no session, no devtools", () => {
       "p",
       "r",
       "s",
+      // Whether a switch is pending (a server render's wait); sets nothing.
+      "t",
       "tr",
       "w",
     ]);
