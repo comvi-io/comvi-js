@@ -1561,6 +1561,28 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     expect(at(s)).toEqual(["/about", "/about", "en"]);
   });
 
+  it.each([
+    ["/de/pro-nas", "another locale's path of a page", "/plurals", "en"],
+    ["/uk/about", "the key's path of a page that has its own", "/plurals", "en"],
+    ["/uk/pro-nas", "the page's own path, a switch link", "/pro-nas", "uk"],
+  ])("never, on %s, %s → %s", async (link, _name, final, locale) => {
+    setPathnames(
+      { "/about": { uk: "/pro-nas" } },
+      { unprefixed: LOCALES, names: [["about___uk", ["about", "/about", "uk"]]] },
+    );
+    const s = await stand("/home", {
+      lib,
+      prefix: "never",
+      before: [rulesFirst(rules({ [link]: "/plurals" })) as unknown as Mw],
+    });
+    s.router.addRoute({ path: "/pro-nas", name: "about___uk", component: Stub });
+
+    await s.router.push(link);
+    await idle();
+
+    expect([...at(s), cookie()]).toEqual([final, final, locale, locale]);
+  });
+
   it("on a path of the default locale of another domain → the rule's own target", async () => {
     const domain = (name: string, locale: string) => ({
       domain: name,
