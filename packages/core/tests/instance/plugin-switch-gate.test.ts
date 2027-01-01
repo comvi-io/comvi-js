@@ -1,22 +1,26 @@
 /**
- * `core(i18n).g`, the mark a binding's first-paint gate reads: `1` while a switch a plugin's
+ * `core(i18n).g`, the mark a binding's first-paint gate reads, here as the gate does (set or not:
+ * its value also tells a hold whether the switch has decided): `1` while a switch a plugin's
  * `setup` started still has loads in flight from the creation, `0` once they settle — landed,
  * failed, aborted, or the instance destroyed.
  */
 import { describe, expect, it } from "vitest";
-import { createI18n, type I18nOptions, type Plugin } from "../../src/instance";
+import { createI18n, type I18n, type I18nOptions, type Plugin } from "../../src/instance";
 import { core } from "../../src/internal";
 import { flush, manualLoader } from "./helpers";
 
 /** A plugin that switches the locale in its `setup`, as `detect()` does. */
 const switchTo = (l: string): Plugin => ({ name: "switch", setup: (i) => void i.setLocale(l) });
 
+/** The mark as a gate reads it. */
+const mark = (i: I18n) => +!!core(i).g;
+
 /** An instance on `en` (its own fallback) and every publish as `locale:mark`. */
 const watched = (o: Partial<I18nOptions>) => {
   const i18n = createI18n({ locale: "en", fallbackLocale: "en", ...o } as I18nOptions);
   const seen: string[] = [];
-  i18n.on(() => seen.push(`${i18n.locale}:${core(i18n).g}`));
-  return { i18n, seen, g: () => core(i18n).g };
+  i18n.on(() => seen.push(`${i18n.locale}:${mark(i18n)}`));
+  return { i18n, seen, g: () => mark(i18n) };
 };
 
 describe("the plugin-switch mark of the binding seam", () => {
@@ -30,7 +34,7 @@ describe("the plugin-switch mark of the binding seam", () => {
     });
     let calls = 0;
     i18n.on(() => calls++);
-    expect(core(i18n).g).toBe(1);
+    expect(mark(i18n)).toBe(1);
     i18n.destroy();
     const rev = i18n.rev();
     await flush();

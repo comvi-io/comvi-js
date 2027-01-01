@@ -125,7 +125,7 @@ export const I18nProvider = (p: I18nProviderProps): SolidElement => {
   const open = isServer || sharedConfig.context;
   const busy = slice(() => {
     const v = s();
-    return !open && (x.g || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
+    return !open && (x.g > 0 || v.ld.some((k) => !x.r(v, k.split("\0")[1]!)));
   });
   return createComponent(C.Provider, {
     value: [i, s, slice(() => s().locale), slice(() => s().dir)],

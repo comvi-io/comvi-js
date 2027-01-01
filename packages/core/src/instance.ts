@@ -278,11 +278,12 @@ export interface Core {
    * A consumer holds namespace `ns`: it joins the active set and what the displayed
    * locale's chain lacks of it loads, WITHOUT asking its failed loads again — a binding holding
    * on every mount must not turn one failure into a refetch per mount (`load()` is the explicit
-   * retry). While `g` is 1 it loads for the locale the instance is going to instead: the
-   * `locale` option is what the instance is leaving, and loads only if that switch fails (the
-   * switch's recovery), as a fallback or as a parent of the target (`en` of `en-GB`). Counted before anything publishes. Returns the release (a second call of it does
-   * nothing): at no consumer left the namespace leaves the active set (the next `setLocale()`
-   * does not load it); nothing is aborted or evicted.
+   * retry). Until a switch a plugin's `setup` started decides, it loads for the locale the
+   * instance is going to instead: the `locale` option is what the instance is leaving, and loads
+   * only if that switch fails (the switch's recovery), as a fallback or as a parent of the target
+   * (`en` of `en-GB`). Counted before anything publishes. Returns the release (a second call of
+   * it does nothing): at no consumer left the namespace leaves the active set (the next
+   * `setLocale()` does not load it); nothing is aborted or evicted.
    */
   h(ns: string): () => void;
   /**
@@ -297,13 +298,15 @@ export interface Core {
    */
   r(state: State, ns: string): number;
   /**
-   * `1` while a switch a plugin's `setup` started (`detect()`) has loads in flight from the
+   * Above `0` while a switch a plugin's `setup` started (`detect()`) has loads in flight from the
    * creation: a binding's first-paint gate (`loading`, `suspense`) stays closed meanwhile, so the
    * catalog of the locale on screen (often the target's fallback, landing first) does not open
    * it. `0` from the publish that follows the settling of those loads, landed, failed or aborted
-   * by a newer `setLocale()`: the switch has decided by then. In both builds.
+   * by a newer `setLocale()`: the switch has decided by then. Above `1` only until the switch
+   * decides, which may be earlier (another plugin's prefetch still loads): what a hold (`h`)
+   * reads. In both builds.
    */
-  g: 0 | 1;
+  g: number;
   /**
    * A slot a server payload hands over after creation (a binding's handover):
    * it fully replaces the instance's slot, every time. A catalog BECOMES the slot (a key the
@@ -1035,6 +1038,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         // until nothing is left to load).
         const ps = ensure(l, ns);
         if (ps.length) return Promise.all(ps).then(go);
+        // Decided, landed or failed: a hold loads for the locale on screen again (`Core.g`).
+        c.g &= 1;
         // Partial failure switches: a namespace is missing only when the target
         // itself failed AND no catalog of its own chain (`de-AT` → `de`) is in place. The
         // locale kept on screen gets back what this switch's start aborted. Stale after that
@@ -1144,15 +1149,15 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     b: bad,
     h: (n, a = 1) => {
       if (__DEV__) dec.delete(n);
-      // While a plugin's switch loads (`g`), `S.locale` is the option the instance is leaving:
+      // Until a plugin's switch decides (`g`), `S.locale` is the option the instance is leaving:
       // its catalog would be a wasted download.
-      void use(n, 0, 1, c.g ? to : S.locale);
+      void use(n, 0, 1, c.g > 1 ? to : S.locale);
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
     },
     w: coming,
     r: usable,
-    g: 0,
+    g: 3,
     f: (l, n, m, k = l + K + n) => {
       if (dead || !valid(l)) return;
       // A load of the pair in flight: the server's state wins, its late answer is aborted.
@@ -1210,13 +1215,14 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
     }
   // A plugin may have switched the locale already, which loaded what that needs; without a
   // loader nothing can start.
-  if (!seq && load) ensure(S.locale, act());
-  else if (fl.size) {
+  if (!seq) {
+    c.g = 0;
+    if (load) ensure(S.locale, act());
+  } else if (fl.size) {
     // That switch still loading holds the first paint (`Core.g`) until its loads settle (it
     // decides before `ready` resolves): one more publish then tells the gate. A destroyed
     // instance only clears it, so a provider given it later renders its children.
-    c.g = 1;
     void i18n.ready.then(() => ((c.g = 0), dead || pub()));
-  }
+  } else c.g = 0;
   return i18n;
 };

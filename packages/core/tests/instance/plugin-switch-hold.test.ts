@@ -117,7 +117,56 @@ describe("a hold while a plugin's switch is loading", () => {
   });
 });
 
+describe("a hold while another plugin's prefetch outlives the plugin's switch", () => {
+  const prefetch: Plugin = { name: "prefetch", setup: (i) => void i.load("help") };
+
+  it("which failed → loads for the locale on screen, not for the app's next target", async () => {
+    const { l, i18n, hold } = starting({
+      fallbackLocale: "it",
+      plugins: [prefetch, switchTo("uk")],
+    });
+    await l.answer("it:default");
+    await l.fail("uk:default");
+    await l.answer("en:default");
+
+    void i18n.setLocale("de");
+    hold("shop");
+
+    expect(l.pending.has("it:help")).toBe(true);
+    expect(l.requested).toContain("en:shop");
+    expect(l.requested).not.toContain("de:shop");
+  });
+
+  it("which landed in `setup` → loads for the locale on screen, not for the app's next target", async () => {
+    const { l, i18n, hold } = starting({
+      catalogs: { default: { uk: {} } },
+      plugins: [switchTo("uk"), prefetch],
+    });
+    expect(i18n.locale).toBe("uk");
+
+    void i18n.setLocale("de");
+    hold("shop");
+
+    expect(l.requested).toContain("uk:shop");
+    expect(l.requested).not.toContain("de:shop");
+  });
+});
+
 describe("a hold while a later switch of the app is loading", () => {
+  it("made in the publish that lands the plugin's switch → loads for the locale on screen first", async () => {
+    const { l, i18n, hold } = starting();
+    let held = 0;
+    i18n.on(() => {
+      if (i18n.locale != "uk" || held++) return;
+      void i18n.setLocale("de");
+      hold("shop");
+    });
+
+    await l.answer("uk:default");
+
+    expect(l.requested).toEqual(["uk:default", "de:default", "uk:shop"]);
+  });
+
   it("loads for the locale on screen first, then for the target", async () => {
     const { l, i18n, hold } = starting();
     await l.answer("uk:default");
