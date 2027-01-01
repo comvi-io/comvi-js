@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCheckCommand } from "../src/commands/check";
 import { findKeyUsage } from "../src/core/KeyUsage";
+import { listSourceFiles } from "../src/core/SourceFiles";
 import {
   captureConsole,
   makeTempDir,
@@ -362,6 +363,28 @@ describe("comvi check --unused", () => {
       await fs.symlink(dir, join(dir, "src/loop"), "junction");
 
       expect(await listed()).toEqual([]);
+    });
+
+    it("a folder with two names, a file --exclude leaves out under one → read under the other", async () => {
+      await write("src/app.ts", `t("home"); t("nav.new");`);
+      await write("src/z-real/live.ts", `t("nav.old");`);
+      await fs.symlink(join(dir, "src/z-real"), join(dir, "src/a-link"), "junction");
+
+      expect(await listed("--exclude", "src/a-link/live.ts")).toEqual([]);
+    });
+
+    it("a folder with two names → its files are read once", async () => {
+      await write("src/shared/z-real/live.ts", `t("nav.old");`);
+      await fs.symlink(join(dir, "src/shared/z-real"), join(dir, "src/shared/a-link"), "junction");
+
+      const files = await listSourceFiles({
+        src: ["src/shared"],
+        exclude: [],
+        base: dir,
+        skip: [],
+      });
+
+      expect(files).toEqual([join(dir, "src/shared/a-link/live.ts")]);
     });
 
     it.each([

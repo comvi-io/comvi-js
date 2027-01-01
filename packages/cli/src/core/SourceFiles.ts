@@ -216,12 +216,14 @@ async function walk(
   found: string[],
   excluded: IgnoreRule[],
 ): Promise<void> {
-  const seen = new Set<string>();
+  /** The directories being read, by real path: a linked one may lead back to one of them. */
+  const open = new Set<string>();
+  /** The real paths of `found`: a file with two names is read once, by the first not left out. */
+  const known = new Set<string>();
   const enter = async (dir: string, inherited: IgnoreRule[]): Promise<void> => {
-    // A linked directory may lead back to one of its parents.
     const real = await fs.realpath(dir);
-    if (seen.has(real)) return;
-    seen.add(real);
+    if (open.has(real)) return;
+    open.add(real);
     const entries = await fs.readdir(dir, { withFileTypes: true });
     const rules = [...inherited, ...(await gitignoreOf(dir))];
     const isPackage = entries.some((entry) => entry.name === "package.json");
@@ -243,9 +245,13 @@ async function walk(
         !NEVER_READ.test(basename(path)) &&
         !isIgnored(path, false, rules) &&
         !isIgnored(path, false, excluded)
-      )
-        found.push(path);
+      ) {
+        const file = entry.isSymbolicLink() ? await fs.realpath(path) : join(real, entry.name);
+        if (!known.has(file)) found.push(path);
+        known.add(file);
+      }
     }
+    open.delete(real);
   };
   await enter(root, await inheritedRules(root, base));
 }
