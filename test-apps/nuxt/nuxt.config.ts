@@ -121,6 +121,9 @@ export default defineNuxtConfig({
     : {
         "/cached": { swr: 60 },
         "/uk/cached": { isr: 60 },
+        // comvi-e2e (19e): old URLs; the module alone would send the second to `/de/artikel/old-post`
+        "/old-plurals": { redirect: "/plurals" },
+        "/de/blog/old-post": { redirect: "/de/plurals" },
         // comvi-e2e (the `*-opts` stands): one route rendered in the browser only
         ...(OPTS
           ? {

@@ -1321,6 +1321,31 @@ test("19d: direct entry in a browser: the page after hydration, the address bar,
   expect(mismatches).toEqual([]);
 });
 
+test("19e: a `routeRules` redirect of an old URL goes to the rule's target, on a direct entry and in a client navigation", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/uk");
+  await hydrated(page);
+  for (const [url, target] of [
+    ["/old-plurals", "/plurals"],
+    ["/de/blog/old-post", "/de/plurals"],
+  ] as const) {
+    const response = await request.get(url, { maxRedirects: 0 });
+    expect([url, response.status(), response.headers().location]).toEqual([url, 307, target]);
+    await page.evaluate(
+      (to) =>
+        (
+          document.querySelector("#__nuxt") as unknown as {
+            __vue_app__: { config: { globalProperties: { $router: any } } };
+          }
+        ).__vue_app__.config.globalProperties.$router.push(to),
+      url,
+    );
+    await expect.poll(() => new URL(page.url()).pathname).toBe(target);
+  }
+});
+
 test("20: the production client build carries nothing of development or validation (fix round D1)", async () => {
   const files: string[] = [];
   const walk = (dir: string) => {
