@@ -1,7 +1,7 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { NuxtLink } from "#components";
-import { useLocaleUrl } from "../composables/useLocalePath";
+import { appendQueryAndHash, useLocaleUrl } from "../composables/useLocalePath";
 import { allowedUrl, isExternalTarget } from "../utils/locale-path";
 import { useLocale } from "../utils/locale";
 
@@ -64,9 +64,11 @@ export default defineComponent({
       // a string, or the path of a route object; a named route is a page of the app
       const path = to && (((to as { path?: string }).path ?? to) as string | Target);
       if (!path) return "";
-      if (props.external && !props.locale && typeof path === "string")
-        // NuxtLink writes the hash as it is: one without its `#` is a part of the path
-        return allowedUrl(path + ((to as { hash?: string }).hash || "")) ? to : "";
+      if (props.external && !props.locale && typeof path === "string") {
+        // One string, checked and then written: NuxtLink joins a route object by its own rules.
+        const url = appendQueryAndHash(path, to as object);
+        return allowedUrl(url) ? url : "";
+      }
       // (A locale outside `locales` has no URL: `localeUrl` gives "", never a raw prefix.)
       return localeUrl(to, props.locale, !!props.locale && props.locale !== current.value);
     });

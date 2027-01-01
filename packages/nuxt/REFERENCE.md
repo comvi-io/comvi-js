@@ -411,9 +411,9 @@ header, is the locale's code.
 `external` it does not add the locale to a path: use it for a file or another app on the same host
 (`<NuxtLinkLocale to="/file.pdf" external>`). A route by its name (`:to="{ name: 'about' }"`) and a
 link with its own `locale` are pages of your app, so they get the locale with `external` too. As with
-`<NuxtLink>`, no `external` link gets `app.baseURL`: with a base, write it in the path, or leave
-`external` out for a page of your app. A URL that is refused without `external` ("Untrusted paths")
-is refused with it too.
+`<NuxtLink>`, no `external` link gets `app.baseURL`: with a base, write it in front of a path that
+starts with `/`, or leave `external` out for a page of your app. The `hash` of a route object needs
+no `#` here. A URL that is refused without `external` ("Untrusted paths") is refused with it too.
 
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`

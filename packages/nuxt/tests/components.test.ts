@@ -170,13 +170,6 @@ describe("NuxtLinkLocale component", () => {
       expect(link.given.external).toBe(external);
     });
 
-    it("a route object with a path goes to NuxtLink as it is", async () => {
-      for (const to of ["{ path: '/file.pdf', query: { a: '1' } }", "{ path: './/file.pdf' }"]) {
-        const link = await template(`<NuxtLinkLocale :to="${to}" external />`);
-        expect(link.given.to).toEqual(new Function(`return ${to}`)());
-      }
-    });
-
     it("a route named without its path is a page of the app: localized, loaded as a document", async () => {
       // as the module names them under `always`: no record has the page's own name
       setRouterOverride(
@@ -209,11 +202,16 @@ describe("NuxtLinkLocale component", () => {
     });
 
     it.each([
-      ["{ path: 'javascript', hash: ':alert(1)' }", null],
-      ["{ path: '/', hash: '/evil.test' }", null],
       ["{ path: '/file.pdf', query: { a: '1' }, hash: '#p2' }", "/file.pdf?a=1#p2"],
-    ])("the hash of a route object is checked with its path: %s → %s", async (to, href) => {
-      expect((await template(`<NuxtLinkLocale :to="${to}" external />`)).href).toBe(href);
+      ["{ path: './/file.pdf' }", ".//file.pdf"],
+      // a hash without its `#`, which NuxtLink would write into the path
+      ["{ path: 'javascript', hash: ':alert(1)' }", "javascript#:alert(1)"],
+      ["{ path: '/', hash: '/evil.test' }", "/#/evil.test"],
+      ["{ path: '/?', hash: '/evil.test' }", "/?#/evil.test"],
+      ["{ path: 'javascript?', hash: ':alert(1)' }", "javascript?#:alert(1)"],
+    ])("a route object with a path is written as its checked URL: %s → %s", async (to, href) => {
+      const link = await template(`<NuxtLinkLocale :to="${to}" external />`);
+      expect([link.href, link.given.to]).toEqual([href, href]);
     });
 
     it.each(["'javascript:alert(1)'", "{ path: 'javascript:alert(1)' }", "' //evil.test'", "''"])(

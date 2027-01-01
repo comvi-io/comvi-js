@@ -1,9 +1,13 @@
 import { defineComponent, h } from "vue";
 
-/** Nuxt's own `resolveRouteObject`: a hash without its `#` becomes a part of the path. */
+/** Nuxt's own `resolveRouteObject`: no `?` of an empty query, and the hash as it is written. */
 const hrefOf = (to: { path?: string; query?: Record<string, string>; hash?: string }) => {
-  const query = new URLSearchParams(to.query).toString();
-  return (to.path || "/") + (query && `?${query}`) + (to.hash || "");
+  const [path = "", own = ""] = (to.path || "/").split("?");
+  const query = new URLSearchParams([
+    ...new URLSearchParams(own),
+    ...new URLSearchParams(to.query),
+  ]).toString();
+  return path + (query && `?${query}`) + (to.hash || "");
 };
 
 export const NuxtLink = defineComponent({
