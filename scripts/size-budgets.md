@@ -3924,3 +3924,14 @@ navigation give 48 B more. No other budget, ceiling or cap changed.
 | Row                     | Min / min+gz    | Budget = ceiling |
 | ----------------------- | --------------- | ---------------- |
 | `fw-nuxt-client-params` | 38,321 / 16,252 | 17,015           |
+
+## 2027-01-01: static sites and `ssr: false`, the `fw-nuxt-module` ceiling raised (owner), Node v24.22.1
+
+A site from `nuxt generate` and an app with `ssr: false` now open `/` in the visitor's language, and a
+static site answers the old addresses of translated pages. The build-time module writes those pages
+and scripts, so it grows by 2,711 B. `fw-nuxt-module` is Node tooling, never shipped to a browser.
+The owner approved 41,656 B, 4.6 % over the measured size. No other budget, ceiling or cap changed.
+
+| Row              | Baseline | Measured | Budget before | Budget |
+| ---------------- | -------: | -------: | ------------: | -----: |
+| `fw-nuxt-module` |   37,106 |   39,817 |        37,849 | 41,656 |
