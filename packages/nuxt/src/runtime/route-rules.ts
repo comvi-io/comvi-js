@@ -13,8 +13,8 @@ type Middleware = (to: never, from: never) => unknown;
  * locale's under `never`) is left to the module's middleware, which reads the choice there and
  * records it. No such link is an address with no page of that locale behind it, one where only
  * another rule answers (Nuxt's record for it, marked `comviStub` by the module), one whose rest
- * names a locale again, and one of a locale whose URLs are on another domain. On a server Nitro
- * has answered the rule.
+ * names a locale again, and one of a locale whose URLs are on another domain. Under
+ * `prefix-and-default` the link's own path is the page. On a server Nitro has answered the rule.
  */
 export const rulesFirst =
   (rules: Middleware) =>
@@ -24,16 +24,16 @@ export const rulesFirst =
     const { locale, rest } = splitLocalePrefix(to.path, routing.locales, routing.localePrefixes);
     const router = useRouter();
     const dest = locale && routing.destOf ? routing.destOf(locale, 0) : undefined;
+    const use = locale && !(dest && dest.o) ? prefixAt(routing, locale, dest) : 1;
     if (
       locale &&
-      !(dest && dest.o) &&
-      prefixAt(routing, locale, dest) !== 1 &&
-      !splitLocalePrefix(rest, routing.locales, routing.localePrefixes).locale &&
+      use !== 1 &&
+      (use === 2 || !splitLocalePrefix(rest, routing.locales, routing.localePrefixes).locale) &&
       // (`t`: outside i18n, or switched off in the locale)
       !pageOf(rest, locale, locale)?.t &&
       // Nuxt's router of an app without pages has no records at all.
       (!router.getRoutes().length ||
-        router.resolve(rest).matched.some(({ meta }) => !meta.comviStub))
+        router.resolve(use === 2 ? to.path : rest).matched.some(({ meta }) => !meta.comviStub))
     )
       return;
     const nuxtApp = useNuxtApp();

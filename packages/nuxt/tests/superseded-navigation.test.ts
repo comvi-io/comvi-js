@@ -1598,6 +1598,38 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     expect([...at(s), cookie()]).toEqual(["/en/about", "/en/about", "en", "en"]);
   });
 
+  it.each([
+    ["whose path names a locale again", "/en/de/help", "/en/:section/help", []],
+    [
+      "where a rule answers the path without the prefix",
+      "/en/blog/old",
+      "/en/blog/:slug",
+      ["/blog/old"],
+    ],
+  ] as const)(
+    "prefix-and-default, a page %s → the switch is recorded",
+    async (_name, link, page, stubs) => {
+      const nuxt = ((to: RouteLocationNormalized) =>
+        to.path.startsWith("/en/") ? "/" : undefined) as never;
+      const s = await stand("/uk/home", {
+        lib,
+        prefix: "prefix-and-default",
+        before: [rulesFirst(nuxt) as unknown as Mw],
+        page: () => [nuxt],
+      });
+      s.router.addRoute({ path: page, component: Stub });
+      for (const path of stubs)
+        s.router.addRoute({ path, component: Stub, meta: { comviStub: true } } as never);
+      await s.i18n.setLocale("uk");
+      setMockCookie("comvi_locale", "uk");
+
+      await s.router.push(link);
+      await idle();
+
+      expect([...at(s), cookie()]).toEqual(["/", "/", "en", "en"]);
+    },
+  );
+
   it("then a newer navigation while the app's middleware holds the redirected one → the newer one stays", async () => {
     const slow = gate();
     const s = await stand("/en/home", {
