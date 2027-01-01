@@ -31,7 +31,8 @@ a missing key for text that is still on its way.
 - A remount after a failed load asks for nothing: the failed pair stays failed until `load(ns)` or
   a switch to its locale.
 - **Active set** = the `namespaces` option (for the instance's life) + every namespace with at least
-  one consumer. A hold counts a consumer and loads what the displayed locale's chain lacks; its
+  one consumer. A hold counts a consumer and loads what the displayed locale's chain lacks (during the
+  switch `detect()` starts, the detected locale's chain, see `setLocale(l)`); its
   release uncounts it, aborts nothing and evicts nothing. Several consumers share one catalog and
   one request per (locale, namespace). React holds in an effect and releases in its cleanup; Vue,
   Svelte and Solid hold at mount and release at unmount; Vue's `KeepAlive` deactivation releases
@@ -48,8 +49,10 @@ their parents: what `t()` looks in.
   the target.
 - **`isFetching`**: a load of the namespace is in flight (for any locale, a pending switch's target
   too), or the instance has a loader and a pair of the chain is neither in place nor failed (the
-  load a consumer's hold is about to make). A failed pair does not keep `isFetching` true, so no
-  catalog, no flight and a failure (or no loader) is `false`/`false`, never an endless loading state.
+  load a consumer's hold is about to make), or nothing of it is usable and a pending switch brings
+  its text: a catalog of the target's chain is in place, another namespace still loads. A failed
+  pair does not keep `isFetching` true, so no catalog, no flight and a failure (or no loader) is
+  `false`/`false`, never an endless loading state.
 - **`isLoading`** (a binding's `useI18n()` only): `!isReady && isFetching`, the placeholder branch.
 - **`isFallback`** (a binding's `useI18n()` only): for one namespace, `isReady`, but no catalog of
   the locale's own chain (the locale and its parents) is in place, so the text is a fallback
@@ -79,8 +82,11 @@ stays on the namespace `t` reads; the scope adds no hold and no load. React's fi
 
 **Server-render wait.** A Vue or Solid server render of a no-argument `useI18n()` waits while its
 scope is loading (`default` or a namespace of the `namespaces` option), so the server HTML has the
-text the browser hydrates to. React and Svelte cannot wait inside a server render: the route loads
-first.
+text the browser hydrates to. Once it waits, it also waits for a pending switch (`detect()` or
+`setLocale()`) to land or fail, so its HTML is in the locale `handover()` names. A component with its
+text in place and nothing of its scope loading does not wait: it renders in the locale of that
+moment, also while a switch is pending. A load of another namespace that is not part of the switch
+holds nothing. React and Svelte cannot wait inside a server render: the route loads first.
 
 ### `missing_key`
 
@@ -117,7 +123,11 @@ failed or aborted ones too, and says nothing about a namespace's catalog.
   `l`'s own chain in place (`de-AT` or `de`); otherwise it switches. It never rejects for a failed
   load.
 - After the switch applies, what the new active set lacks for `l` loads (not awaited): a consumer
-  that mounted while the switch was pending ends with `l`'s catalog. A switch that fails loads
+  that mounted while the switch was pending ends with `l`'s catalog. During
+  the switch a plugin's `setup` started (`detect()`), a hold loads for the locale the instance is
+  going to, not for the `locale` option it is leaving. Known limit: once the loads in flight at
+  creation settle with no switch decided (a `setLocale()` overtook it, or a `load(ns)` retried a
+  failed catalog of it), a hold loads for the locale on screen again. A switch that fails loads
   again what the active set lacks for the locale kept on screen.
 
 ### Development diagnostics

@@ -4,7 +4,7 @@
  * the runtime template, the case transport through `pages:routerOptions` (probe #3), and an
  * app without a map keeping lot A's generator.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +93,72 @@ beforeEach(() => {
   pagesHook = undefined;
   updateTemplates.mockReset();
   extendPagesHandler = undefined;
+});
+
+describe("what the module adds to a static site (`static-site.ts`)", () => {
+  const hooksOf = async (nuxtOptions: object, options = {}) => {
+    const { nuxt, hooks } = nuxtStub();
+    Object.assign((nuxt as { options: object }).options, nuxtOptions);
+    await setup(options, nuxt);
+    hooks.get("modules:done")!();
+    return hooks;
+  };
+
+  it("a build → reads Nitro's prerender; a dev server, `ssr: false` → nothing", async () => {
+    expect((await hooksOf({})).has("nitro:init")).toBe(true);
+    expect((await hooksOf({ dev: true })).has("nitro:init")).toBe(false);
+    expect((await hooksOf({ ssr: false })).has("nitro:init")).toBe(false);
+  });
+
+  it("`ssr: false` → a Nitro plugin with the script; not in hash mode, with detection off or with `domains`", async () => {
+    const plugin = async (nuxtOptions: object, options = {}) => {
+      templates.clear();
+      await hooksOf({ ssr: false, ...nuxtOptions }, options);
+      return templates.get("comvi/first-visit.mjs")?.();
+    };
+
+    const code = (await plugin({}))!;
+    const html = { bodyAppend: ["<script>config</script>"] };
+    const source = code.replace("export default", "return");
+    new Function(source)()({ hooks: { hook: (_: string, fn: (h: object) => void) => fn(html) } });
+    expect(html.bodyAppend).toHaveLength(2);
+    expect(html.bodyAppend[1]).toMatch(/^<script>.*history\.replaceState.*<\/script>$/s);
+    expect(code).toContain("; Secure");
+    // over plain HTTP a dev server's cookie is not `Secure`
+    expect(await plugin({ dev: true })).not.toContain("; Secure");
+    expect(await plugin({ router: { options: { hashMode: true } } })).toBeUndefined();
+    expect(await plugin({}, { localeDetection: false })).toBeUndefined();
+    expect(
+      await plugin(
+        {},
+        { domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }] },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("`ssr: false` with `pathnames` → the script knows the pages a locale does not have", async () => {
+    const hooks = await hooksOf({ ssr: false }, { pathnames: { "/about": { de: false } } });
+    const code = templates.get("comvi/first-visit.mjs")!();
+    hooks.get("pages:extend")!([
+      { name: "about", path: "/about", file: "/app/pages/about.vue" },
+    ] as NuxtPage[]);
+
+    expect(await code).toContain(JSON.stringify('[["about"],0,["de"]]').slice(1, -1));
+  });
+
+  it("a server build → none of Nitro's hooks", async () => {
+    const hook = vi.fn();
+    const init = (await hooksOf({})).get("nitro:init")!;
+    init({ options: { static: false }, hooks: { hook } });
+    expect(hook).not.toHaveBeenCalled();
+    init({ options: { static: true, output: { publicDir: "/x" } }, hooks: { hook } });
+    expect(hook.mock.calls.map(([name]) => name)).toEqual([
+      "prerender:routes",
+      "prerender:route",
+      "prerender:generate",
+      "prerender:done",
+    ]);
+  });
 });
 
 describe("build-time validation of comvi.pathnames", () => {
@@ -365,5 +431,101 @@ describe("case-sensitive map records on Nuxt ≥ 3.10 (pages:routerOptions, prob
       ["x", false],
     ]);
     expect(routes[1].children[0].sensitive).toBe(true);
+  });
+});
+
+describe("the redirects of `routeRules` in the browser", () => {
+  const NUXT = "/nuxt/app/middleware/route-rules";
+  /** The global middleware after `app:resolve`, as Nuxt fires the hooks. */
+  async function middlewareOf(
+    routeRules: Record<string, unknown> | undefined,
+    options = {},
+    nitro = true,
+    experimental = {},
+  ) {
+    const buildDir = mkdtempSync(join(HERE, ".tmp-rules-"));
+    dirs.push(buildDir);
+    const { nuxt, hooks } = nuxtStub(buildDir);
+    Object.assign((nuxt as { options: object }).options, { experimental });
+    await setup(options, nuxt);
+    const middleware = [
+      { name: "validate", path: "/nuxt/validate", global: true },
+      { name: "app", path: "/app/middleware/app.global.ts", global: true },
+      { name: "comvi", path: "/comvi/i18n.global", global: true },
+      { name: "manifest-route-rule", path: NUXT, global: true },
+    ];
+    hooks.get("modules:done")!();
+    const app = nuxt as { options: { routeRules?: object }; _nitro?: object };
+    if (nitro) app._nitro = { options: { routeRules } };
+    else app.options.routeRules = routeRules;
+    hooks.get("ready")!();
+    hooks.get("app:resolve")!({ middleware });
+    return { middleware, buildDir };
+  }
+
+  it("an app with a redirect → Nuxt's middleware also runs right after the module's first one", async () => {
+    const { middleware } = await middlewareOf({ "/old": { redirect: { to: "/new" } } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "comvi-route-rules",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
+  });
+
+  it("the added middleware is Nuxt's own, through the module's check", async () => {
+    const { buildDir } = await middlewareOf({ "/old": { redirect: "/new" } });
+
+    expect(readFileSync(join(buildDir, "comvi/route-rules.mjs"), "utf8")).toBe(
+      `import rules from "${NUXT}";\n` +
+        `import { rulesFirst } from "/resolved/./runtime/route-rules";\n` +
+        `export default rulesFirst(rules);\n`,
+    );
+  });
+
+  it("a server builder without Nitro → the rules of the Nuxt config, or none", async () => {
+    const names = async (rules: Record<string, unknown> | undefined) =>
+      (await middlewareOf(rules, {}, false)).middleware.map(({ name }) => name);
+
+    expect(await names({ "/old": { redirect: "/new" } })).toContain("comvi-route-rules");
+    expect(await names(undefined)).not.toContain("comvi-route-rules");
+  });
+
+  it("`experimental.inlineRouteRules`, whose rules Nuxt reads from the pages later → the same", async () => {
+    const { middleware } = await middlewareOf({}, {}, true, { inlineRouteRules: true });
+
+    expect(middleware.map(({ name }) => name)).toContain("comvi-route-rules");
+  });
+
+  it("Nuxt's record for a redirect is marked, a page of the app is not", async () => {
+    const { nuxt, hooks } = nuxtStub();
+    await setup({}, nuxt);
+    hooks.get("modules:done")!();
+    const file = "/nuxt/dist/pages/runtime/component-stub.js";
+    const pages = [
+      { path: "/old", file, _sync: true },
+      { path: "/about", file: "/app/about.vue" },
+    ];
+    hooks.get("pages:extend")!(pages);
+
+    expect(pages).toEqual([
+      { path: "/old", file, _sync: true, meta: { comviStub: true } },
+      { path: "/about", file: "/app/about.vue" },
+    ]);
+  });
+
+  it("an app without a redirect → its middleware as before", async () => {
+    const { middleware } = await middlewareOf({ "/cached": { swr: 60 } });
+
+    expect(middleware.map(({ name }) => name)).toEqual([
+      "comvi-start",
+      "validate",
+      "app",
+      "comvi",
+      "manifest-route-rule",
+    ]);
   });
 });

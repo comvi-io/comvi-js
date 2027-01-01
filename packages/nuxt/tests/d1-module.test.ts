@@ -836,6 +836,21 @@ describe("domain_shared_render: one rule, no guessing", () => {
     expect(error?.message).toContain("defineCachedEventHandler");
   });
 
+  it.each([
+    ["with a map", { pathnames: { "/about": { de: "/ueber" } } }],
+    ["without a map", {}],
+  ])("%s: Nuxt's record for a redirect under /api is no page, /api/** stands", async (_, o) => {
+    const stub = {
+      _sync: true,
+      path: "/api/old",
+      file: "/app/node_modules/nuxt/dist/pages/runtime/component-stub.js",
+    } as NuxtPage;
+    const error = await build([page("/"), page("/about")], { "/api/**": { swr: 60 } }, [], o, [
+      stub,
+    ]);
+    expect(error).toBeUndefined();
+  });
+
   it("pages switched off: no rule shares a render", async () => {
     const error = await build([], { "/api/**": { swr: 60 } }, [], {}, undefined, {
       pages: false,
