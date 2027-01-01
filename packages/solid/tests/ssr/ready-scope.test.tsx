@@ -8,7 +8,7 @@ import { hydrate } from "solid-js/web";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createI18n, handover } from "../../src";
 import { make, manualLoader, tick } from "../helpers";
-import { Global, Page } from "./app";
+import { Account, Global, Page } from "./app";
 
 let server: typeof import("./render.server");
 beforeAll(async () => {
@@ -130,4 +130,56 @@ it("a server render's wait follows a switch to the new locale and leaves no list
   expect(await page).toBe('<p data-hk="00000000">Laden</p>');
   expect(live.size).toBe(0);
   i18n.destroy();
+});
+
+it("a plugin's switch in the browser already loads a namespace the server failed → the server's branch, no mismatch; then loading", async () => {
+  const OPTS = {
+    locale: "en",
+    fallbackLocale: "en",
+    timeZone: "UTC",
+    namespaces: ["default", "account"],
+  };
+  const s = createI18n({
+    ...OPTS,
+    onError() {},
+    loader: async (_l, n) => {
+      if (n == "account") throw new Error("down");
+      return {};
+    },
+  });
+  await s.ready;
+  const html = await server.page(s, "account");
+  const payload = JSON.parse(JSON.stringify(handover(s)));
+  const l = manualLoader();
+  const { i18n } = make({
+    ...OPTS,
+    loader: l.load,
+    plugins: [{ name: "switch", setup: (i) => void i.setLocale("fr") }],
+    ...payload,
+  });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  container.innerHTML = html;
+  const [p] = container.getElementsByTagName("p");
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  const dispose = hydrate(
+    () => (
+      <Page i18n={i18n}>
+        <Account />
+      </Page>
+    ),
+    container,
+  );
+  await tick();
+  const errors = err.mock.calls.map((c) => String(c[0]));
+  err.mockRestore();
+  expect(container.getElementsByTagName("p")[0]).toBe(p);
+  const pending = container.textContent;
+  await l.answer("fr:account", { title: "Compte" });
+  await l.answer("fr:default");
+  await tick();
+
+  expect(html).toContain("unavailable");
+  expect([errors, pending, container.textContent]).toEqual([[], "loading", "Compte"]);
+  dispose();
 });

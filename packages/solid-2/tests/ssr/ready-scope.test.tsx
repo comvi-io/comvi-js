@@ -8,7 +8,7 @@ import { hydrate } from "@solidjs/web";
 import { beforeAll, expect, it } from "vitest";
 import { createI18n, handover } from "../../src";
 import { make, manualLoader, markup, received, tick } from "../helpers";
-import { Global, Page } from "./app";
+import { Account, Global, Page } from "./app";
 
 let server: typeof import("./render.server");
 beforeAll(async () => {
@@ -104,4 +104,49 @@ it("a render waiting on a load that a switch replaces follows the new one, and l
   expect([markup(await page), live.size]).toEqual(["<p>Laden</p>", 0]);
   expect(handover(i18n).catalogs.shop).toEqual({ de: { title: "Laden" } });
   i18n.destroy();
+});
+
+it("a plugin's switch in the browser already loads a namespace the server failed → the server's branch, no mismatch; then loading", async () => {
+  const OPTS = {
+    locale: "en",
+    fallbackLocale: "en",
+    timeZone: "UTC",
+    namespaces: ["default", "account"],
+  };
+  const s = createI18n({
+    ...OPTS,
+    onError() {},
+    loader: async (_l, n) => {
+      if (n == "account") throw new Error("down");
+      return {};
+    },
+  });
+  await s.ready;
+  const html = await server.page(s, "account");
+  const payload = JSON.parse(JSON.stringify(handover(s)));
+  const l = manualLoader();
+  const { i18n } = make({
+    ...OPTS,
+    loader: l.load,
+    plugins: [{ name: "switch", setup: (i) => void i.setLocale("fr") }],
+    ...payload,
+  });
+  const { container, complaints } = received(html);
+  const dispose = hydrate(
+    () => (
+      <Page i18n={i18n}>
+        <Account />
+      </Page>
+    ),
+    container,
+  );
+  await tick();
+  const pending = container.textContent;
+  await l.answer("fr:account", { title: "Compte" });
+  await l.answer("fr:default");
+  await tick();
+
+  expect(html).toContain("unavailable");
+  expect([complaints, pending, container.textContent]).toEqual([[], "loading", "Compte"]);
+  dispose();
 });

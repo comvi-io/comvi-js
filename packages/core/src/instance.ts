@@ -534,6 +534,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   /** The marking hook; every state built from now on carries it. */
   let mf: Mark | null | undefined;
   let S: State;
+  /**
+   * The instance was made from a server's payload (`handover()`) and nothing held a namespace yet:
+   * what renders is the hydration, which must show what the server did. The first hold (`useI18n()`
+   * takes it at its component's mount) ends it in `use()`, in its one publish.
+   */
+  let hy: unknown = o.serverNow != null;
 
   const err = (
     code: I18nError["code"],
@@ -696,15 +702,9 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
 
   /**
    * Nothing of `n` is usable in the published state `s`, but a catalog of the locale a pending
-   * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`),
-   * nor for a namespace `handover()` gave a `null` for the locale on screen until something of it
-   * changes: a hydration renders what the server did.
+   * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`).
    */
-  const near = (s: State, n: string) =>
-    !s.x &&
-    (s.c[n] != c0[n] || cats[n]?.[s.locale] !== null) &&
-    !usable(s, n) &&
-    usable(s, n, chain(to));
+  const near = (s: State, n: string) => !s.x && !usable(s, n) && usable(s, n, chain(to));
 
   /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
@@ -715,15 +715,25 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * an endless loading state; so is a pair a render-local state carries as a server's `null`
    * (`x`, `view()`), even with a load of it in flight (the commit's `Core.f` aborts that load).
    * Or nothing of `n` loads and its text comes with the pending switch (`near`).
+   * While a hydration renders (`hy`) neither a load in flight nor that switch counts: a plugin
+   * (`detect()`) started them here, and the server showed only what its payload tells, a pair
+   * that is neither in it nor failed (`null`). `f` (a read outside a component: nothing holds, so
+   * nothing may ever end `hy`) is a load in flight only, always the live one.
    */
   const coming = (s: State, n: string, f?: unknown): unknown =>
-    s.ld.some((x) => x.endsWith(K + n) && !s.x?.includes(x)) ||
+    ((f || !hy) &&
+      (s.ld.some((x) => x.endsWith(K + n) && !s.x?.includes(x)) || (!f && near(s, n)))) ||
     (!f &&
-      (near(s, n) ||
-        (load &&
-          chain(s.locale).some(
-            (x) => !s.c[n]?.[x[0]] && !bad.has(x[0] + K + n) && !s.x?.includes(x[0] + K + n),
-          ))));
+      load &&
+      chain(s.locale).some(
+        ([k]) =>
+          !(
+            s.c[n]?.[k] ||
+            bad.has(k + K + n) ||
+            (hy && cats[n]?.[k] === null) ||
+            s.x?.includes(k + K + n)
+          ),
+      ));
 
   /**
    * A catalog of namespace `n` is in place for a pair of `q` (a chain, or its head) and every
@@ -1009,11 +1019,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * call (a switch meanwhile changes nothing). `n` is needed from now on (`handover()` hands it over);
    * the first time, in the one publish of `ensure()`. `y`: a consumer's hold, counted BEFORE
    * anything publishes — a subscriber that switches the locale in that publish sees `n` in
-   * the active set.
+   * the active set. The first hold also ends the hydration (`hy`): what loads is told from then on.
    */
   const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
-    const g = !(n in cnt);
+    const g = !(n in cnt) || (y && hy && fl.size);
     cnt[n] = (cnt[n] | 0) + y;
+    if (y) hy = 0;
     return dead
       ? R
       : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));
