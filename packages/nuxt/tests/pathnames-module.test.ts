@@ -95,6 +95,72 @@ beforeEach(() => {
   extendPagesHandler = undefined;
 });
 
+describe("what the module adds to a static site (`static-site.ts`)", () => {
+  const hooksOf = async (nuxtOptions: object, options = {}) => {
+    const { nuxt, hooks } = nuxtStub();
+    Object.assign((nuxt as { options: object }).options, nuxtOptions);
+    await setup(options, nuxt);
+    hooks.get("modules:done")!();
+    return hooks;
+  };
+
+  it("a build → reads Nitro's prerender; a dev server, `ssr: false` → nothing", async () => {
+    expect((await hooksOf({})).has("nitro:init")).toBe(true);
+    expect((await hooksOf({ dev: true })).has("nitro:init")).toBe(false);
+    expect((await hooksOf({ ssr: false })).has("nitro:init")).toBe(false);
+  });
+
+  it("`ssr: false` → a Nitro plugin with the script; not in hash mode, with detection off or with `domains`", async () => {
+    const plugin = async (nuxtOptions: object, options = {}) => {
+      templates.clear();
+      await hooksOf({ ssr: false, ...nuxtOptions }, options);
+      return templates.get("comvi/first-visit.mjs")?.();
+    };
+
+    const code = (await plugin({}))!;
+    const html = { bodyAppend: ["<script>config</script>"] };
+    const source = code.replace("export default", "return");
+    new Function(source)()({ hooks: { hook: (_: string, fn: (h: object) => void) => fn(html) } });
+    expect(html.bodyAppend).toHaveLength(2);
+    expect(html.bodyAppend[1]).toMatch(/^<script>.*history\.replaceState.*<\/script>$/s);
+    expect(code).toContain("; Secure");
+    // over plain HTTP a dev server's cookie is not `Secure`
+    expect(await plugin({ dev: true })).not.toContain("; Secure");
+    expect(await plugin({ router: { options: { hashMode: true } } })).toBeUndefined();
+    expect(await plugin({}, { localeDetection: false })).toBeUndefined();
+    expect(
+      await plugin(
+        {},
+        { domains: [{ domain: "a.test", defaultLocale: "en", locales: ["en", "de"] }] },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("`ssr: false` with `pathnames` → the script knows the pages a locale does not have", async () => {
+    const hooks = await hooksOf({ ssr: false }, { pathnames: { "/about": { de: false } } });
+    const code = templates.get("comvi/first-visit.mjs")!();
+    hooks.get("pages:extend")!([
+      { name: "about", path: "/about", file: "/app/pages/about.vue" },
+    ] as NuxtPage[]);
+
+    expect(await code).toContain(JSON.stringify('[["about"],0,["de"]]').slice(1, -1));
+  });
+
+  it("a server build → none of Nitro's hooks", async () => {
+    const hook = vi.fn();
+    const init = (await hooksOf({})).get("nitro:init")!;
+    init({ options: { static: false }, hooks: { hook } });
+    expect(hook).not.toHaveBeenCalled();
+    init({ options: { static: true, output: { publicDir: "/x" } }, hooks: { hook } });
+    expect(hook.mock.calls.map(([name]) => name)).toEqual([
+      "prerender:routes",
+      "prerender:route",
+      "prerender:generate",
+      "prerender:done",
+    ]);
+  });
+});
+
 describe("build-time validation of comvi.pathnames", () => {
   it("validates with the Nuxt grammar: [[name]] is accepted, [[...name]] is not", async () => {
     await expect(

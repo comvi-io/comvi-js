@@ -24,6 +24,7 @@ import type {
   LocaleObject,
 } from "./types";
 import { detectionTemplate } from "./locale-options";
+import { shellScript, staticSite, type StaticNitro } from "./static-site";
 import { setupTypes } from "./typegen";
 import { catalogDir, catalogsSource, isWithin, scanCatalogs } from "./catalogs";
 import {
@@ -613,6 +614,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       });
     let pagesSeen = false;
     let unresolved = () => false;
+    /** For a template that needs the pages. */
+    const pagesResolved = async () => {
+      if (unresolved())
+        throw new Error(
+          "[@comvi/nuxt] `comvi.pathnames`: Nuxt resolved no pages before generating its templates (`pages:resolved` did not run). Please report this with your Nuxt version.",
+        );
+      await known;
+    };
     const pagesDone = () => {
       pagesSeen = true;
       pagesKnown();
@@ -623,11 +632,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       addTemplate({
         filename: "comvi.pathnames-data.mjs",
         getContents: async () => {
-          if (unresolved())
-            throw new Error(
-              "[@comvi/nuxt] `comvi.pathnames`: Nuxt resolved no pages before generating its templates (`pages:resolved` did not run). Please report this with your Nuxt version.",
-            );
-          await known;
+          await pagesResolved();
           return (written = dataContents());
         },
       });
@@ -807,6 +812,52 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
     // own included, and runs after theirs (Hookable runs a hook's functions in the order
     // registered).
     nuxt.hook("modules:done", () => {
+      // What only a server's middleware does otherwise (`static-site.ts`). With `domains` the
+      // host decides, and a static build stops.
+      const staticRouting = {
+        ...routing,
+        trailingSlash: options.trailingSlash,
+        localePrefixes,
+      };
+      const router = nuxt.options.router as { options?: { hashMode?: boolean } } | undefined;
+      if (domains) {
+        // nothing to add
+      } else if (nuxt.options.ssr === false) {
+        const { localeCookie } = routing;
+        const shell = {
+          ...staticRouting,
+          // as the app writes it (`runtime/utils/cookie.ts`)
+          localeCookie: localeCookie && {
+            ...localeCookie,
+            secure: localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
+          },
+        };
+        // In hash mode every page is on the root path.
+        if (shellScript(shell, pathnames) && !router?.options?.hashMode)
+          addServerPlugin(
+            addTemplate({
+              filename: "comvi/first-visit.mjs",
+              write: true,
+              getContents: async () => {
+                if (pathnames) await pagesResolved();
+                const script = shellScript(shell, pathnames && (runtimeMap ?? {}));
+                return (
+                  `export default (nitro) => nitro.hooks.hook("render:html", (html) => {\n` +
+                  `  html.bodyAppend.push(${JSON.stringify(`<script>${script}</script>`)});\n});\n`
+                );
+              },
+            }).dst,
+          );
+      } else if (!nuxt.options.dev)
+        (nuxt as unknown as { hook(name: string, fn: (nitro: StaticNitro) => void): void }).hook(
+          "nitro:init",
+          (nitro) =>
+            staticSite(nitro, {
+              routing: staticRouting,
+              unprefixed,
+              pathnames: () => runtimeMap,
+            }),
+        );
       nuxt.hook("app:resolve", (app) => {
         app.middleware.unshift({
           name: "comvi-start",
