@@ -391,14 +391,18 @@ test("cdnEnv: one variable per kind, and an unknown kind is an error", () => {
 
 // ── servers ────────────────────────────────────────────────────────────────
 
-test("devCommand: the reader's `vite dev` for SvelteKit and SolidStart, on the chosen port; no other kind", () => {
+test("devCommand: the reader's `vite dev` for SvelteKit and SolidStart, on the chosen port, `nuxt dev` for Nuxt; none for next", () => {
   const kit = devCommand("sveltekit", { dir: "/x", port: 4010 });
   assert.equal(kit.command, path.join("/x", "node_modules", ".bin", "vite"));
   assert.deepEqual(kit.args, ["dev", "--host", "127.0.0.1", "--port", "4010", "--strictPort"]);
   const solid = devCommand("solidstart", { dir: "/x", port: 4011 });
   assert.equal(solid.command, path.join("/x", "node_modules", ".bin", "vite"));
   assert.deepEqual(solid.args, ["dev", "--host", "127.0.0.1", "--port", "4011", "--strictPort"]);
-  assert.throws(() => devCommand("vite", { dir: "/x", port: 4012 }), /no dev command/);
+  assert.deepEqual(devCommand("vite", { dir: "/x", port: 4010 }), kit);
+  const nuxt = devCommand("nuxt", { dir: "/x", port: 4012 });
+  assert.equal(nuxt.command, path.join("/x", "node_modules", ".bin", "nuxt"));
+  assert.deepEqual(nuxt.args, ["dev", "--host", "127.0.0.1", "--port", "4012"]);
+  assert.throws(() => devCommand("next", { dir: "/x", port: 4013 }), /no dev command/);
 });
 
 test("devSsrVerdict: 200 with the Ukrainian sentence passes; a 500 or a page without it fails", () => {
@@ -592,6 +596,7 @@ test("STEPS: a column per scenario, k2/k3 beside k, g2 beside g", () => {
     "x",
     "y",
     "z",
+    "hot",
   ]);
   assert.deepEqual(CDN_CONTROL_STEPS, ["t", "t2", "u", "v", "v2"]);
   for (const step of STEPS) assert.ok(STEP_LEGEND[step], `a legend line for ${step}`);
@@ -764,6 +769,7 @@ test("allowedSkips: SSR-only steps for vite, CDN steps without --cdn, s with --c
   ]);
   assert.deepEqual([...allowedSkips({ kind: "vite", cdn: true })].sort(), [
     "f",
+    "hot",
     "i",
     "o",
     "s",
@@ -772,7 +778,7 @@ test("allowedSkips: SSR-only steps for vite, CDN steps without --cdn, s with --c
     "y",
   ]);
   // next's browser loads no catalog; a nuxt switch is a navigation (steps j2, w3).
-  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })].sort(), ["j2", "s", "w3"]);
+  assert.deepEqual([...allowedSkips({ kind: "next", cdn: true })].sort(), ["hot", "j2", "s", "w3"]);
   assert.deepEqual([...allowedSkips({ kind: "nuxt", cdn: false })].sort(), [
     "g2",
     "j2",

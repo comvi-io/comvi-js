@@ -55,6 +55,7 @@ export const STEPS = [
   "x",
   "y",
   "z",
+  "hot",
 ];
 
 /**
@@ -89,6 +90,7 @@ export const RECIPE_STEPS = [
   "h5",
   "h6",
   "dev",
+  "hot",
   "f",
 ];
 
@@ -109,6 +111,7 @@ export const RECIPE_LEGEND = {
   h5: "on the FAILED build: / → /uk with the browser's uk load failing shows the error in English; its retry button asks for uk once and renders Ukrainian",
   h6: "on the FAILED build, SvelteKit: /de → / → /de, where the server's de catalog has lost a key since the first request: the later payload replaces the browser's de catalog, so that sentence renders the en fallback, and nothing is asked (SolidStart skips: its server hands catalogs over with the first document only)",
   dev: "under the example's own `vite dev` (the binding processed by Vite, the core left external) a request for /uk answers 200 with Ukrainian text, and the server prints the core's development report of its English fallback",
+  hot: "under the example's own `vite dev`, a saved catalog is on the page in place: the new text, the same document, the counter as it was; quick saves end with the last, a removed key has no text, and a reload renders the edit",
   f: "the example's own typecheck (svelte-check, tsc)",
 };
 
@@ -154,6 +157,7 @@ export const STEP_LEGEND = {
   x: "namespace: every DOM state of the second page during en → uk → de is one whole language, `account` included; its en-only key renders en",
   y: "SSR: plain-HTTP /uk/about already carries the `account` text, then hydrates without changing it or refetching the catalog",
   z: "--cdn: CDN unreachable → the bundled `locale:account` fallback imports serve the namespace",
+  hot: "on the example's dev server, a saved catalog is on the page in place: the new text, the same document, the typed name kept; quick saves end with the last, a removed key has no text, and a reload has the edit",
 };
 
 export function parseArgs(argv) {
@@ -553,13 +557,19 @@ export function serverCommand(kind, { dir, port, host = "127.0.0.1", env = {} })
 }
 
 /**
- * How a reader starts the example's DEV server (`npm run dev`), per kind. SvelteKit and
+ * How a reader starts the example's DEV server (`npm run dev`), per kind but next. SvelteKit and
  * SolidStart: Vite processes the binding (resolved with the `development` condition) while
  * `@comvi/core` stays external (resolved without it), a pairing no built app has.
  */
 export function devCommand(kind, { dir, port, host = "127.0.0.1" }) {
-  if (kind !== "sveltekit" && kind !== "solidstart")
-    throw new Error(`no dev command for kind "${kind}"`);
+  if (kind === "nuxt") {
+    return {
+      command: path.join(dir, "node_modules", ".bin", "nuxt"),
+      args: ["dev", "--host", host, "--port", String(port)],
+      env: {},
+    };
+  }
+  if (kind !== "vite" && !isRecipe(kind)) throw new Error(`no dev command for kind "${kind}"`);
   return {
     command: path.join(dir, "node_modules", ".bin", "vite"),
     args: ["dev", "--host", host, "--port", String(port), "--strictPort"],
@@ -704,7 +714,7 @@ export function stepResults(report) {
   const out = {};
   const visit = (suite) => {
     for (const spec of suite.specs ?? []) {
-      const step = /^([a-z]\d?):/.exec(spec.title)?.[1];
+      const step = /^([a-z]\d?|hot):/.exec(spec.title)?.[1];
       if (!step) continue;
       for (const test of spec.tests ?? []) {
         const result = test.results?.[test.results.length - 1];
@@ -934,7 +944,8 @@ export function allPassed(results) {
  *     server renders.
  *   - without --cdn: k, k2, k3, g2, z and the CDN-steering steps (t, t2, u, v,
  *     v2) are about the mock CDN.
- *   - with --cdn: s is not run (the F-15 variant runs in the bundled mode).
+ *   - with --cdn: s and hot are not run (the F-15 variant and the dev server run in the bundled
+ *     mode).
  *   - sveltekit, solidstart: they read bundled catalogs only, and a `--cdn`
  *     run leaves them out instead of skipping them. solidstart skips h4: a link
  *     to the URL on screen changes no route param, so its layout does not run;
@@ -947,9 +958,10 @@ export function allowedSkips({ kind, cdn }) {
   if (kind === "vite") for (const step of ["f", "i", "o", "s", "t", "t2", "y"]) allowed.add(step);
   // next: the browser loads no catalog, the server renders them; nuxt: a switch is a
   // navigation to the locale's URL, not a setLocale() the page waits on.
-  if (kind === "next") for (const step of ["j2", "w3"]) allowed.add(step);
+  // hot: `next dev` has its own handling of a catalog edit.
+  if (kind === "next") for (const step of ["j2", "w3", "hot"]) allowed.add(step);
   if (kind === "nuxt") allowed.add("j2");
-  if (cdn) allowed.add("s");
+  if (cdn) for (const step of ["s", "hot"]) allowed.add(step);
   else for (const step of ["k", "k2", "k3", "g2", "z", ...CDN_CONTROL_STEPS]) allowed.add(step);
   return allowed;
 }

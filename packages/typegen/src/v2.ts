@@ -2,7 +2,14 @@
  * @comvi/typegen v2 — the 0.8 generator: wire schema v2, the
  * one `Catalogs` emitter, and the Node API `generate()` / `watch()` every wrapper calls.
  */
-export { generate, lockFileOf, watch, writeIfChanged } from "./v2/generate";
+export {
+  generate,
+  generateFiles,
+  lockFileOf,
+  watch,
+  watchFiles,
+  writeIfChanged,
+} from "./v2/generate";
 export type {
   From,
   GenerateMessage,

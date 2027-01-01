@@ -12,7 +12,7 @@ import { setupTypes } from "../src/typegen";
 
 vi.mock("@comvi/typegen", async (original) => {
   const real = await original<typeof import("@comvi/typegen")>();
-  return { ...real, generate: vi.fn(real.generate), watch: vi.fn(real.watch) };
+  return { ...real, generateFiles: vi.fn(real.generateFiles), watchFiles: vi.fn(real.watchFiles) };
 });
 
 type Hook = (...args: any[]) => unknown;
@@ -20,8 +20,8 @@ type Hook = (...args: any[]) => unknown;
 const roots: string[] = [];
 const closers: Array<() => unknown> = [];
 afterEach(async () => {
-  vi.mocked(typegen.generate).mockClear();
-  vi.mocked(typegen.watch).mockClear();
+  vi.mocked(typegen.generateFiles).mockClear();
+  vi.mocked(typegen.watchFiles).mockClear();
   for (const close of closers.splice(0)) await close();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -164,8 +164,8 @@ describe("comvi.types", () => {
     setupTypes(a.nuxt, { from: "./i18n/locales" }, "en");
     await a.prepare();
     await a.prepare();
-    expect(typegen.generate).toHaveBeenCalledTimes(1);
-    expect(typegen.watch).not.toHaveBeenCalled();
+    expect(typegen.generateFiles).toHaveBeenCalledTimes(1);
+    expect(typegen.watchFiles).not.toHaveBeenCalled();
 
     // The next command (a new Nuxt) on a broken catalog.
     const before = read(a.out);
@@ -267,9 +267,9 @@ describe("comvi.types", () => {
     setupTypes(a.nuxt, { from: "./i18n/locales" }, "en");
     await a.prepare();
     await a.prepare(); // Nuxt writes the types again in dev: still one watcher.
-    expect(typegen.watch).toHaveBeenCalledTimes(1);
-    expect(typegen.generate).not.toHaveBeenCalled();
-    const watcher = vi.mocked(typegen.watch).mock.results[0]!.value as typegen.Watcher;
+    expect(typegen.watchFiles).toHaveBeenCalledTimes(1);
+    expect(typegen.generateFiles).not.toHaveBeenCalled();
+    const watcher = vi.mocked(typegen.watchFiles).mock.results[0]!.value as typegen.Watcher;
     expect(read(a.out)).toContain('"hello": { "name": string | number };');
 
     write(a.root, "i18n/locales/en.json", '{ "hello": ');
