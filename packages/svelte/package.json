@@ -80,7 +80,7 @@
     "@arethetypeswrong/cli": "latest",
     "@comvi/test-utils": "workspace:*",
     "@comvi/vite-config": "workspace:*",
-    "@sveltejs/package": "^3.0.3",
+    "@sveltejs/package": "^4.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^22.20.5",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
