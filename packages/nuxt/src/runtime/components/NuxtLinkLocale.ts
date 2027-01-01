@@ -1,6 +1,5 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { useRouter } from "#app";
 import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { allowedUrl, isExternalTarget } from "../utils/locale-path";
@@ -8,7 +7,8 @@ import { useLocale } from "../utils/locale";
 
 /**
  * Prefixes the `to` prop (or `href`, NuxtLink's alias of it) with the current or specified
- * locale, following the localePrefix configuration; with `external` it is passed on as written.
+ * locale, following the localePrefix configuration. With `external` and no `locale` a path is
+ * passed on as written.
  * All other NuxtLink props are forwarded via $attrs.
  *
  * @example
@@ -37,7 +37,7 @@ export default defineComponent({
     /** NuxtLink's alias of `to`, which wins unless it is empty. */
     href: [String, Object] as PropType<Target>,
 
-    /** No page of the app (a file, another app on this host): the target is not localized. */
+    /** A document load: without `locale`, a path is a file or another app's, never localized. */
     external: Boolean,
 
     /** Defaults to the current locale. */
@@ -46,7 +46,6 @@ export default defineComponent({
 
   setup(props, { slots, attrs }) {
     const localeUrl = useLocaleUrl();
-    const router = useRouter();
     const current = useLocale();
 
     // A link to ANOTHER locale is a named switch: its URL names the locale by its prefix
@@ -61,15 +60,12 @@ export default defineComponent({
         if (props.to == null && props.href == null)
           warn("needs a `to` (or `href`): the link is inert.");
         if (props.to && props.href) warn("has both `to` and `href`: `href` is ignored.");
-        if (props.external && props.locale)
-          warn("with `external` goes to its target as written: `locale` is ignored.");
       }
-      // a string, the path of a route object, or a named route
-      const path = to && (((to as { path?: string }).path ?? to) as string | RouteLocationRaw);
+      // a string, or the path of a route object; a named route is a page of the app
+      const path = to && (((to as { path?: string }).path ?? to) as string | Target);
       if (!path) return "";
-      // NuxtLink resolves a named route: its parameters can make another origin (`//host`).
-      if (props.external)
-        return allowedUrl(typeof path === "string" ? path : router.resolve(path).href) ? to : "";
+      if (props.external && !props.locale && typeof path === "string")
+        return allowedUrl(path) ? to : "";
       // (A locale outside `locales` has no URL: `localeUrl` gives "", never a raw prefix.)
       return localeUrl(to, props.locale, !!props.locale && props.locale !== current.value);
     });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, type Component } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { resetMocks, setRouterOverride } from "./mocks/nuxt-app";
+import { mockRuntimeConfig, resetMocks, setRouterOverride, useState } from "./mocks/nuxt-app";
 
 // The link's URL is the module's own (`useLocaleUrl`, not a stand-in): a real router with the
 // clones the module makes for `products` (review R3 finding 16).
@@ -110,23 +110,23 @@ describe("NuxtLinkLocale component", () => {
     expect(await hrefOf({ href: null })).toBeNull();
   });
 
-  it.each([
-    [{ to: "/about", href: "/contact" }, "`href` is ignored"],
-    [{ to: "/about", locale: "de", external: true }, "`locale` is ignored"],
-  ])("%o → a warning in development", async (props, text) => {
-    vi.stubGlobal("__COMVI_TEST_DEV__", true);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it.each([[{ to: "/about", href: "/contact" }, "`href` is ignored"]])(
+    "%o → a warning in development",
+    async (props, text) => {
+      vi.stubGlobal("__COMVI_TEST_DEV__", true);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    await renderLink(props);
-    expect(warn.mock.calls.flat().join("\n")).toContain(text);
-    warn.mockClear();
-    vi.stubGlobal("__COMVI_TEST_DEV__", false);
-    await renderLink(props);
+      await renderLink(props);
+      expect(warn.mock.calls.flat().join("\n")).toContain(text);
+      warn.mockClear();
+      vi.stubGlobal("__COMVI_TEST_DEV__", false);
+      await renderLink(props);
 
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
-    vi.unstubAllGlobals();
-  });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+      vi.unstubAllGlobals();
+    },
+  );
 
   describe("`external`", () => {
     /** The props NuxtLink gets, and what the link renders, from a template. */
@@ -153,13 +153,16 @@ describe("NuxtLinkLocale component", () => {
     }
 
     it.each([
-      ['<NuxtLinkLocale to="/file.pdf" locale="de" external />', "/file.pdf", true],
-      ['<NuxtLinkLocale to="/file.pdf" locale="de" :external="true" />', "/file.pdf", true],
-      ['<NuxtLinkLocale href="/file.pdf" locale="de" external />', "/file.pdf", true],
+      ['<NuxtLinkLocale to="/file.pdf" external />', "/file.pdf", true],
+      ['<NuxtLinkLocale to="/file.pdf" :external="true" />', "/file.pdf", true],
+      ['<NuxtLinkLocale href="/file.pdf" external />', "/file.pdf", true],
+      // a language switch that loads the document
+      ['<NuxtLinkLocale to="/about" locale="de" external />', "/de/about", true],
       ['<NuxtLinkLocale to="/file.pdf" locale="de" :external="false" />', "/de/file.pdf", false],
       ['<NuxtLinkLocale to="/file.pdf" locale="de" />', "/de/file.pdf", false],
       ['<NuxtLinkLocale to="https://x.test/a" locale="de" />', "https://x.test/a", true],
-    ])("%s → %s", async (source, href, external) => {
+    ])("on a Ukrainian page %s → %s", async (source, href, external) => {
+      useState("i18n-locale").value = "uk";
       const link = await template(source);
 
       expect(link.href).toBe(href);
@@ -167,25 +170,42 @@ describe("NuxtLinkLocale component", () => {
       expect(link.given.external).toBe(external);
     });
 
-    it("a route object goes to NuxtLink as it is", async () => {
-      const link = await template(
-        `<NuxtLinkLocale :to="{ path: '/file.pdf', query: { a: '1' } }" locale="de" external />`,
-      );
-      expect(link.given.to).toEqual({ path: "/file.pdf", query: { a: "1" } });
-      const named = await template(`<NuxtLinkLocale :to="{ name: 'products' }" external />`);
-      expect(named.given.to).toEqual({ name: "products" });
-      // NuxtLink writes a path as it is, without the router
-      const path = await template(`<NuxtLinkLocale :to="{ path: './/file.pdf' }" external />`);
-      expect(path.given.to).toEqual({ path: ".//file.pdf" });
+    it("a route object with a path goes to NuxtLink as it is", async () => {
+      for (const to of ["{ path: '/file.pdf', query: { a: '1' } }", "{ path: './/file.pdf' }"]) {
+        const link = await template(`<NuxtLinkLocale :to="${to}" external />`);
+        expect(link.given.to).toEqual(new Function(`return ${to}`)());
+      }
     });
 
-    it("a route whose parameters make another origin stays an inert link", async () => {
+    it("a route named without its path is a page of the app: localized, loaded as a document", async () => {
+      // as the module names them under `always`: no record has the page's own name
+      setRouterOverride(
+        createRouter({
+          history: createMemoryHistory(),
+          routes: ["en", "de"].map((l) => ({
+            path: `/${l}/products`,
+            name: `products___${l}`,
+            component: {},
+          })),
+        }),
+      );
+      mockRuntimeConfig.public.comvi.localePrefix = "always";
+      useState("i18n-locale").value = "de";
+
+      const { given } = await template(
+        `<NuxtLinkLocale :to="{ name: 'products', query: { a: '1' } }" external />`,
+      );
+
+      expect([given.to, given.external]).toEqual(["/de/products?a=1", true]);
+    });
+
+    it("a route whose parameters make another origin stays on this site", async () => {
       const to = (slug: string) => `{ name: 'slug', params: { slug: ['${slug}', 'evil.test'] } }`;
       const hrefs = [];
       for (const slug of ["", "a"])
         hrefs.push((await template(`<NuxtLinkLocale :to="${to(slug)}" external />`)).given.to);
 
-      expect(hrefs).toEqual([undefined, { name: "slug", params: { slug: ["a", "evil.test"] } }]);
+      expect(hrefs).toEqual(["/evil.test", "/a/evil.test"]);
     });
 
     it.each(["'javascript:alert(1)'", "{ path: 'javascript:alert(1)' }", "' //evil.test'", "''"])(
