@@ -421,6 +421,39 @@ describe("comvi check --unused", () => {
       expect(output.stderr).toContain("EACCES");
     });
 
+    it.each(["ignored.png", "node_modules"])(
+      "%s, left out, is a link that may not be followed → the rest is read",
+      async (name) => {
+        await write("src/app.ts", `t("home"); t("nav.new"); t("nav.old");`);
+        await fs.symlink(join(dir, "locked"), join(dir, "src", name));
+        const { stat } = fs;
+        vi.spyOn(fs, "stat").mockImplementation((async (path: string) => {
+          if (path.endsWith(name))
+            throw Object.assign(new Error("EACCES: permission denied, stat"), { code: "EACCES" });
+          return stat(path);
+        }) as typeof fs.stat);
+
+        expect(await listed("--src", "src", "--exclude", "src/ignored.png")).toEqual([]);
+      },
+    );
+
+    it("folders that link to each other, a file left out under one name → read under the other", async () => {
+      await write("linked/main.ts", "");
+      await write("linked/a-dir/live.ts", `t("nav.old");`);
+      await fs.mkdir(join(dir, "linked/z-dir"));
+      await fs.symlink(join(dir, "linked/z-dir"), join(dir, "linked/a-dir/b"), "junction");
+      await fs.symlink(join(dir, "linked/a-dir"), join(dir, "linked/z-dir/a"), "junction");
+
+      const files = await listSourceFiles({
+        src: ["linked"],
+        exclude: ["linked/a-dir/live.ts"],
+        base: dir,
+        skip: [],
+      });
+
+      expect(files).toEqual([join(dir, "linked/main.ts"), join(dir, "linked/z-dir/a/live.ts")]);
+    });
+
     it("a link to nothing → left out", async () => {
       await write("src/app.ts", `t("home"); t("nav.new"); t("nav.old");`);
       await fs.symlink(join(dir, "gone.ts"), join(dir, "src/link.ts"));

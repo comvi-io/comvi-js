@@ -222,16 +222,28 @@ async function walk(
   let leftOut = 0;
   const enter = async (dir: string, inherited: IgnoreRule[]): Promise<void> => {
     const real = await fs.realpath(dir);
-    if (open.has(real) || whole.has(real)) return;
+    if (whole.has(real)) return;
+    // Left out of this reading alone: by another way the folder may be read.
+    if (open.has(real)) {
+      leftOut++;
+      return;
+    }
     open.add(real);
     const before = leftOut;
     const entries = await fs.readdir(dir, { withFileTypes: true });
     const rules = [...inherited, ...(await gitignoreOf(dir))];
     const isPackage = entries.some((entry) => entry.name === "package.json");
+    const isOut = (path: string, isDirectory: boolean) =>
+      isIgnored(path, isDirectory, rules) || isIgnored(path, isDirectory, excluded);
     for (const entry of entries) {
+      if (NEVER_ENTERED.has(entry.name) || (isPackage && BUILD_OUTPUT.has(entry.name))) continue;
       const path = join(dir, entry.name);
       let kind: { isDirectory(): boolean; isFile(): boolean } = entry;
       if (entry.isSymbolicLink()) {
+        if (isOut(path, true) && isOut(path, false)) {
+          leftOut++;
+          continue;
+        }
         // A link to nothing is no file. One that may not be followed stops the check, as a folder
         // that may not be read does: the keys behind it would be listed.
         const target = await fs.stat(path).catch((error: NodeJS.ErrnoException) => {
@@ -242,15 +254,14 @@ async function walk(
         kind = target;
       }
       if (kind.isDirectory()) {
-        if (NEVER_ENTERED.has(entry.name) || (isPackage && BUILD_OUTPUT.has(entry.name))) continue;
-        if (isIgnored(path, true, rules) || isIgnored(path, true, excluded)) leftOut++;
+        if (isOut(path, true)) leftOut++;
         else await enter(path, rules);
       } else if (
         kind.isFile() &&
         SOURCE_FILE.test(basename(path)) &&
         !NEVER_READ.test(basename(path))
       ) {
-        if (isIgnored(path, false, rules) || isIgnored(path, false, excluded) || !named(path)) {
+        if (isOut(path, false) || !named(path)) {
           leftOut++;
           continue;
         }
