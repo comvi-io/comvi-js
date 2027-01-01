@@ -60,6 +60,7 @@ import {
   transitHeads,
   transitPath,
   generateRoutes,
+  isRedirectStub,
   type GenerateState,
   type NuxtLayer,
   type RouteTables,
@@ -587,6 +588,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       const walk = (list: NuxtPage[], parent: string) => {
         const join = (p: string) => (p.startsWith("/") ? p : `${parent.replace(/\/$/, "")}/${p}`);
         for (const page of list) {
+          if (isRedirectStub(page)) continue;
           const path = join(page.path);
           // an alias renders the same page
           paths.push(
@@ -861,6 +863,42 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
           name: "comvi-start",
           path: resolve("./runtime/middleware/start.global"),
           global: true,
+        });
+      });
+      // The app's `routeRules` redirects in a client navigation, as Nitro answers them on a
+      // server: before any middleware of the app and before the module's own redirects, which
+      // could go elsewhere. Nuxt's middleware for them runs after the module's, so it is run once
+      // more, right after the module's first one, where no navigation has waited yet
+      // (`runtime/route-rules.ts`). Only an app with such a rule gets it, or one whose pages may
+      // name rules (`defineRouteRules`), which Nuxt reads after this hook. Nuxt adds its
+      // middleware after `modules:done`: this hook is registered at `ready`.
+      // Nuxt's records for these rules are marked: the middleware must not take one for a page.
+      nuxt.hook("pages:extend", (pages: NuxtPage[]) => {
+        for (const page of pages)
+          if (isRedirectStub(page)) page.meta = { ...page.meta, comviStub: true };
+      });
+      nuxt.hook("ready", () => {
+        nuxt.hook("app:resolve", ({ middleware }) => {
+          const nuxtRules = middleware.find((entry) => entry.name === "manifest-route-rule");
+          // As Nuxt reads them: a server builder may have no Nitro (`@nuxt/vite-server`).
+          const nitro = (nuxt as { _nitro?: { options: { routeRules: object } } })._nitro;
+          const rules: { redirect?: unknown }[] = Object.values(
+            (nitro ? nitro.options : nuxt.options).routeRules ?? {},
+          );
+          const inline = (nuxt.options.experimental as { inlineRouteRules?: boolean } | undefined)
+            ?.inlineRouteRules;
+          if (!nuxtRules || !(inline || rules.some((rule) => rule.redirect))) return;
+          const dir = join(nuxt.options.buildDir, "comvi");
+          const file = join(dir, "route-rules.mjs");
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(
+            file,
+            `import rules from ${JSON.stringify(nuxtRules.path)};\n` +
+              `import { rulesFirst } from ${JSON.stringify(resolve("./runtime/route-rules"))};\n` +
+              `export default rulesFirst(rules);\n`,
+          );
+          const first = middleware.findIndex((entry) => entry.name === "comvi-start");
+          middleware.splice(first + 1, 0, { name: "comvi-route-rules", path: file, global: true });
         });
       });
     });

@@ -68,7 +68,8 @@ export const state = (i18n: I18n): State => core(i18n).s();
 
 /**
  * A consumer of `i18n` holds namespace `ns` (a binding's `useI18n(ns)` at commit or mount):
- * `ns` is active while held, and what the current locale lacks of it loads — but a failed
+ * `ns` is active while held, and what the current locale lacks of it loads (during a plugin's
+ * switch at creation, what its target lacks: `Core.h`) — but a failed
  * load is never asked again: a remount after a failure does not refetch; `i18n.load(ns)` is
  * the explicit retry. Returns the release (call it once).
  */
