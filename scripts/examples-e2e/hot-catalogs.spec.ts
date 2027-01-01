@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
 /**
  * Step hot: a catalog saved while the example's own DEV server runs. The open page shows the new
@@ -20,11 +20,36 @@ const env = (name: string): string => {
 const START = env("E2E_START_PATH");
 const CATALOG = env("E2E_CATALOG");
 const SERVER_LOG = env("E2E_SERVER_LOG");
+const CONSOLE_LOG = env("E2E_CONSOLE_LOG");
 /** The kinds whose dev server renders the page. */
 const rendered = ["sveltekit", "solidstart", "nuxt"].includes(env("E2E_KIND"));
 const committed = fs.readFileSync(CATALOG, "utf8");
 /** `/en/features` or `/features`: the gallery, whose name field the greeting repeats. */
 const gallery = START.endsWith("/features");
+
+/** As in `scenario.spec.ts`: a `console.error` or an uncaught error fails the test. */
+const test = base.extend<{ browserErrors: void }>({
+  browserErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      const lines: string[] = [];
+      page.on("console", (entry) => {
+        lines.push(`${entry.type()}: ${entry.text()}`);
+        if (entry.type() === "error") errors.push(`console.error: ${entry.text()}`);
+      });
+      page.on("pageerror", (error) => {
+        lines.push(`uncaught: ${error.message}`);
+        errors.push(`uncaught: ${error.message}`);
+      });
+      await use();
+      fs.appendFileSync(CONSOLE_LOG, lines.map((line) => `[hot] ${line}\n`).join(""));
+      if (errors.length > 0) {
+        throw new Error(`browser errors during this test:\n${errors.join("\n")}`);
+      }
+    },
+    { auto: true },
+  ],
+});
 
 const greeting = (page: Page) => page.getByTestId("greeting");
 const save = (greetingText?: string) => {

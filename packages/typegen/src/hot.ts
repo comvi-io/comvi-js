@@ -90,8 +90,11 @@ export function hotClient(
   /** By pair: a file edited since the page began, its earlier versions in `old`. */
   const edits = new Map<string, { messages?: Messages; sum: string; old: Set<string> }>();
   let served = new Set<string>();
-  /** The catalogs an instance held when last looked at: another one is a new arrival. */
-  const seen = new WeakMap<Entry, Set<string>>();
+  /**
+   * The base of each catalog an instance held when last looked at. Another one is a new arrival:
+   * `add()` leaves the base as it is, a load that ends makes a new one under what was added.
+   */
+  const seen = new WeakMap<Entry, Map<string, Messages>>();
   const sums = new WeakMap<Slot, string>();
   let off = false;
   const orReload = (work: () => boolean) => {
@@ -108,14 +111,14 @@ export function hotClient(
     const { c, b } = entry.s();
     if (b.some((k) => edits.has(pairOf(...(k.split("\0") as [string, string]))))) return false;
     const before = seen.get(entry);
-    const held = new Set<string>();
+    const held = new Map<string, Messages>();
     for (const [ns, locales] of Object.entries(c))
       for (const [locale, slot] of Object.entries(locales)) {
         const id = `${locale}:${ns}`;
         const pair = pairOf(locale, ns);
         const now = sums.get(slot) ?? sum({ ...slot.m, ...slot.p });
         sums.set(slot, now);
-        held.add(id);
+        held.set(id, slot.m);
         const edit = edits.get(pair);
         if (edit?.old.has(now)) {
           if (!edit.messages) return false;
@@ -124,13 +127,15 @@ export function hotClient(
           for (const k of Object.keys({ ...slot.m, ...slot.p })) patch[k] = "";
           for (const [k, message] of Object.entries(edit.messages)) patch[k] = message;
           entry.i.add(locale, patch, ns);
+          // A large patch makes a new base too: look again, at what the instance holds now.
+          return check(entry, saved);
         } else if (
           now !== edit?.sum &&
           !served.has(`${pair} ${now}`) &&
           // After a save of a served file any catalog no file explains may come from it, through a
           // loader. Later: a new one of an edited pair, or an earlier version under another pair.
           ((saved && (saved.own.length || pair === saved.pair)) ||
-            (edit && !before?.has(id)) ||
+            (edit && before?.get(id) !== slot.m) ||
             [...edits.values()].some(({ old }) => old.has(now)))
         )
           return false;

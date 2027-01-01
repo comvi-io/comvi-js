@@ -227,6 +227,43 @@ describe("hotClient", () => {
     expect(reloads()).toBeGreaterThan(0);
   });
 
+  it("a load of an earlier version ends under the saved messages → a reload, no removed key back", async () => {
+    let land!: (catalog: Catalog) => void;
+    const i18n = createI18n({
+      locale: "en",
+      messages: { en: { hi: "Hi" } },
+      loader: () => new Promise<Catalog>((resolve) => (land = resolve)),
+    });
+    run();
+    const switched = i18n.setLocale("de");
+    i18n.add("de", { hi: "Alt" });
+    const first = { hi: "Alt", gone: "Weg" };
+    save(
+      "de:default",
+      { hi: "Neu" },
+      { "en:default": [{ hi: "Hi" }], "de:default": [first, { hi: "Alt" }, { hi: "Neu" }] },
+    );
+    expect(reloads()).toBe(0);
+
+    land(first);
+    await switched;
+
+    expect(reloads()).toBeGreaterThan(0);
+  });
+
+  it("the app adds a text after a save of more keys than a patch keeps → it stays", () => {
+    const many = (text: string): Catalog =>
+      Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`k${i}`, text]));
+    const i18n = createI18n({ locale: "en", messages: { en: many("Old") } });
+    run();
+    save("en:default", many("New"), { "en:default": [many("Old"), many("New")] });
+
+    i18n.add("en", { mine: "Mine" });
+
+    expect((i18n.t as (key: string) => string)("k0")).toBe("New");
+    expect(reloads()).toBe(0);
+  });
+
   it("a load that fails after the save → a reload", async () => {
     const { switched, fail } = await savedWhileLoading();
 
