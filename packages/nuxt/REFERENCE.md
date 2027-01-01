@@ -831,8 +831,9 @@ answers with an error, no page is written and the build does not fail.
 
 With `ssr: false` every URL has the same empty page, on a Node server and in a generated site. The
 script is in that page and chooses on `/` only, before the app starts. Under `as-needed` it also
-records the choice when someone opens a switch link to the default locale (`/en/about`). Under
-`never` it only writes the cookie, on every URL; with `pathnames` on `/` only, because `/preise`
+records the choice when someone opens a switch link to the default locale (`/en/about`), as the
+pages of a generated site do. A page that does not exist in the visitor's stored language keeps
+that choice, as on a server. Under `never` it only writes the cookie, on every URL; with `pathnames` on `/` only, because `/preise`
 already names its language.
 
 `localeDetection: false` turns the script off. The limits:
@@ -842,8 +843,8 @@ already names its language.
 - A Content Security Policy that blocks inline scripts blocks this one, and `/` stays in the
   default locale, as it does without JavaScript. Nuxt's own inline script needs the same
   permission. You can allow the script by its hash, which the browser prints in the console. The
-  hash can change with your `comvi` options, `app.baseURL`, the languages you generate and the
-  version of `@comvi/nuxt`.
+  hash can change with your `comvi` options, your pages, `app.baseURL`, the languages you generate
+  and the version of `@comvi/nuxt`.
 - A page that goes on to another one drops the query and the hash. Only the script on `/` keeps
   them.
 - An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).

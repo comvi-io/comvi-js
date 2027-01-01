@@ -18,13 +18,18 @@ import { join } from "node:path";
 import { functionSource } from "./locale-options";
 import {
   canonicalOf,
+  compareRank,
   compilePathnames,
+  enabledIn,
   finishUrl,
   hasPrefixes,
   incomingOp,
+  parseTemplate,
   pathOf,
   prefixOf,
   prefixUse,
+  rankOf,
+  recordsLocale,
   resolveAcceptLanguage,
   resolvePath,
   serializeLocaleCookie,
@@ -32,6 +37,7 @@ import {
   type NormalizedRoutingOptions,
   type PathnamesMap,
   type RoutingShape,
+  type Template,
 } from "./runtime/_vendor/locale-routing";
 
 export type StaticRouting = Omit<RoutingShape, "locales"> &
@@ -155,7 +161,8 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
 
     // A switch link to the default locale (`/en/about`) opened as a document, in a new tab or
     // before the app has started, is a refresh page to `/about`. It records the choice, as the
-    // server's redirect does: `/` would send the visitor back otherwise.
+    // server's redirect does: `/` would send the visitor back otherwise. The stored choice of a
+    // locale that does not have the page stays, as there (`recordsLocale`).
     const { localeCookie, defaultLocale } = routing;
     if (!localeCookie || prefixUse(routing.localePrefix, true) !== 0) return;
     const cookie = serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure);
@@ -168,8 +175,14 @@ export function staticSite(nitro: StaticNitro, options: StaticSiteOptions): void
       const own = (compiled && page && page.t === 0 && pathOf(compiled, page, locale)) || rest;
       const html = readFileSync(file, "utf8");
       // The module's redirect to the page's own URL, not another one of the app.
-      if (bare(refreshOf(html) ?? "") === bare(base + finishUrl(routing, own, locale)))
-        writeFileSync(file, inHead(html, `document.cookie=${inline(cookie)}`));
+      if (bare(refreshOf(html) ?? "") !== bare(base + finishUrl(routing, own, locale))) continue;
+      const without = routing.locales.filter(
+        (stored) => page && !recordsLocale(compiled, routing, page, locale, stored),
+      );
+      const unless = without.length
+        ? `if(!${inline(without)}.some(${storedSource(localeCookie.name)}))`
+        : "";
+      writeFileSync(file, inHead(html, `${unless}document.cookie=${inline(cookie)}`));
     }
   });
 }
@@ -209,6 +222,58 @@ const refreshOf = (html: string): string | undefined =>
     html,
   )?.[1];
 
+/** The source of a function: is this locale the one in the cookie? */
+const storedSource = (name: string) =>
+  `c=>\`; \${document.cookie}; \`.includes(${inline(`; ${name}=`)}+encodeURIComponent(c)+"; ")`;
+
+/**
+ * For a script that reads a path under the default locale's prefix: the pages some locale does not
+ * have, each a pattern of the path and those locales (`recordsLocale`), `0` for a page the default
+ * locale does not have, a 404. The first match is the page, in the order `resolvePath` comes to: a
+ * path without parameters first, then by rank, the locale's own before a key. So a page every locale has is
+ * listed too where a later pattern would match it. Not seen: a page with parameters whose URL in
+ * the other locale is another page's.
+ */
+function pagesWithout(
+  { locales, defaultLocale }: StaticRouting,
+  map: PathnamesMap | undefined,
+): [pattern: string, locales: string[] | 0][] {
+  const compiled = compilePathnames(map, true);
+  if (!compiled) return [];
+  const records = Object.entries(map!).flatMap(([key, byLocale]) => {
+    const here = byLocale && byLocale[defaultLocale];
+    const without =
+      byLocale === false || here === false
+        ? (0 as const)
+        : locales.filter((locale) => !enabledIn(compiled, key, locale));
+    return [...new Set([here || key, key])].map((path) => {
+      const t = parseTemplate(path, true) as Template;
+      const pattern = t.f.map((part) =>
+        typeof part === "string" ? `/${part.replace(/[.*()]/g, "\\$&")}` : "/[^/]+",
+      );
+      return {
+        pattern: `^${pattern.join("")}${["", "(?:/[^/]+)?", "", "(?:/.+)?"][t.t]}$`,
+        without,
+        // a path of its own, without parameters
+        path: !t.t && t.f.every((part) => typeof part === "string") ? `/${t.f.join("/")}` : "",
+        late: byLocale !== false && (here === false || path !== (here || key)),
+        rank: rankOf(t),
+      };
+    });
+  });
+  records.sort((a, b) => +!a.path - +!b.path || compareRank(a.rank, b.rank) || +a.late - +b.late);
+  const lacks = ({ without }: (typeof records)[number]) => without === 0 || without.length > 0;
+  return records
+    .filter(
+      (r, i) =>
+        lacks(r) ||
+        records
+          .slice(i + 1)
+          .some((later) => lacks(later) && (!r.path || new RegExp(later.pattern).test(r.path))),
+    )
+    .map(({ pattern, without }) => [pattern, without]);
+}
+
 /** A value or an expression inside an inline script: it cannot close the element. */
 const safe = (source: string) => source.replace(/<(?=\/script|!--)/gi, "\\x3C");
 const inline = (value: unknown) => safe(JSON.stringify(value));
@@ -239,12 +304,15 @@ function inHead(html: string, script: string): string {
  * then opens: no request, and nothing was drawn.
  *
  * - `as-needed`: `/en/about`, a switch link to the default locale, records the choice, as the
- *   server's redirect does.
+ *   server's redirect does (not over the choice of a locale that does not have the page).
  * - `never`: the URL names no locale, so the script writes the cookie the app reads, on any path,
  *   as a server chooses there. With `pathnames` a path can name one (`/preise`), which a server
  *   asks first: then only the root path chooses.
  */
-export function shellScript(routing: StaticRouting, pathnames: boolean): string | undefined {
+export function shellScript(
+  routing: StaticRouting,
+  pathnames: PathnamesMap | undefined,
+): string | undefined {
   const { localePrefix, localeCookie, localeDetection, locales, defaultLocale } = routing;
   const prefixes = hasPrefixes(localePrefix);
   // Without prefixes the cookie is all the app can read.
@@ -254,10 +322,14 @@ export function shellScript(routing: StaticRouting, pathnames: boolean): string 
     const url = finishUrl(routing, "/", locale);
     return [locale, url === "/" ? "" : url];
   });
-  const choice =
-    localeCookie && prefixUse(localePrefix, true) === 0 && prefixes
-      ? `if((W+"/").startsWith(P+${inline(`/${prefixOf(defaultLocale, routing.localePrefixes)}/`)}))document.cookie=${inline(serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure))};`
-      : "";
+  let choice = "";
+  if (localeCookie && prefixes && prefixUse(localePrefix, true) === 0) {
+    const head = `/${prefixOf(defaultLocale, routing.localePrefixes)}`;
+    const without = pagesWithout(routing, pathnames);
+    // The path as the engine compares it; a malformed escape is no page of the map.
+    const find = `let m;try{const R=W.slice(P.length+${head.length}).split("/").map(s=>encodeURIComponent(decodeURIComponent(s))).join("/");m=R&&${inline(without)}.find(e=>new RegExp(e[0]).test(R))}catch{}if(!m||m[1]&&!m[1].some(stored))`;
+    choice = `if((W+"/").startsWith(P+${inline(`${head}/`)})){${without.length ? find : ""}document.cookie=${inline(serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure))}}`;
+  }
   // `app.baseURL` as the running server has it: Nuxt's own script, just before this one.
   const base = `const B=((window.__NUXT__||{}).config||{app:{}}).app.baseURL||"/",P=B.replace(/\\/+$/,"");`;
   return visitScript(
@@ -312,11 +384,9 @@ export function visitScript(
     "(()=>{",
     // (not the phones named CUBOT)
     `if(/(^|[^u]|[^c]u)bot|crawl|spider|slurp|google-|googleother/i.test(navigator.userAgent))return;`,
+    localeCookie ? `const stored=${storedSource(name)};` : "",
     start,
     `const U=${inline(homes)},D=${inline(defaultLocale)},L=Object.keys(U),ok=c=>L.includes(c)?c:"";let l="",a;`,
-    localeCookie
-      ? `const stored=c=>\`; \${document.cookie}; \`.includes(${inline(`; ${name}=`)}+encodeURIComponent(c)+"; ");`
-      : "",
     `${sources.join(";")};l=l||D;`,
     attributes
       ? `if(!stored(l))document.cookie=${inline(`${name}=`)}+encodeURIComponent(l)+${inline(attributes)};`

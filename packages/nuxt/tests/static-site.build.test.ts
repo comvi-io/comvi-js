@@ -94,6 +94,12 @@ describe("`nuxt generate`, as-needed", () => {
       /<head><script>document\.cookie="comvi_locale=en; .*"<\/script><meta http-equiv="refresh" content="0; url=\/">/,
     );
   });
+
+  it("the same link of a page German does not have → not over the stored choice of German", () => {
+    expect(read("as-needed", "en/about")).toMatch(
+      /<script>if\(!\["de"\]\.some\(.*\)\)document\.cookie="comvi_locale=en; .*"<\/script>/,
+    );
+  });
 });
 
 describe("`nuxt generate`, always, with a base and trailingSlash", () => {
@@ -143,5 +149,9 @@ describe("`nuxt generate` with `ssr: false`", () => {
       expect([file, html.split("history.replaceState").length]).toEqual([file, 2]);
       expect(script).toBeGreaterThan(html.indexOf("window.__NUXT__.config="));
     }
+  });
+
+  it("the script knows the pages a language does not have", () => {
+    expect(read("spa", "")).toContain(`["^/about$",["de"]]`);
   });
 });

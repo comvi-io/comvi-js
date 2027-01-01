@@ -17,8 +17,12 @@ import {
   type StaticRouting,
 } from "../src/static-site";
 import {
+  compilePathnames,
   finishUrl,
   normalizeRoutingOptions,
+  recordsLocale,
+  resolvePath,
+  type PathnamesMap,
   type RoutingOptions,
 } from "../src/runtime/_vendor/locale-routing";
 import { detectLocale } from "../src/runtime/utils/detect";
@@ -199,7 +203,7 @@ describe("an app without server rendering: the script in its one empty page", ()
     url: string,
     { languages = ["de"], cookie = "" } = {},
     base = "/",
-    map = false,
+    map?: PathnamesMap,
   ) {
     const script = shellScript(routingOf(options), map);
     if (script === undefined) return undefined;
@@ -251,6 +255,84 @@ describe("an app without server rendering: the script in its one empty page", ()
     expect(open({ localeCookie: false }, "/en/pricing")).toEqual(["/en/pricing"]);
   });
 
+  describe("as-needed: a switch link to the default locale, on a page some locale does not have", () => {
+    const MAP: PathnamesMap = {
+      "/about": { de: false },
+      "/news": { en: "/latest", de: false },
+      "/blog/new": { de: "/blog/neu" },
+      "/blog/[slug]": { de: false },
+      "/docs/[...path]": { de: false },
+      "/shop/[[page]]": { de: false },
+      "/über uns": { de: false },
+      "/nur": { en: false },
+      "/outside": false,
+    };
+    const written = (path: string, cookie: string, base = "") =>
+      open({}, `${base}${path}`, { cookie }, `${base}/`, MAP)!.slice(1);
+
+    it.each([
+      "/en/about",
+      "/en/about/",
+      "/en/latest",
+      // the key's path redirects to the same page
+      "/en/news",
+      "/en/blog/first",
+      "/en/docs/a/b",
+      "/en/shop",
+      "/en/shop/2",
+      "/en/%C3%BCber%20uns",
+    ])("%s → the stored choice of that locale stays, as on a server", (path) => {
+      expect(written(path, "comvi_locale=de")).toEqual([]);
+      expect(written(path, "a=1; comvi_locale=de; b=2", "/app")).toEqual([]);
+      // of a locale that has the page, or none
+      expect(written(path, "comvi_locale=pt-BR")).toEqual(["comvi_locale=en"]);
+      expect(written(path, "")).toEqual(["comvi_locale=en"]);
+    });
+
+    it.each(["/en", "/en/", "/en/blog/new", "/en/shop/2/3", "/en/unlisted", "/en/%ZZ"])(
+      "%s, a page that locale has or none of the map → recorded",
+      (path) => {
+        expect(written(path, "comvi_locale=de")).toEqual(["comvi_locale=en"]);
+      },
+    );
+
+    it("every path and cookie → what the server's own rule answers", () => {
+      const map: PathnamesMap = {
+        ...MAP,
+        "/a/[x]": { de: "/bb/[x]" },
+        "/a/[x]/c": { de: false },
+        "/a/one/[y]": { en: "/eins/[y]", "pt-BR": false },
+        "/eins/zwei": { de: "/uno", "pt-BR": false },
+        "/shop/sale": { en: "/blog/sale" },
+        "/p.q": { de: false },
+        "/[...rest]": { "pt-BR": false },
+      };
+      const compiled = compilePathnames(map, true)!;
+      const routing = routingOf();
+      const parts = ["a", "one", "b", "c", "eins", "zwei", "blog", "new", "sale", "shop", "about"];
+      const more = ["latest", "news", "docs", "p.q", "pxq", "nur", "outside"];
+      const one = [...parts, ...more].map((x) => `/${x}`);
+      const two = one.flatMap((x) => parts.map((y) => `${x}/${y}`));
+      const three = two.flatMap((x) => [`${x}/c`, `${x}/one`]);
+      const wrong: unknown[] = [];
+      for (const path of ["", ...one, ...two, ...three])
+        for (const stored of ["de", "pt-BR"]) {
+          const page = resolvePath(compiled, path || "/", "en", ["en"]);
+          const records =
+            (!page || page.t === 0) && recordsLocale(compiled, routing, page, "en", stored);
+          const cookie = `comvi_locale=${stored}`;
+          const got = open({}, `/en${path}`, { cookie }, "/", map)!.length === 2;
+          if (got !== records) wrong.push([path, stored, page]);
+        }
+
+      expect(wrong).toEqual([]);
+    });
+
+    it.each(["/en/nur", "/en/outside"])("%s, a 404 in the default locale → nothing", (path) => {
+      for (const cookie of ["comvi_locale=de", ""]) expect(written(path, cookie)).toEqual([]);
+    });
+  });
+
   it("the root is `app.baseURL` of the running server", () => {
     expect(open({}, "/app/", {}, "/app/")).toEqual(["/app/de", "comvi_locale=de"]);
     expect(open({}, "/app", {}, "/app/")).toEqual(["/app/de", "comvi_locale=de"]);
@@ -262,7 +344,7 @@ describe("an app without server rendering: the script in its one empty page", ()
     expect(open({ localePrefix: "never" }, "/pricing")).toEqual(["/pricing", "comvi_locale=de"]);
     expect(open({ localePrefix: "never", localeCookie: false }, "/")).toBeUndefined();
     // with `pathnames` a path can name its language (`/preise`): only the root chooses
-    const map = (url: string) => open({ localePrefix: "never" }, url, {}, "/", true);
+    const map = (url: string) => open({ localePrefix: "never" }, url, {}, "/", {});
     expect(map("/pricing")).toEqual(["/pricing"]);
     expect(map("/")).toEqual(["/", "comvi_locale=de"]);
     const order = { order: ["accept-language" as const] };
@@ -406,7 +488,12 @@ describe("the files of a static site", () => {
   );
 
   /** Nitro after its prerender wrote `files` (route → HTML); the files once the module is done. */
-  function done(files: Record<string, string>, options: Options = {}, baseURL = "/") {
+  function done(
+    files: Record<string, string>,
+    options: Options = {},
+    baseURL = "/",
+    map?: PathnamesMap,
+  ) {
     const publicDir = mkdtempSync(join(tmpdir(), "comvi-static-"));
     dirs.push(publicDir);
     const hooks: Record<string, (arg: unknown) => void> = {};
@@ -415,7 +502,7 @@ describe("the files of a static site", () => {
         options: { static: true, baseURL, output: { publicDir } },
         hooks: { hook: (name: string, fn: never) => (hooks[name] = fn) },
       } as never,
-      { routing: routingOf(options), unprefixed: [], pathnames: () => undefined },
+      { routing: routingOf(options), unprefixed: [], pathnames: () => map },
     );
     const prerenderedRoutes = Object.entries(files).map(([route, html]) => {
       const fileName = join(route, "index.html");
@@ -488,6 +575,32 @@ describe("the files of a static site", () => {
     expect(read("/en/about")).toContain(`<script>document.cookie="comvi_locale=en; Path=/;`);
     expect(read("/x")).toBe(files["/x"]);
     expect(done(files, { localeCookie: false })("/en/about")).toBe(files["/en/about"]);
+  });
+
+  it("as-needed: on a page some locale does not have, the stored choice of that locale stays", () => {
+    const read = done(
+      {
+        "/": PAGE,
+        "/de": PAGE,
+        "/en/about": refresh("/about"),
+        "/en/blog/first": refresh("/blog/first"),
+        "/en/pricing": refresh("/pricing"),
+      },
+      {},
+      "/",
+      { "/about": { de: false }, "/blog/[slug]": { de: false }, "/pricing": { de: "/preise" } },
+    );
+    const written = (route: string, cookie: string) =>
+      visit(/<script>(.*?)<\/script>/s.exec(read(route))![1]!, { cookie }).written.map(
+        (value) => value.split(";")[0],
+      );
+
+    for (const route of ["/en/about", "/en/blog/first"]) {
+      expect(written(route, "comvi_locale=de")).toEqual([]);
+      expect(written(route, "comvi_locale=pt-BR")).toEqual(["comvi_locale=en"]);
+      expect(written(route, "")).toEqual(["comvi_locale=en"]);
+    }
+    expect(written("/en/pricing", "comvi_locale=de")).toEqual(["comvi_locale=en"]);
   });
 
   it("a server build → nothing is hooked", () => {

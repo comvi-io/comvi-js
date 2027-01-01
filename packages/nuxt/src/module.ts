@@ -818,27 +818,28 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
         // nothing to add
       } else if (nuxt.options.ssr === false) {
         const { localeCookie } = routing;
-        const script = shellScript(
-          {
-            ...staticRouting,
-            // as the app writes it (`runtime/utils/cookie.ts`)
-            localeCookie: localeCookie && {
-              ...localeCookie,
-              secure:
-                localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
-            },
+        const shell = {
+          ...staticRouting,
+          // as the app writes it (`runtime/utils/cookie.ts`)
+          localeCookie: localeCookie && {
+            ...localeCookie,
+            secure: localeCookie.secure && (!nuxt.options.dev || localeCookie.sameSite === "none"),
           },
-          !!pathnames,
-        );
+        };
         // In hash mode every page is on the root path.
-        if (script && !router?.options?.hashMode)
+        if (shellScript(shell, pathnames) && !router?.options?.hashMode)
           addServerPlugin(
             addTemplate({
               filename: "comvi/first-visit.mjs",
               write: true,
-              getContents: () =>
-                `export default (nitro) => nitro.hooks.hook("render:html", (html) => {\n` +
-                `  html.bodyAppend.push(${JSON.stringify(`<script>${script}</script>`)});\n});\n`,
+              getContents: async () => {
+                if (pathnames) await known;
+                const script = shellScript(shell, pathnames && (runtimeMap ?? {}));
+                return (
+                  `export default (nitro) => nitro.hooks.hook("render:html", (html) => {\n` +
+                  `  html.bodyAppend.push(${JSON.stringify(`<script>${script}</script>`)});\n});\n`
+                );
+              },
             }).dst,
           );
       } else if (!nuxt.options.dev)

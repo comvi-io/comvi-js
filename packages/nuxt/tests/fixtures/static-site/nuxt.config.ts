@@ -1,6 +1,6 @@
 /**
- * The fixture of `static-site.build.test.ts`: three locales, a translated page (`/pricing`) and a
- * translated page with a parameter (`/blog/[slug]`). The setup is chosen by the environment.
+ * The fixture of `static-site.build.test.ts`: three locales, a translated page (`/pricing`), a
+ * translated page with a parameter (`/blog/[slug]`) and a page German does not have (`/about`). The setup is chosen by the environment.
  */
 const mode = (process.env.STATIC_MODE ?? "as-needed") as "as-needed" | "always" | "never";
 
@@ -23,6 +23,10 @@ export default defineNuxtConfig({
     localePrefixes: { "pt-BR": "/br" },
     trailingSlash: mode === "always" ? true : undefined,
     catalogs: { dir: "locales" },
-    pathnames: { "/pricing": { de: "/preise" }, "/blog/[slug]": { de: "/artikel/[slug]" } },
+    pathnames: {
+      "/pricing": { de: "/preise" },
+      "/blog/[slug]": { de: "/artikel/[slug]" },
+      "/about": { de: false },
+    },
   },
 });
