@@ -65,7 +65,8 @@ export default defineComponent({
       const path = to && (((to as { path?: string }).path ?? to) as string | Target);
       if (!path) return "";
       if (props.external && !props.locale && typeof path === "string")
-        return allowedUrl(path) ? to : "";
+        // NuxtLink writes the hash as it is: one without its `#` is a part of the path
+        return allowedUrl(path + ((to as { hash?: string }).hash || "")) ? to : "";
       // (A locale outside `locales` has no URL: `localeUrl` gives "", never a raw prefix.)
       return localeUrl(to, props.locale, !!props.locale && props.locale !== current.value);
     });

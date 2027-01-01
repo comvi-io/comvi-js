@@ -208,6 +208,14 @@ describe("NuxtLinkLocale component", () => {
       expect(hrefs).toEqual(["/evil.test", "/a/evil.test"]);
     });
 
+    it.each([
+      ["{ path: 'javascript', hash: ':alert(1)' }", null],
+      ["{ path: '/', hash: '/evil.test' }", null],
+      ["{ path: '/file.pdf', query: { a: '1' }, hash: '#p2' }", "/file.pdf?a=1#p2"],
+    ])("the hash of a route object is checked with its path: %s → %s", async (to, href) => {
+      expect((await template(`<NuxtLinkLocale :to="${to}" external />`)).href).toBe(href);
+    });
+
     it.each(["'javascript:alert(1)'", "{ path: 'javascript:alert(1)' }", "' //evil.test'", "''"])(
       "a target with no URL stays an inert link: %s",
       async (to) => {
