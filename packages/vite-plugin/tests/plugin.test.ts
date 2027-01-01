@@ -746,8 +746,9 @@ describe(
   },
 );
 
-// A server-rendered page builds its i18n instance from what the server render handed over, so
-// an in-place update of a catalog re-runs it with the old messages: the page reloads instead.
+// What the server does: an edit is an event with the new messages for the page's script (typegen's
+// `hotClient`, tested there; the browser end to end in scripts/examples-e2e), and the next server
+// render has the edit.
 // Vite's watcher is off and each edit is reported to it by hand, as chokidar would: a real
 // watcher may also report the catalogs `app()` wrote just before the server started.
 describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
@@ -755,6 +756,21 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
   beforeEach(() => vi.stubEnv("VITEST", undefined));
   const RELOAD = { type: "full-reload", path: "*" };
   const EDITED = { ...(CATALOGS["en.json"] as object), title: "Edited" };
+  /** The fingerprints of `CATALOGS["en.json"]` and of `EDITED`. */
+  const SUM = "81:1319646479";
+  const SUM_EDITED = "82:981271504";
+  /** The event of a saved `en.json`, after the version `CATALOGS` has was served. */
+  const PLACED = {
+    type: "custom",
+    event: "comvi:catalog",
+    data: {
+      pair: "en:default",
+      messages: EDITED,
+      sum: SUM_EDITED,
+      own: [SUM, SUM_EDITED],
+      served: [`en:default ${SUM_EDITED}`],
+    },
+  };
 
   /** An entry that imports `catalog` and another JSON, and accepts both in place. */
   function entry(root: string, catalog = "./src/locales/en.json"): void {
@@ -771,24 +787,69 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     );
   }
 
-  /** A dev server with the entry in the browser's graph; what it sends the browser. */
-  async function devWith(root: string, plugins: Plugin[] = [comviTypes(PLUGIN)]) {
+  type Payload = { type: string; event?: string; data?: any };
+
+  const answerPings = (s: ViteDevServer) =>
+    s.ws.on("test:ping", (_data, client) => client.send("test:pong"));
+
+  /** A dev server with the entry in the browser's graph, and what a page of it is sent. */
+  async function devWith(root: string, plugins: Plugin[] = [comviTypes(PLUGIN)], watch = false) {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const s = await createServer({
       root,
       configFile: false,
       logLevel: "silent",
       plugins,
-      server: { middlewareMode: true, ws: false, watch: null },
+      server: { host: "127.0.0.1", port: 0, ...(watch ? {} : { watch: null }) },
     });
     servers.push(s);
+    await s.listen();
     await until(() => expect(fs.existsSync(path.join(root, OUT))).toBe(true));
     await s.environments.client.transformRequest("/entry.js");
-    const sent = vi.spyOn(s.environments.client.hot, "send");
-    return { s, sent };
+    answerPings(s);
+    const { sent, settled } = await page(s);
+    return { s, sent, settled };
   }
 
-  /** Writes `content` to `file` and reports the change; resolves once Vite has handled it. */
+  /**
+   * A page's connection as Vite's client opens it. `age`: the page's script says it is ready and
+   * that the page began so many ms ago; `null`: it never does; `first`: it
+   * says so without the age. `settled()` resolves once
+   * everything the server sent so far is in `sent`.
+   */
+  async function page(s: ViteDevServer, age: number | null = 0, first = false) {
+    const { port } = s.httpServer!.address() as { port: number };
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${port}/?token=${s.config.webSocketToken}`,
+      "vite-hmr",
+    );
+    sockets.push(socket);
+    const sent: Payload[] = [];
+    let pong = () => {};
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data as string) as Payload;
+      if (message.event === "test:pong") pong();
+      else if (message.event === "comvi:ready" && !first) say("comvi:ready", age);
+      else if (message.type !== "connected" && message.type !== "ping") sent.push(message);
+    };
+    await new Promise((resolve) => (socket.onopen = resolve));
+    const say = (event: string, data?: unknown) =>
+      socket.send(JSON.stringify({ type: "custom", event, data }));
+    const settled = () =>
+      new Promise<void>((resolve) => {
+        pong = resolve;
+        say("test:ping");
+      });
+    if (age !== null) say("comvi:ready");
+    // The second time round the answer has been handled too.
+    await settled();
+    await settled();
+    return { sent, settled, socket };
+  }
+  const sockets: WebSocket[] = [];
+  afterEach(() => sockets.splice(0).forEach((socket) => socket.close()));
+
+  /** Writes `content` to `file` and reports the change; resolves once the page was told. */
   async function edit(s: ViteDevServer, file: string, content: unknown): Promise<void> {
     fs.writeFileSync(file, JSON.stringify(content));
     await hmr(s, "change", file);
@@ -799,27 +860,49 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     event: "change" | "unlink" | "add",
     file: string,
   ): Promise<void> {
-    const handled = vi.spyOn(s.environments.client.hot, "send");
-    const before = handled.mock.calls.length;
+    const other = await page(s);
     s.watcher.emit(event, file);
-    await until(() => expect(handled.mock.calls.length).toBeGreaterThan(before));
-    // Vite's own update, if any, follows the hooks in the same handling.
-    await new Promise((resolve) => setImmediate(resolve));
+    await until(() => expect(other.sent.length).toBeGreaterThan(0));
+    other.socket.close();
   }
 
-  const types = (sent: { mock: { calls: unknown[][] } }) =>
-    sent.mock.calls.map(([payload]) => (payload as { type: string }).type);
+  /** The files whose update every plugin has seen, for a save that sends nothing. */
+  function seen(): { files: string[]; plugin: Plugin } {
+    const files: string[] = [];
+    return {
+      files,
+      plugin: {
+        name: "seen",
+        hotUpdate: {
+          order: "post",
+          handler(update) {
+            if (this.environment.name === "client") files.push(update.file);
+          },
+        },
+      },
+    };
+  }
+
+  /** An entry that imports `en.json` and leaves its update to whoever handles it. */
+  const importer = (root: string) =>
+    fs.writeFileSync(
+      path.join(root, "entry.js"),
+      'import en from "./src/locales/en.json";\nexport default [en];\n',
+    );
+
+  const types = (sent: Payload[]) => sent.map(({ type }) => type);
   const locales = (root: string, rel: string) => path.join(root, "src/locales", rel);
 
-  it("a catalog a server render imported → one full reload; the server renders the edit through its entry", async () => {
+  it("a catalog a server render imported → the new messages for the page; the server renders the edit through its entry", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
 
     await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
 
-    expect(sent.mock.calls).toEqual([[RELOAD]]);
+    expect(sent).toEqual([PLACED]);
     await until(async () =>
       expect((await s.ssrLoadModule("/entry.js")).default[0].title).toBe("Edited"),
     );
@@ -831,14 +914,15 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
       path.join(root, "entry.js"),
       'export const catalogs = import.meta.glob("./src/locales/*.json");\n',
     );
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
     await s.ssrLoadModule("/src/locales/en.json");
     fs.rmSync(locales(root, "de.json"));
 
     await hmr(s, "unlink", locales(root, "de.json"));
+    await settled();
 
-    expect(sent.mock.calls).toEqual([[RELOAD]]);
+    expect(sent).toEqual([RELOAD]);
   });
 
   it.each(["unlink", "add"] as const)(
@@ -849,7 +933,7 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
         path.join(root, "entry.js"),
         'export const catalogs = import.meta.glob("./src/locales/*.json");\n',
       );
-      const { s, sent } = await devWith(root);
+      const { s, sent, settled } = await devWith(root);
       await s.ssrLoadModule("/entry.js");
       await s.ssrLoadModule("/src/locales/en.json");
       expect((await s.environments.client.transformRequest("/entry.js"))!.code).toContain(
@@ -859,47 +943,67 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
       else write(root, "fr.json", { title: "Bonjour" });
 
       await hmr(s, event, locales(root, event === "unlink" ? "de.json" : "fr.json"));
+      await settled();
 
-      expect(sent.mock.calls).toEqual([[RELOAD]]);
+      expect(sent).toEqual([RELOAD]);
       const code = (await s.environments.client.transformRequest("/entry.js"))!.code;
       if (event === "unlink") expect(code).not.toContain("de.json");
       else expect(code).toContain("fr.json");
     },
   );
 
-  it("two plugins over the same catalogs → one full reload", async () => {
+  it("two plugins over the same catalogs → one event", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await devWith(root, [comviTypes(PLUGIN), comviTypes(PLUGIN)]);
+    const { s, sent, settled } = await devWith(root, [comviTypes(PLUGIN), comviTypes(PLUGIN)]);
     await s.ssrLoadModule("/entry.js");
 
     await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
 
-    expect(sent.mock.calls).toEqual([[RELOAD]]);
+    expect(sent).toEqual([PLACED]);
   });
 
-  it("catalogs reached through a symlink to another folder (a workspace package) → one full reload", async () => {
+  it("catalogs reached through a symlink to another folder (a workspace package) → the new messages for the page", async () => {
     const root = app();
     const shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "comvi-shared-")));
     roots.push(shared);
     fs.renameSync(path.join(root, "src/locales"), path.join(shared, "locales"));
     fs.symlinkSync(path.join(shared, "locales"), path.join(root, "src/locales"));
     entry(root);
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
 
     await edit(s, path.join(shared, "locales/en.json"), EDITED);
+    await settled();
 
-    expect(sent.mock.calls).toEqual([[RELOAD]]);
+    expect(sent).toEqual([PLACED]);
+  });
+
+  it("a save the watcher reports under the symlink's name → the new messages for the page", async () => {
+    const root = app();
+    const shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "comvi-shared-")));
+    roots.push(shared);
+    fs.renameSync(path.join(root, "src/locales"), path.join(shared, "locales"));
+    fs.symlinkSync(path.join(shared, "locales"), path.join(root, "src/locales"));
+    entry(root);
+    const { s, sent, settled } = await devWith(root);
+    await s.ssrLoadModule("/entry.js");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([PLACED]);
   });
 
   it("a JSON outside the catalogs → the in-place update, no reload", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
 
     await edit(s, path.join(root, "data.json"), { n: 2 });
+    await settled();
 
     expect(types(sent)).toEqual(["update"]);
   });
@@ -908,23 +1012,303 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     const root = app();
     write(root, "meta/nested/info.json", { n: 1 });
     entry(root, "./src/locales/meta/nested/info.json");
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
     await s.ssrLoadModule("/entry.js");
     await s.ssrLoadModule("/src/locales/en.json");
 
     await edit(s, locales(root, "meta/nested/info.json"), { n: 2 });
+    await settled();
 
     expect(types(sent)).toEqual(["update"]);
   });
 
-  it("no server render imported a catalog (a client-only app) → Vite's own update, no reload", async () => {
+  it("a client-only app that accepts the catalog itself → Vite's own update, no reload", async () => {
     const root = app();
     entry(root);
-    const { s, sent } = await devWith(root);
+    const { s, sent, settled } = await devWith(root);
 
     await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
 
     expect(types(sent)).toEqual(["update"]);
+  });
+
+  it("a client-only app that imports the catalog → the new messages for the page", async () => {
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([PLACED]);
+  });
+
+  it("a nested catalog of a fileTemplate layout → its flat keys under its locale and namespace", async () => {
+    const root = app();
+    write(root, "pt-BR.shop.json", { cart: { title: "Carrinho" } });
+    const options = { ...PLUGIN, fileTemplate: "{languageTag}.{namespace}.json" };
+    write(root, "en.shop.json", { cart: { title: "Cart" } });
+    importer(root);
+    const { s, sent, settled } = await devWith(root, [comviTypes(options)]);
+    await s.environments.client.transformRequest("/src/locales/pt-BR.shop.json");
+
+    await edit(s, locales(root, "pt-BR.shop.json"), { cart: { title: "Cesta" } });
+    await settled();
+
+    expect(sent[0]).toMatchObject({
+      event: "comvi:catalog",
+      data: { pair: "pt-br:shop", messages: { "cart.title": "Cesta" } },
+    });
+  });
+
+  it("a catalog no one loaded → its change without the messages (`server.fs.deny` may cover it)", async () => {
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root);
+
+    await edit(s, locales(root, "de.json"), { title: "Neu" });
+    await settled();
+
+    expect(sent).toEqual([
+      {
+        type: "custom",
+        event: "comvi:catalog",
+        data: {
+          pair: "de:default",
+          sum: expect.stringMatching(/^\d+:\d+$/),
+          own: [],
+          served: [`en:default ${SUM}`],
+        },
+      },
+    ]);
+  });
+
+  it("a page whose script never said it is ready → a full reload, the others the messages", async () => {
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    const silent = await page(s, null);
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await Promise.all([settled(), silent.settled()]);
+
+    expect(silent.sent).toEqual([RELOAD]);
+    expect(sent).toEqual([PLACED]);
+  });
+
+  it("a page that says it is ready → asked for its age, once it is connected", async () => {
+    const root = app();
+    importer(root);
+    const { s } = await devWith(root);
+
+    const { sent } = await page(s, undefined, true);
+
+    expect(sent).toEqual([{ type: "custom", event: "comvi:ready" }]);
+  });
+
+  it("a page that began before the last save and connects after it → a full reload; one that began after it → nothing", async () => {
+    const root = app();
+    importer(root);
+    const { s } = await devWith(root);
+    await edit(s, locales(root, "en.json"), EDITED);
+
+    const before = await page(s, 60_000);
+    const after = await page(s, 0);
+
+    expect(before.sent).toEqual([RELOAD]);
+    expect(after.sent).toEqual([]);
+  });
+
+  it("a catalog that does not parse → nothing for the page, and the repaired one is sent", async () => {
+    const root = app();
+    importer(root);
+    const after = seen();
+    const { s, sent, settled } = await devWith(root, [comviTypes(PLUGIN), after.plugin]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    write(root, "en.json", '{ "title": ');
+    s.watcher.emit("change", locales(root, "en.json"));
+    await until(() => expect(after.files).toHaveLength(1));
+    await settled();
+    expect(sent).toEqual([]);
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([PLACED]);
+  });
+
+  // Vite's own watcher. It may leave out a write this soon after another, but does not have to: the
+  // read after an event that has none of its own is tested in typegen's `hot.test.ts`.
+  it.each([
+    ["a whole file", JSON.stringify({ title: "First" })],
+    ["half a file", '{ "title": '],
+  ])("%s, reported, then the last content 20 ms later → the last content", async (_name, first) => {
+    const root = app();
+    importer(root);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { s, sent } = await devWith(root, [comviTypes(PLUGIN)], true);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    // The watcher may still report what `app()` wrote before it started.
+    write(root, "en.json", { title: "Warm" });
+    await until(() => expect(sent.at(-1)?.data.messages).toEqual({ title: "Warm" }));
+
+    const reported = new Promise((resolve) => s.watcher.once("change", resolve));
+    write(root, "en.json", first);
+    await reported;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    write(root, "en.json", EDITED);
+
+    await until(() => expect(sent.at(-1)?.data.messages).toEqual(EDITED));
+    const served = await s.environments.client.transformRequest("/src/locales/en.json");
+    expect(served!.code).toContain("Edited");
+  });
+
+  it("a server environment names Vite's client by another id, and asks first → the page still has the script", async () => {
+    const root = app();
+    entry(root);
+    const nitro: Plugin = {
+      name: "nitro-like",
+      enforce: "pre",
+      resolveId(id, _importer, { ssr }) {
+        return ssr && id.endsWith("/vite/dist/client/client.mjs")
+          ? { id: `file://${id}`, external: true }
+          : null;
+      },
+    };
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const s = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [comviTypes(PLUGIN), nitro],
+      server: { middlewareMode: true, ws: false, watch: null },
+    });
+    servers.push(s);
+    // `devWith()` would let the browser's environment ask first.
+    await s.ssrLoadModule("/entry.js");
+
+    const client = await s.environments.client.transformRequest("/@vite/client");
+
+    expect(client!.code).toContain("virtual:comvi-hot");
+  });
+
+  it("two files of one locale and namespace → a full reload", async () => {
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root);
+    write(root, "default/en.json", { title: "Twin" });
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    await s.environments.client.transformRequest("/src/locales/default/en.json");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([RELOAD]);
+  });
+
+  it("the server is restarted while a save is read → nothing for the new pages, whose saves arrive", async () => {
+    const root = app();
+    importer(root);
+    let begin = () => {};
+    const begun = new Promise<void>((resolve) => (begin = resolve));
+    const first: Plugin = { name: "first", hotUpdate: { order: "pre", handler: () => begin() } };
+    const { s } = await devWith(root, [comviTypes(PLUGIN), first]);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    write(root, "en.json", { title: "Before" });
+    s.watcher.emit("change", locales(root, "en.json"));
+    await begun;
+
+    await s.restart();
+    answerPings(s);
+    const { sent, settled } = await page(s);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
+    expect(sent).toEqual([]);
+
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+    expect(sent.at(-1)).toMatchObject({ event: "comvi:catalog", data: { messages: EDITED } });
+  });
+
+  it("two plugins over two folders → each knows the versions of the other's", async () => {
+    const root = app();
+    importer(root);
+    write(root, "../admin/admin/en.json", { title: "Twin" });
+    const admin = comviTypes({ from: "./src/admin", sourceLocale: "en", out: "admin.d.ts" });
+    const { s, sent, settled } = await devWith(root, [comviTypes(PLUGIN), admin]);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+    await s.environments.client.transformRequest("/src/admin/admin/en.json");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([
+      {
+        ...PLACED,
+        data: { ...PLACED.data, served: [...PLACED.data.served, "en:admin 18:1197337021"] },
+      },
+    ]);
+  });
+
+  it("a plugin reused for a second server → nothing of the first one's", async () => {
+    const plugin = comviTypes(PLUGIN);
+    const old = app();
+    importer(old);
+    const first = await devWith(old, [plugin]);
+    await first.s.environments.client.transformRequest("/src/locales/en.json");
+    await first.s.close();
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root, [plugin]);
+    await s.environments.client.transformRequest("/src/locales/en.json");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([PLACED]);
+  });
+
+  it("a catalog a web worker imports → a full reload", async () => {
+    const root = app();
+    importer(root);
+    const { s, sent, settled } = await devWith(root);
+    await s.environments.client.transformRequest("/entry.js?worker_file&type=module");
+    await s.environments.client.transformRequest("/src/locales/en.json");
+
+    await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
+
+    expect(sent).toEqual([RELOAD]);
+  });
+
+  it("the client every dev page loads → imports the page's script", async () => {
+    const root = app();
+    importer(root);
+    const { s } = await devWith(root);
+
+    const client = await s.environments.client.transformRequest("/@vite/client");
+    const entry = await s.environments.client.transformRequest("/entry.js");
+
+    expect(client!.code).toContain("virtual:comvi-hot");
+    expect(entry!.code).not.toContain("virtual:comvi-hot");
+  });
+
+  it("types from a schema file, no catalogs folder → the client as Vite has it", async () => {
+    const root = app();
+    importer(root);
+    const source = new LocalSource({ dir: path.join(root, "src/locales"), sourceLocale: "en" });
+    source.refresh();
+    fs.writeFileSync(path.join(root, "schema.json"), serializeWireSchema(source.schema().schema));
+    const { s } = await devWith(root, [comviTypes({ from: "./schema.json" })]);
+
+    const client = await s.environments.client.transformRequest("/@vite/client");
+
+    expect(client!.code).not.toContain("virtual:comvi-hot");
   });
 
   it("a plugin reused under Vitest after a server render → Vite's own update, no reload", async () => {
@@ -935,10 +1319,51 @@ describe("vite dev: a catalog edit", { timeout: 60_000 }, () => {
     await first.s.ssrLoadModule("/entry.js");
     await first.s.close();
     vi.stubEnv("VITEST", "true");
-    const { s, sent } = await devWith(root, [plugin]);
+    const { s, sent, settled } = await devWith(root, [plugin]);
 
     await edit(s, locales(root, "en.json"), EDITED);
+    await settled();
 
     expect(types(sent)).toEqual(["update"]);
+  });
+
+  it("Vite 5 (`handleHotUpdate`) → the messages for the page, and the importers of the catalog are run again on the server", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const root = app();
+    const file = locales(root, "en.json");
+    const importerModule = { url: "/entry.js", importers: new Set(), acceptedHmrDeps: new Set() };
+    const mod = {
+      url: "/en.json",
+      importers: new Set([importerModule]),
+      acceptedHmrDeps: new Set(),
+    };
+    const sent: Payload[] = [];
+    const client = { send: (message: Payload) => sent.push(message) };
+    const listeners: Record<string, (data: unknown, from: unknown) => void> = {};
+    const invalidated: unknown[] = [];
+    const server = {
+      ws: {
+        clients: new Set([client]),
+        on: (event: string, listener: (typeof listeners)[string]) => (listeners[event] = listener),
+      },
+      moduleGraph: {
+        onFileChange: (path: string) => invalidated.push(path),
+        invalidateModule: (...[module, , , isHmr]: unknown[]) => invalidated.push([module, isHmr]),
+      },
+    };
+    const plugin = comviTypes(PLUGIN) as any;
+    plugin.configResolved({ root, command: "serve" });
+    plugin.configureServer(server);
+    listeners["comvi:ready"]!(0, client);
+    const context = { resolve: async () => null };
+    await plugin.transform.call(context, fs.readFileSync(file, "utf8"), file, { ssr: true });
+    write(root, "en.json", EDITED);
+
+    const result = await plugin.handleHotUpdate({ file, modules: [mod], server, timestamp: 1 });
+    plugin.buildEnd();
+
+    expect(result).toEqual([]);
+    expect(sent).toEqual([PLACED]);
+    expect(invalidated).toEqual([file, [mod, false], [importerModule, false]]);
   });
 });

@@ -16,3 +16,4 @@ export {
 } from "./augment";
 
 export * from "./v2";
+export { catalogHot, type CatalogUpdate } from "./hot";

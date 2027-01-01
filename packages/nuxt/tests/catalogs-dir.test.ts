@@ -4,7 +4,7 @@
  * module (`#build/comvi.options`, Nitro's `#comvi/options`). The module is evaluated as Nuxt
  * would bundle it: written to a file and imported, its catalogs real JSON files.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,7 @@ import { isWithin } from "../src/catalogs";
 type Template = { filename: string; getContents: () => string };
 
 const kit = {
+  addVitePlugin: vi.fn<(plugin: any, options: unknown) => void>(),
   findPath: vi.fn<(specifier: string, options: { cwd: string }) => Promise<string | null>>(),
   addTemplate: vi.fn<(template: Template) => { filename: string; dst: string }>(),
   updateTemplates: vi.fn<(options: { filter: (t: { filename: string }) => boolean }) => void>(),
@@ -39,6 +40,7 @@ vi.mock("@nuxt/kit", () => ({
   createResolver: () => ({ resolve: (id: string) => `/resolved/${id}` }),
   findPath: (specifier: string, options: { cwd: string }) => kit.findPath(specifier, options),
   addPlugin: () => {},
+  addVitePlugin: (plugin: unknown, options: unknown) => kit.addVitePlugin(plugin, options),
   addTemplate: (template: Template) => kit.addTemplate(template),
   addImports: () => {},
   addComponent: () => {},
@@ -77,6 +79,7 @@ function nuxtAt(root: string, dev = false, prepare = false) {
       runtimeConfig: { public: {} },
       srcDir: join(root, "app"),
       rootDir: root,
+      buildDir: join(root, ".nuxt"),
       watch: [] as (string | RegExp)[],
       build: { transpile: [] as string[] },
       vite: { optimizeDeps: { include: [] as string[] } },
@@ -120,6 +123,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation((t) => ({ filename: t.filename, dst: `/build/${t.filename}` }));
   kit.updateTemplates.mockReset();
+  kit.addVitePlugin.mockReset();
   fsWatch.calls.length = 0;
 });
 
@@ -364,9 +368,13 @@ describe("comvi.catalogs in nuxt dev", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function dev(files: Record<string, unknown> = CATALOGS) {
-    const root = project(files);
-    const nuxt = await setup(root, { catalogs: { dir: "./i18n/locales" } }, nuxtAt(root, true));
+  async function dev(options: Record<string, unknown> = {}) {
+    const root = project(CATALOGS);
+    const nuxt = await setup(
+      root,
+      { catalogs: { dir: "./i18n/locales" }, ...options },
+      nuxtAt(root, true),
+    );
     const reload = vi.fn(async (_name: string) => {});
     for (const fn of nuxt.hooks["nitro:init"]!) fn({ hooks: { callHook: reload } });
     /** File events as Nuxt sends them, then the module's 100 ms wait. */
@@ -439,13 +447,103 @@ describe("comvi.catalogs in nuxt dev", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("a catalog edited → nothing generated (Vite updates the import)", async () => {
+  it("a catalog edited → nothing generated (the page has it in place)", async () => {
     const { root, watch, reload } = await dev();
 
     await watch(["change", join(root, "i18n/locales/uk.json")]);
 
     expect(kit.updateTemplates).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  /** The Vite plugin with a server and a page of it that is ready. */
+  function vite(root: string) {
+    vi.useRealTimers();
+    const [plugin, options] = kit.addVitePlugin.mock.calls[0]!;
+    const file = join(realpathSync(root), "i18n/locales/uk.json");
+    const sent: unknown[] = [];
+    const page = { send: (message: unknown) => sent.push(message) };
+    const client = { moduleGraph: { onFileChange() {} } };
+    const server = {
+      ws: {
+        clients: new Set([page]),
+        on: (_event: string, listener: (age: number, from: unknown) => void) => listener(0, page),
+      },
+      environments: { client },
+    };
+    plugin.configureServer(server);
+    const save = (text: string, timestamp = 1) => {
+      writeFileSync(file, text);
+      return plugin.hotUpdate.handler.call(
+        { environment: client },
+        { type: "update", file, timestamp, modules: [], server },
+      );
+    };
+    const serve = (text: string) =>
+      plugin.transform.call({ resolve: async () => null }, text, file, { ssr: true });
+    /** The hook of Vite 5, which Vite 6 and later call too. */
+    const saveVite5 = () => plugin.handleHotUpdate({ file, timestamp: 2, modules: [], server });
+    return { options, sent, save, serve, saveVite5 };
+  }
+
+  it("a catalog edited → the new messages for the page", async () => {
+    const { root } = await dev();
+    const { options, sent, save, serve } = vite(root);
+    await serve('{"hello":"Перший"}');
+
+    expect(await save('{"hello":"Другий"}')).toEqual([]);
+
+    expect(sent).toEqual([
+      {
+        type: "custom",
+        event: "comvi:catalog",
+        data: {
+          pair: "uk:default",
+          messages: { hello: "Другий" },
+          sum: "20:2153101306",
+          own: ["20:1246670248", "20:2153101306"],
+          served: ["uk:default 20:2153101306"],
+        },
+      },
+    ]);
+    // `{ build: false }` drops the plugin from `nuxt dev` too before @nuxt/kit 4.7.
+    expect(options).toBeUndefined();
+  });
+
+  it("Vite 6 and later call the hook of Vite 5 too → left to `hotUpdate`", async () => {
+    const { root } = await dev();
+    const { sent, saveVite5 } = vite(root);
+
+    expect(await saveVite5()).toBeUndefined();
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["no types", undefined, 1],
+    ["types from the same folder", { from: "./i18n/locales" }, 0],
+    ["types from another folder", { from: "./i18n/other" }, 1],
+    [
+      "types with another file template",
+      { from: "./i18n/locales", fileTemplate: "{locale}/{namespace}.json" },
+      1,
+    ],
+  ])("a saved catalog that does not parse, %s → said once in all", async (_name, types, times) => {
+    const { root } = await dev({ types });
+    const { sent, save } = vite(root);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await save('{"hello":');
+
+    expect(sent).toEqual([]);
+    expect(error).toHaveBeenCalledTimes(times);
+  });
+
+  it("outside dev → no plugin for the page", async () => {
+    const root = project(CATALOGS);
+
+    await setup(root, { catalogs: { dir: "./i18n/locales" } }, nuxtAt(root));
+
+    expect(kit.addVitePlugin).not.toHaveBeenCalled();
   });
 
   it("a file added elsewhere → nothing generated", async () => {

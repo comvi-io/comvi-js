@@ -193,6 +193,7 @@ example is `skip`, and the reason is printed under the table:
 | x    | every DOM state of the second page during en → uk → de is one whole language, `account` rows included                                                                                                                                                               |
 | y    | next, nuxt: plain-HTTP `GET /uk/about` carries the `account` text and hydrates without refetching it                                                                                                                                                                |
 | z    | `--cdn`: in the dead-CDN build the bundled `locale:account` imports serve the namespace                                                                                                                                                                             |
+| hot  | not next, not `--cdn`: on the example's dev server a saved catalog is on the page in place, with the typed name kept; a reload has it too                                                                                                                           |
 
 The critical texts (the greeting, the plural branches, `<T>`, the fallback row and
 the placeholder) are written out literally in the spec, so a catalog that goes
@@ -309,9 +310,12 @@ Each example is built four times from the same copy:
 | h5   | on `failed`, `/` → `/uk` with the browser's `uk` load failing shows the error in English; its Try again button retries `uk` once, which renders                  |
 | h6   | SvelteKit, on `failed`: `/de` → `/` → `/de` after the server's `de` catalog lost a key; the later payload replaces it, the en fallback renders                   |
 | dev  | the example's own `vite dev` (the binding processed by Vite, the core left external): a request for `/uk` answers 200 in Ukrainian                               |
+| hot  | on the example's own `vite dev`, a saved catalog is on the page in place, with the counter as it was; a reload renders it too                                    |
 | f    | the example's own `typecheck`                                                                                                                                    |
 
 Step dev runs the example's own dev server (not a build) and requests `/uk` once: a binding in development meets a core in production there, a pairing no built app has, and a crash while rendering it is a 500.
+
+Step hot (`hot-catalogs.spec.ts`) runs on the dev server too, before the copy is built: it saves `src/locales/en.json` of the copy while a page is open. It was seen red against the packages without the in-place update.
 
 The variants are text edits of the temp copy, listed in `RECIPE_VARIANTS` in `lib.mjs`; an edit
 that no longer matches exactly once fails the build instead of testing the wrong app. `pressure`
