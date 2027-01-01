@@ -2437,33 +2437,6 @@
       "lineHint": 22
     },
     {
-      "reason": "runner artifact, not an equivalent mutant - the claim IS pinned. Hand-applying this mutant turns 1 of this package's tests RED. Stryker still reports it Survived because @stryker-mutator/vitest-runner drives one long-lived vitest with module isolation off, so this module-level initializer is evaluated once, before the mutant switch is ever armed; the mutated value can never take effect inside a mutant run. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed RED, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/components/NuxtLinkLocale.ts",
-      "snippet": "to: {",
-      "mutators": ["ObjectLiteral"],
-      "kind": "tooling:static-mutant",
-      "lineHint": 24
-    },
-    {
-      "reason": "runner artifact, not an equivalent mutant - the claim IS pinned. Hand-applying this mutant turns 1 of this package's tests RED. Stryker still reports it Survived because @stryker-mutator/vitest-runner drives one long-lived vitest with module isolation off, so this module-level initializer is evaluated once, before the mutant switch is ever armed; the mutated value can never take effect inside a mutant run. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed RED, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/components/NuxtLinkLocale.ts",
-      "snippet": "required: true,",
-      "mutators": ["BooleanLiteral"],
-      "kind": "tooling:static-mutant",
-      "lineHint": 26
-    },
-    {
-      "reason": "an absent `locale` prop is undefined with or without `type: String, default: undefined`; the declared type is only a dev-time validation of a value every caller passes as a string. Evidence: hand-applied in the worktree, full suite (256 tests) run, observed GREEN, restored",
-      "package": "packages/nuxt",
-      "file": "src/runtime/components/NuxtLinkLocale.ts",
-      "snippet": "locale: {",
-      "mutators": ["ObjectLiteral"],
-      "kind": "equivalent",
-      "lineHint": 30
-    },
-    {
       "reason": "the two surviving variants relax guards that `path.name` already subsumes: `true && path.name` still rejects string paths (a string has no `name`), and forcing `path !== null` true only matters for `localePath(null)`, which is not a RouteLocationRaw. The whole-condition ConditionalExpression and the `\"name\" in path` variant on this line ARE killed. Evidence: hand-applied in the worktree, full suite (279 tests) run, observed GREEN, restored",
       "package": "packages/nuxt",
       "file": "src/runtime/composables/useLocalePath.ts",

@@ -3,15 +3,10 @@ import { Script } from "node:vm";
 import type { ResolveAcceptLanguage } from "./types";
 
 /**
- * The module's generated `#build/comvi.detection`: the app's
- * `resolveAcceptLanguage` copied in as source, since runtime config carries
- * JSON only. Method shorthand (`resolveAcceptLanguage(h) {…}`) is not an
- * expression on its own, so it is read back off an object literal.
+ * The source of the app's `resolveAcceptLanguage`, as an expression. Method shorthand
+ * (`resolveAcceptLanguage(h) {…}`) is not one on its own, so it is read back off an object literal.
  */
-export function detectionTemplate(fn: ResolveAcceptLanguage | undefined): string {
-  if (fn === undefined) {
-    return "export const resolveAcceptLanguage = undefined;\n";
-  }
+export function functionSource(fn: ResolveAcceptLanguage): string {
   if (typeof fn !== "function") {
     throw new TypeError(
       "[@comvi/nuxt] `localeDetection.resolveAcceptLanguage` must be a function.",
@@ -24,7 +19,7 @@ export function detectionTemplate(fn: ResolveAcceptLanguage | undefined): string
       // function's source is `function () { [native code] }`, which does not
       // parse, so it falls through to the error below.
       new Script(`(${expression})`);
-      return `export const resolveAcceptLanguage = ${expression};\n`;
+      return expression;
     } catch {
       // Not this form; try the next.
     }
@@ -34,3 +29,10 @@ export function detectionTemplate(fn: ResolveAcceptLanguage | undefined): string
       "Write it as a self-contained function expression: it cannot be a bound or native function.",
   );
 }
+
+/**
+ * The module's generated `#build/comvi.detection`: the app's `resolveAcceptLanguage` copied in as
+ * source, since runtime config carries JSON only.
+ */
+export const detectionTemplate = (fn: ResolveAcceptLanguage | undefined): string =>
+  `export const resolveAcceptLanguage = ${fn === undefined ? "undefined" : functionSource(fn)};\n`;

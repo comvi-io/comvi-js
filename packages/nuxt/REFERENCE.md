@@ -409,6 +409,14 @@ language?, dir? }` and no other field, read-only) for a language switcher
 language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
 header, is the locale's code.
 
+`<NuxtLinkLocale>` passes every `<NuxtLink>` prop on, and `href` is another name of `to`. With
+`external` it does not add the locale to a path: use it for a file or another app on the same host
+(`<NuxtLinkLocale to="/file.pdf" external>`). A route by its name (`:to="{ name: 'about' }"`) and a
+link with its own `locale` are pages of your app, so they get the locale with `external` too. As with
+`<NuxtLink>`, no `external` link gets `app.baseURL`: with a base, write it in front of a path that
+starts with `/`, or leave `external` out for a page of your app. The `hash` of a route object needs
+no `#` here. A URL that is refused without `external` ("Untrusted paths") is refused with it too.
+
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`
 variable does not change them; set `comvi.*` in `nuxt.config.ts` and build again. Setting
@@ -456,6 +464,35 @@ entry Nuxt follows the middleware's redirect inside the same request and answers
 redirect's status; the browser's next request, for the `Location`, writes the cookie. A cached
 301 or 308 never skips a switch: the named switch's redirect drops a prefix and stays 307. In the
 browser a client navigation has no status: the router follows any redirect alike.
+
+A redirect of your own in Nuxt's `routeRules` comes before the module's, on the server and in a
+client navigation. It covers the path it names and no other locale's, so an old URL of two locales
+needs two rules:
+
+```ts title="nuxt.config.ts"
+export default defineNuxtConfig({
+  modules: ["@comvi/nuxt"],
+  routeRules: {
+    "/old-pricing": { redirect: "/pricing" },
+    "/de/old-pricing": { redirect: "/de/preise" },
+  },
+});
+```
+
+The status is Nitro's: 307 for a string, or your own with `{ to: "/pricing", statusCode: 301 }`.
+
+In a client navigation a language switch comes first. `/en/about`, where English is the default
+locale and `/about` is its page, is the link of a switch to English, so the module goes to `/about`
+in English whatever a rule such as `/en/**` says. The same holds for a domain's default locale and,
+under `never`, for every locale. An old address with no such page (`/en/old-pricing`) follows its
+rule, and so does one that is not the page's own in that locale (`/de/pricing` under `never`, where
+German has `/preise`). With a catch-all page every address has a page, and an app without pages has none to compare
+with, so there add a rule for `/old-pricing` too. Under
+`prefix-and-default`, where `/en/about` is a page, your middleware sees `/en/about`, then the rule
+is followed. The cookie records the switch when that navigation completes.
+
+Two differences are Nuxt's own: a client navigation to a redirected path drops the query, and on
+Nuxt 3 it does not fill in a target that ends with `/**`.
 
 `nuxt generate` writes `about/index.html` for every page. With `trailingSlash: true` every link
 (`/about/`) loads that file on any static server. With `false` (or unset) a link is `/about`: a
@@ -521,7 +558,7 @@ stops the build when:
 - a page's path begins with a locale's prefix, its custom prefix or else its code (`prefix_page`,
   with or without a map, in every prefix mode): move the page, or give the locale another prefix
   in `localePrefixes`. Under `never` there are no prefixes, so the check is by code and the only
-  fix is to move the page;
+  fix is to move the page. A `routeRules` redirect from such a path is not a page and is allowed;
 - a locale's prefix is one the middleware leaves alone, `api`, `_nuxt` or one starting with
   `__nuxt` (`prefix_reserved`), with or without a map;
 - a route name ends in `___<locale>` or `___default` (the names the module gives its routes,
@@ -814,6 +851,55 @@ Limits:
   URL (on a server too, when `NODE_ENV` is not `production`, which a production deployment normally sets), and on Nuxt 3 a navigation to
   one that a newer navigation overtakes before the redirect shows Nuxt's 404 page until the
   next navigation ends. Build links with `useLocalePath()` or `<NuxtLinkLocale>`.
+
+## Static sites and `ssr: false`
+
+`nuxt generate` writes files, and no server answers a request. The module adds what the server
+would do:
+
+- **The first visit to `/`** opens in the visitor's language. The root page has one small inline
+  script. It follows `localeDetection` (`order`, `queryParam`, your own `resolveAcceptLanguage`),
+  keeps the query and the hash, and writes the locale cookie. Only `/` does this: any other page
+  stays in the language of its URL. Search engine crawlers stay on `/`. So does a visitor whose
+  stored language has no page of its own at its root (your app redirects it, for example).
+- **An old address of a translated page** (`/de/pricing` where German has `/preise`) is a page that
+  goes on to `/de/preise`. A page with a parameter has one for each address Nuxt generated.
+- **`/` under `localePrefix: "always"`** is such a page too. It goes to the default locale.
+
+What your app answers at such an address stays: a file in `public/`, a page or a redirect. If it
+refuses the address (a 404), no page is written and the build does not fail. A server error (500)
+fails the build, as on any other page.
+
+With `ssr: false` every URL has the same empty page, on a Node server and in a generated site. The
+script is in that page and chooses on `/` only, before the app starts. Under `as-needed` it also
+records the choice when someone opens a switch link to the default locale (`/en/about`), as the
+pages of a generated site do. A page that does not exist in the visitor's stored language keeps
+that choice, as on a server. Under `never` it only writes the cookie: on a switch link
+(`/de/about`) the language of the link, on any other URL the visitor's language. With `pathnames`
+the visitor's language is written on `/` only, because `/preise` already names its language.
+
+`localeDetection: false` turns the script off. The limits:
+
+- The `header` source of `order` is skipped, because a page cannot read request headers. If
+  `resolveAcceptLanguage` is your own function, it must not use variables from outside itself.
+- A Content Security Policy that blocks inline scripts blocks this one, and `/` stays in the
+  default locale, as it does without JavaScript. Nuxt's own inline script needs the same
+  permission. You can allow the script by its hash, which the browser prints in the console. The
+  hash can change with your `comvi` options, your pages, `app.baseURL`, the languages you generate
+  and the version of `@comvi/nuxt`.
+- A page that goes on to another one drops the query and the hash. Only the script on `/` keeps
+  them.
+- Opening a page by its address records its language only for the switch links above. A visitor who
+  opens `/en/about` in a new tab under `always` is still sent to `/de` from `/` if `de` is stored.
+  A switch inside the app records the language in every mode.
+- An unprefixed address under `always` other than `/` has no file (`/about` for `/en/about`).
+- Under `never` every language has the same `/`, so in a generated site with server rendering it
+  stays in the default locale.
+- With `domains` the module adds nothing. The same with `ssr: false` and `hashMode`: set
+  `router.options.hashMode` in `nuxt.config`, because the module does not read
+  `app/router.options.ts`.
+- `ssr: false` for one route in `routeRules` is not covered on a server: there `/` follows the
+  query and the cookie, but not the browser's languages.
 
 ## Domains, custom prefixes, `prefix-and-default` and the `Link` header
 

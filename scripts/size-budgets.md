@@ -3924,3 +3924,44 @@ navigation give 48 B more. No other budget, ceiling or cap changed.
 | Row                     | Min / min+gz    | Budget = ceiling |
 | ----------------------- | --------------- | ---------------- |
 | `fw-nuxt-client-params` | 38,321 / 16,252 | 17,015           |
+
+## 2026-12-31: `detect()` hold fix, one ceiling and one increment cap raised (owner), Node v24.22.1
+
+An app that rendered before `i18n.ready` with `detect()` and a loader downloaded the `locale`
+option's catalog as well as the detected one. A hold now loads for the locale the instance is going
+to, and a failed switch aborts what holds started for its target. That is about 20 B min+gz in the
+core, and `fw-nuxt-client` had 2 B left. The owner approved raising the two rows it put over their
+limits, at 15,717 B and +921 B; the table has the figures after the review fixes. No other budget, ceiling or cap changed.
+
+| Row              | Limit                 | Before | Measured |  After |
+| ---------------- | --------------------- | -----: | -------: | -----: |
+| `fw-nuxt-client` | budget = ceiling      | 15,700 |   15,719 | 15,720 |
+| `vue-icu-cdn`    | cap over core-icu-cdn |   +920 |     +918 |   +925 |
+
+## 2027-01-01: static sites and `ssr: false`, the `fw-nuxt-module` ceiling raised (owner), Node v24.22.1
+
+A site from `nuxt generate` and an app with `ssr: false` now open `/` in the visitor's language, and a
+static site answers the old addresses of translated pages. The build-time module writes those pages
+and scripts, so it grows by 2,711 B. `fw-nuxt-module` is Node tooling, never shipped to a browser.
+The owner approved 41,656 B, 4.6 % over the measured size. No other budget, ceiling or cap changed.
+
+| Row              | Baseline | Measured | Budget before | Budget |
+| ---------------- | -------: | -------: | ------------: | -----: |
+| `fw-nuxt-module` |   37,106 |   39,817 |        37,849 | 41,656 |
+
+## 2027-01-01: pending-switch fix, three ceilings raised (owner), Node v24.22.1
+
+While a locale switch was still loading, a component could show its keys, and a Vue or Solid server
+render could end in the fallback language or with keys. The core now tells whether a switch is
+pending, counts a namespace whose text comes with that switch as loading, and publishes the change
+of target and the end of the switch. That is about 100 B min+gz in the core. The owner approved
+raising the three rows it put over their limits. Two baselines move to the
+measured size, because a budget is at most the baseline + 5 %: `fw-next-client-domains` 12,198 →
+12,871 B (29,058 B min) and `fw-nuxt-client-domains-nomap` 15,969 → 16,831 B (40,002 B min). No
+other budget, ceiling or cap changed.
+
+| Row                            | Limit            | Before | Measured |  After |
+| ------------------------------ | ---------------- | -----: | -------: | -----: |
+| `fw-next-client-domains`       | budget = ceiling | 12,808 |   12,871 | 12,875 |
+| `fw-nuxt-client`               | budget = ceiling | 15,720 |   15,827 | 15,830 |
+| `fw-nuxt-client-domains-nomap` | budget = ceiling | 16,768 |   16,831 | 16,835 |
