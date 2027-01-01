@@ -8,6 +8,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createI18n, handover, type Catalog } from "../src";
+import { core } from "../../core/src/internal";
 import AccountApp from "./fixtures/AccountApp.svelte";
 import GlobalApp from "./fixtures/GlobalApp.svelte";
 import RichApp from "./fixtures/RichApp.svelte";
@@ -191,6 +192,11 @@ it("a plugin's switch in the browser already loads a namespace the server failed
     loader: l.load,
     plugins: [{ name: "switch", setup: (i) => void i.setLocale("fr") }],
   });
+  // Svelte repairs a wrong branch without a word, so what the hydration itself read is the check.
+  const x = core(i18n);
+  const { w } = x;
+  const read: boolean[] = [];
+  x.w = (...a) => (read.push(!!w(...a)), w(...a));
   let app: Record<string, unknown>;
   const logged = await warnings(async () => {
     app = hydrate(AccountApp as Component<any>, { target, props: { i18n } });
@@ -203,6 +209,7 @@ it("a plugin's switch in the browser already loads a namespace the server failed
   flushSync();
 
   expect(body).toContain("unavailable");
-  expect([logged, pending, target.textContent]).toEqual([[], "loading", "Compte"]);
+  expect([logged, read[0]]).toEqual([[], false]);
+  expect([pending, target.textContent]).toEqual(["loading", "Compte"]);
   await unmount(app!);
 });

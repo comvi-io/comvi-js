@@ -317,6 +317,33 @@ describe("a hydration (the options carry a `handover()`) while a plugin's switch
     expect(seen).toEqual([]);
   });
 
+  it("the first mount starts the load of a namespace the payload does not have → one publish", () => {
+    const { l, seen, hold } = hydrating(null, {
+      plugins: [],
+      namespaces: ["default"],
+      catalogs: { default: { en: {} } },
+    });
+    hold();
+
+    expect(l.requested).toEqual(["en:shop"]);
+    expect(seen).toEqual(["loading"]);
+  });
+
+  it("nothing ever holds (a store in an app of `t()` alone) → a load in flight is fetching there", async () => {
+    const { l, i18n } = hydrating(null, { plugins: [] });
+    const fetching = () => core(i18n).w(core(i18n).s(), "shop", 1);
+    const idle = fetching();
+    void i18n.load("shop");
+    const asked = fetching();
+    await l.answer("en:shop");
+
+    expect([idle, asked, fetching()]).toEqual([false, true, false]);
+  });
+
+  it("a payload made with `now: 0` is a handover too", () => {
+    expect(flag(hydrating(null, { serverNow: 0 }).i18n)).toBe("unavailable");
+  });
+
   it("no handover: a browser render → loading from the start", () => {
     const { i18n } = hydrating(null, { serverNow: undefined });
 

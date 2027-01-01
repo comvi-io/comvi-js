@@ -64,7 +64,7 @@ describe("a hydration while a plugin's switch is pending", () => {
   const hydrate = async (
     shop?: Record<string, string>,
     inline: I18nOptions["catalogs"] = {},
-    more: I18nOptions = {},
+    more: Partial<I18nOptions> = {},
   ) => {
     const server = createI18n({
       ...OPTS,
@@ -130,7 +130,7 @@ describe("a hydration while a plugin's switch is pending", () => {
   });
 
   describe("the namespace is in the `namespaces` option, so the switch loads it from the start", () => {
-    const pinned: I18nOptions = { namespaces: ["default", "shop"] };
+    const pinned: Partial<I18nOptions> = { namespaces: ["default", "shop"] };
 
     it("text and an `isFetching` spinner → the server's text, no mismatch; then the spinner until the switch lands", async () => {
       const { html, mismatches, el, l, root } = await hydrate({ title: "Store" }, {}, pinned);

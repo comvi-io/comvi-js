@@ -535,11 +535,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
   let mf: Mark | null | undefined;
   let S: State;
   /**
-   * The instance was made from a server's payload (`handover()`) and no component has mounted yet:
-   * what renders is the hydration, which must show what the server did. The first hold (every
-   * binding takes it at the mount) ends it, with a publish when something is loading.
+   * The instance was made from a server's payload (`handover()`) and nothing held a namespace yet:
+   * what renders is the hydration, which must show what the server did. The first hold (`useI18n()`
+   * takes it at its component's mount) ends it in `use()`, in its one publish.
    */
-  let hy: unknown = o.serverNow;
+  let hy: unknown = o.serverNow != null;
 
   const err = (
     code: I18nError["code"],
@@ -704,10 +704,7 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * Nothing of `n` is usable in the published state `s`, but a catalog of the locale a pending
    * switch goes to is in place: its text comes with the switch. Never in a `view()` (it has `x`).
    */
-  const near = (s: State, n: string) =>
-    !s.x &&
-    !usable(s, n) &&
-    usable(s, n, chain(to));
+  const near = (s: State, n: string) => !s.x && !usable(s, n) && usable(s, n, chain(to));
 
   /**
    * `isFetching`: a load of `n` is in flight in `s` (for any locale: a parent, a
@@ -720,10 +717,12 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * Or nothing of `n` loads and its text comes with the pending switch (`near`).
    * While a hydration renders (`hy`) neither a load in flight nor that switch counts: a plugin
    * (`detect()`) started them here, and the server showed only what its payload tells, a pair
-   * that is neither in it nor failed (`null`).
+   * that is neither in it nor failed (`null`). `f` (a read outside a component: nothing holds, so
+   * nothing may ever end `hy`) is a load in flight only, always the live one.
    */
   const coming = (s: State, n: string, f?: unknown): unknown =>
-    (!hy && (s.ld.some((x) => x.endsWith(K + n) && !s.x?.includes(x)) || (!f && near(s, n)))) ||
+    ((f || !hy) &&
+      (s.ld.some((x) => x.endsWith(K + n) && !s.x?.includes(x)) || (!f && near(s, n)))) ||
     (!f &&
       load &&
       chain(s.locale).some(
@@ -1020,11 +1019,11 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    * call (a switch meanwhile changes nothing). `n` is needed from now on (`handover()` hands it over);
    * the first time, in the one publish of `ensure()`. `y`: a consumer's hold, counted BEFORE
    * anything publishes — a subscriber that switches the locale in that publish sees `n` in
-   * the active set.
+   * the active set. The first hold also ends the hydration (`hy`): what loads is told from then on.
    */
   const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
-    const g = !(n in cnt);
-    cnt[n] = (cnt[n] | 0) + y;
+    const g = !(n in cnt) || (y && hy && fl.size);
+    if ((cnt[n] = (cnt[n] | 0) + y)) hy = 0;
     return dead
       ? R
       : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));
@@ -1202,10 +1201,6 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       // Until a plugin's switch decides (`g`), `S.locale` is the option the instance is leaving:
       // its catalog would be a wasted download.
       void use(n, 0, 1, c.g > 1 ? to : S.locale);
-      if (hy) {
-        hy = 0;
-        if (fl.size) pub();
-      }
       // Once: a second call of the same release changes nothing.
       return () => void (a && ((a = 0), cnt[n]--));
     },

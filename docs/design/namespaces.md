@@ -88,11 +88,12 @@ text in place and nothing of its scope loading does not wait: it renders in the 
 moment, also while a switch is pending. A load of another namespace that is not part of the switch
 holds nothing. React and Svelte cannot wait inside a server render: the route loads first.
 
-**Hydration.** An instance made from a `handover()` shows the server's flags until its first component
-mounts: a catalog a plugin's switch (`detect()`) already loads does not count as loading there, and a
-pair handed over as `null` counts as failed though the switch asks for it again. The first mount
-publishes the live flags. A component hydrated after that mount (a Suspense boundary that arrives
-later, a lazily hydrated one) reads the live flags.
+**Hydration.** An instance made from a `handover()` shows the server's flags until the first component
+with a `useI18n()` mounts: a catalog a plugin's switch (`detect()`) already loads does not count as
+loading there, and a pair handed over as `null` counts as failed though the switch asks for it again.
+That mount publishes the live flags when something loads. A component hydrated after it (a Suspense
+boundary that arrives later, a lazily hydrated one) reads the live flags. So does `useI18n()` outside
+a component, always: nothing mounts there.
 
 ### `missing_key`
 
