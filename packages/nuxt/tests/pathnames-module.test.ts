@@ -141,7 +141,7 @@ describe("what the module adds to a static site (`static-site.ts`)", () => {
     const code = templates.get("comvi/first-visit.mjs")!();
     pagesHook!([{ name: "about", path: "/about", file: "/app/pages/about.vue" }] as NuxtPage[]);
 
-    expect(await code).toContain("^/about$");
+    expect(await code).toContain(JSON.stringify('[["about"],0,["de"]]').slice(1, -1));
   });
 
   it("a server build → none of Nitro's hooks", async () => {

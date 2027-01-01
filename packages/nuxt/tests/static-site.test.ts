@@ -18,6 +18,7 @@ import {
 } from "../src/static-site";
 import {
   compilePathnames,
+  enabledIn,
   finishUrl,
   normalizeRoutingOptions,
   recordsLocale,
@@ -264,7 +265,8 @@ describe("an app without server rendering: the script in its one empty page", ()
       "/docs/[...path]": { de: false },
       "/shop/[[page]]": { de: false },
       "/über uns": { de: false },
-      "/nur": { en: false },
+      "/nur": { en: false, de: "/nur-hier" },
+      "/where": { de: false, "pt-BR": "/lage" },
       "/outside": false,
     };
     const written = (path: string, cookie: string, base = "") =>
@@ -281,6 +283,10 @@ describe("an app without server rendering: the script in its one empty page", ()
       "/en/shop",
       "/en/shop/2",
       "/en/%C3%BCber%20uns",
+      "/en//about",
+      "/en/about//",
+      // the path of the page in another language
+      "/en/lage",
     ])("%s → the stored choice of that locale stays, as on a server", (path) => {
       expect(written(path, "comvi_locale=de")).toEqual([]);
       expect(written(path, "a=1; comvi_locale=de; b=2", "/app")).toEqual([]);
@@ -297,7 +303,7 @@ describe("an app without server rendering: the script in its one empty page", ()
     );
 
     it("every path and cookie → what the server's own rule answers", () => {
-      const map: PathnamesMap = {
+      const more: PathnamesMap = {
         ...MAP,
         "/a/[x]": { de: "/bb/[x]" },
         "/a/[x]/c": { de: false },
@@ -305,32 +311,41 @@ describe("an app without server rendering: the script in its one empty page", ()
         "/eins/zwei": { de: "/uno", "pt-BR": false },
         "/shop/sale": { en: "/blog/sale" },
         "/p.q": { de: false },
-        "/[...rest]": { "pt-BR": false },
       };
-      const compiled = compilePathnames(map, true)!;
-      const routing = routingOf();
-      const parts = ["a", "one", "b", "c", "eins", "zwei", "blog", "new", "sale", "shop", "about"];
-      const more = ["latest", "news", "docs", "p.q", "pxq", "nur", "outside"];
-      const one = [...parts, ...more].map((x) => `/${x}`);
+      const names =
+        "a one b c eins zwei blog new sale shop about latest news docs p.q pxq nur nur-hier outside lage uno";
+      const parts = names.split(" ");
+      const one = parts.map((x) => `/${x}`);
       const two = one.flatMap((x) => parts.map((y) => `${x}/${y}`));
       const three = two.flatMap((x) => [`${x}/c`, `${x}/one`]);
       const wrong: unknown[] = [];
-      for (const path of ["", ...one, ...two, ...three])
-        for (const stored of ["de", "pt-BR"]) {
-          const page = resolvePath(compiled, path || "/", "en", ["en"]);
-          const records =
-            (!page || page.t === 0) && recordsLocale(compiled, routing, page, "en", stored);
-          const cookie = `comvi_locale=${stored}`;
-          const got = open({}, `/en${path}`, { cookie }, "/", map)!.length === 2;
-          if (got !== records) wrong.push([path, stored, page]);
-        }
+      const routing = routingOf();
+      // without a catch-all page and with one
+      for (const map of [more, { ...more, "/[...rest]": { "pt-BR": false as const } }]) {
+        const compiled = compilePathnames(map, true)!;
+        for (const path of ["", ...one, ...two, ...three])
+          for (const stored of ["de", "pt-BR"]) {
+            const page = resolvePath(compiled, path || "/", "en", ["en"]);
+            const records =
+              (!page || page.t === 0) && recordsLocale(compiled, routing, page, "en", stored);
+            // Not seen by the script: its URL in the stored locale is another page's.
+            if (!records && page?.t === 0 && page.key.includes("["))
+              if (enabledIn(compiled, page.key, stored)) continue;
+            const cookie = `comvi_locale=${stored}`;
+            const got = open({}, `/en${path}`, { cookie }, "/", map)!.length === 2;
+            if (got !== records) wrong.push([path, stored, page]);
+          }
+      }
 
       expect(wrong).toEqual([]);
     });
 
-    it.each(["/en/nur", "/en/outside"])("%s, a 404 in the default locale → nothing", (path) => {
-      for (const cookie of ["comvi_locale=de", ""]) expect(written(path, cookie)).toEqual([]);
-    });
+    it.each(["/en/nur", "/en/nur-hier", "/en/outside"])(
+      "%s, a 404 in the default locale → nothing",
+      (path) => {
+        for (const cookie of ["comvi_locale=de", ""]) expect(written(path, cookie)).toEqual([]);
+      },
+    );
   });
 
   it("the root is `app.baseURL` of the running server", () => {

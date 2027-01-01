@@ -24,6 +24,7 @@ import {
   finishUrl,
   hasPrefixes,
   incomingOp,
+  intersects,
   parseTemplate,
   pathOf,
   prefixOf,
@@ -228,50 +229,64 @@ const storedSource = (name: string) =>
 
 /**
  * For a script that reads a path under the default locale's prefix: the pages some locale does not
- * have, each a pattern of the path and those locales (`recordsLocale`), `0` for a page the default
- * locale does not have, a 404. The first match is the page, in the order `resolvePath` comes to: a
- * path without parameters first, then by rank, the locale's own before a key. So a page every locale has is
- * listed too where a later pattern would match it. Not seen: a page with parameters whose URL in
- * the other locale is another page's.
+ * have (`recordsLocale`), each with the fixed segments of its path (`0`: a parameter), its tail
+ * (`Tail`) and those locales, or `0` for a page the default locale does not have, a 404. The first
+ * match is the page, in the order `resolvePath` comes to: a path without parameters first, then by
+ * rank, the locale's own before a key, and last a path only one page has in another language. So a
+ * page every locale has is listed too where a later pattern would match it. Not seen: a page with
+ * parameters whose URL in the other locale is another page's.
  */
 function pagesWithout(
   { locales, defaultLocale }: StaticRouting,
   map: PathnamesMap | undefined,
-): [pattern: string, locales: string[] | 0][] {
+): [path: (string | 0)[], tail: number, without: string[] | 0][] {
   const compiled = compilePathnames(map, true);
   if (!compiled) return [];
-  const records = Object.entries(map!).flatMap(([key, byLocale]) => {
+  const literal = (t: Template) => !t.t && t.f.every((part) => typeof part === "string");
+  const own: Entry[] = [];
+  const foreign = new Map<string, Entry | undefined>();
+  for (const [key, byLocale] of Object.entries(map!)) {
     const here = byLocale && byLocale[defaultLocale];
     const without =
       byLocale === false || here === false
         ? (0 as const)
         : locales.filter((locale) => !enabledIn(compiled, key, locale));
-    return [...new Set([here || key, key])].map((path) => {
+    const entry = (path: string, late: boolean): Entry => {
       const t = parseTemplate(path, true) as Template;
-      const pattern = t.f.map((part) =>
-        typeof part === "string" ? `/${part.replace(/[.*()]/g, "\\$&")}` : "/[^/]+",
-      );
-      return {
-        pattern: `^${pattern.join("")}${["", "(?:/[^/]+)?", "", "(?:/.+)?"][t.t]}$`,
-        without,
-        // a path of its own, without parameters
-        path: !t.t && t.f.every((part) => typeof part === "string") ? `/${t.f.join("/")}` : "",
-        late: byLocale !== false && (here === false || path !== (here || key)),
-        rank: rankOf(t),
-      };
-    });
-  });
-  records.sort((a, b) => +!a.path - +!b.path || compareRank(a.rank, b.rank) || +a.late - +b.late);
-  const lacks = ({ without }: (typeof records)[number]) => without === 0 || without.length > 0;
-  return records
+      return { t, without, late, literal: literal(t), rank: rankOf(t) };
+    };
+    for (const path of new Set([here || key, key]))
+      own.push(entry(path, byLocale !== false && (here === false || path !== (here || key))));
+    for (const path of new Set(Object.values(byLocale || {}))) {
+      const other = path && entry(path, true);
+      if (!other || !other.literal) continue;
+      const at = other.t.f.join("/");
+      foreign.set(at, foreign.has(at) ? undefined : other);
+    }
+  }
+  own.sort((a, b) => +b.literal - +a.literal || compareRank(a.rank, b.rank) || +a.late - +b.late);
+  const lacks = ({ without }: Entry) => without === 0 || without.length > 0;
+  return [...own, ...foreign.values()]
+    .filter((entry) => entry !== undefined)
     .filter(
-      (r, i) =>
-        lacks(r) ||
-        records
-          .slice(i + 1)
-          .some((later) => lacks(later) && (!r.path || new RegExp(later.pattern).test(r.path))),
+      (entry, i, all) =>
+        lacks(entry) ||
+        all.slice(i + 1).some((later) => lacks(later) && intersects(entry.t, later.t)),
     )
-    .map(({ pattern, without }) => [pattern, without]);
+    .map(({ t, without }) => [
+      t.f.map((part) => (typeof part === "string" ? part : 0)),
+      t.t,
+      without,
+    ]);
+}
+/** A path of a page in `pagesWithout`. */
+interface Entry {
+  t: Template;
+  without: string[] | 0;
+  /** a key's path where the page has another one */
+  late: boolean;
+  literal: boolean;
+  rank: number[];
 }
 
 /** A value or an expression inside an inline script: it cannot close the element. */
@@ -327,7 +342,10 @@ export function shellScript(
     const head = `/${prefixOf(defaultLocale, routing.localePrefixes)}`;
     const without = pagesWithout(routing, pathnames);
     // The path as the engine compares it; a malformed escape is no page of the map.
-    const find = `let m;try{const R=W.slice(P.length+${head.length}).split("/").map(s=>encodeURIComponent(decodeURIComponent(s))).join("/");m=R&&${inline(without)}.find(e=>new RegExp(e[0]).test(R))}catch{}if(!m||m[1]&&!m[1].some(stored))`;
+    const find =
+      `let m;try{const R=W.slice(P.length+${head.length}).split("/").filter(Boolean).map(s=>encodeURIComponent(decodeURIComponent(s))),n=R.length;` +
+      `m=n&&${inline(without)}.find(([f,t])=>n>=f.length&&(t>1||n<=f.length+t)&&f.every((s,i)=>!s||s===R[i]))}catch{}` +
+      `if(!m||m[2]&&!m[2].some(stored))`;
     choice = `if((W+"/").startsWith(P+${inline(`${head}/`)})){${without.length ? find : ""}document.cookie=${inline(serializeLocaleCookie(localeCookie, defaultLocale, localeCookie.secure))}}`;
   }
   // `app.baseURL` as the running server has it: Nuxt's own script, just before this one.

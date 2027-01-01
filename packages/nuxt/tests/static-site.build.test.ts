@@ -152,6 +152,6 @@ describe("`nuxt generate` with `ssr: false`", () => {
   });
 
   it("the script knows the pages a language does not have", () => {
-    expect(read("spa", "")).toContain(`["^/about$",["de"]]`);
+    expect(read("spa", "")).toContain(`[["about"],0,["de"]]`);
   });
 });

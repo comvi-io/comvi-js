@@ -612,6 +612,14 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       });
     let pagesSeen = false;
     let unresolved = () => false;
+    /** For a template that needs the pages. */
+    const pagesResolved = async () => {
+      if (unresolved())
+        throw new Error(
+          "[@comvi/nuxt] `comvi.pathnames`: Nuxt resolved no pages before generating its templates (`pages:resolved` did not run). Please report this with your Nuxt version.",
+        );
+      await known;
+    };
     const pagesDone = () => {
       pagesSeen = true;
       pagesKnown();
@@ -622,11 +630,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
       addTemplate({
         filename: "comvi.pathnames-data.mjs",
         getContents: async () => {
-          if (unresolved())
-            throw new Error(
-              "[@comvi/nuxt] `comvi.pathnames`: Nuxt resolved no pages before generating its templates (`pages:resolved` did not run). Please report this with your Nuxt version.",
-            );
-          await known;
+          await pagesResolved();
           return (written = dataContents());
         },
       });
@@ -833,7 +837,7 @@ const comviNuxtModule: NuxtModule<NuxtI18nOptions> = defineNuxtModule<NuxtI18nOp
               filename: "comvi/first-visit.mjs",
               write: true,
               getContents: async () => {
-                if (pathnames) await known;
+                if (pathnames) await pagesResolved();
                 const script = shellScript(shell, pathnames && (runtimeMap ?? {}));
                 return (
                   `export default (nitro) => nitro.hooks.hook("render:html", (html) => {\n` +
