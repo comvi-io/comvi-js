@@ -3948,3 +3948,20 @@ The owner approved 41,656 B, 4.6 % over the measured size. No other budget, ceil
 | Row              | Baseline | Measured | Budget before | Budget |
 | ---------------- | -------: | -------: | ------------: | -----: |
 | `fw-nuxt-module` |   37,106 |   39,817 |        37,849 | 41,656 |
+
+## 2027-01-01: pending-switch fix, three ceilings raised (owner), Node v24.22.1
+
+While a locale switch was still loading, a component could show its keys, and a Vue or Solid server
+render could end in the fallback language or with keys. The core now tells whether a switch is
+pending, counts a namespace whose text comes with that switch as loading, and publishes the change
+of target and the end of the switch. That is about 100 B min+gz in the core. The owner approved
+raising the three rows it put over their limits. Two baselines move to the
+measured size, because a budget is at most the baseline + 5 %: `fw-next-client-domains` 12,198 →
+12,871 B (29,058 B min) and `fw-nuxt-client-domains-nomap` 15,969 → 16,831 B (40,002 B min). No
+other budget, ceiling or cap changed.
+
+| Row                            | Limit            | Before | Measured |  After |
+| ------------------------------ | ---------------- | -----: | -------: | -----: |
+| `fw-next-client-domains`       | budget = ceiling | 12,808 |   12,871 | 12,875 |
+| `fw-nuxt-client`               | budget = ceiling | 15,720 |   15,827 | 15,830 |
+| `fw-nuxt-client-domains-nomap` | budget = ceiling | 16,768 |   16,831 | 16,835 |

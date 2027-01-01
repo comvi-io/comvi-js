@@ -104,6 +104,20 @@ describe("a hold while a plugin's switch is loading", () => {
     expect(l.requested).toEqual(["uk:default", "de:default", "de:shop"]);
   });
 
+  it("made in the publish of the app's setLocale() aborting the switch → loads for the app's locale", async () => {
+    const { l, i18n, hold } = starting();
+    let held = 0;
+    i18n.on(() => {
+      if (!held++) hold("shop");
+    });
+
+    void i18n.setLocale("de");
+
+    expect(held).toBeGreaterThan(0);
+    expect(l.requested).toContain("de:shop");
+    expect(l.requested).not.toContain("uk:shop");
+  });
+
   it("after the app's setLocale() chose the `locale` option → loads for that locale", async () => {
     const { l, i18n, hold } = starting();
 

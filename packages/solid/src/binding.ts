@@ -397,15 +397,16 @@ export const useI18n: {
       const c = sharedConfig.context!;
       sharedConfig.context = { ...c, id: `${c.id}${n}-`, count: 0 };
       // Until none of them loads, not until `i.ready`, which a load of another namespace (a
-      // prefetch nothing here reads) holds too. `destroy()` tells no listener, so it also ends
+      // prefetch nothing here reads) holds too; and until a pending switch ends, or the page
+      // would end in a language the instance leaves. `destroy()` tells no listener, so it also ends
       // once nothing loads at all, asked again at each `i.ready`: a failed or overtaken switch
       // starts other loads.
       const [wait] = createResource(
         () =>
           new Promise<void>((y) => {
-            const d = i.on(() => isFetching() || c());
+            const d = i.on(() => x.t() || isFetching() || c());
             const c = (): unknown =>
-              isFetching() && x.s().ld.length ? i.ready.then(c) : (d(), y());
+              x.t() || (isFetching() && x.s().ld.length) ? i.ready.then(c) : (d(), y());
             c();
           }),
         { deferStream: true },
