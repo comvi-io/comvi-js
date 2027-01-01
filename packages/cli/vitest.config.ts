@@ -14,7 +14,10 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // Build-artifact tests drive the built bin in a subprocess; under Stryker
     // the mutated src is never rebuilt, so they can kill no mutants.
-    exclude: process.env.COMVI_MUTATION ? ["tests/dist/**"] : [],
+    // The test over `examples/` finds no such folder from Stryker's copy of the package.
+    exclude: process.env.COMVI_MUTATION
+      ? ["tests/dist/**", "tests/commands-check-unused-examples.test.ts"]
+      : [],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

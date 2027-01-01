@@ -1,5 +1,6 @@
 import { reservedReason } from "@comvi/typegen";
 import { Command, Option } from "commander";
+import { relative, resolve, sep } from "node:path";
 import { ConfigLoader } from "../core/ConfigLoader";
 import { TranslationSync, type LocalTranslations } from "../core/TranslationSync";
 import {
@@ -8,7 +9,14 @@ import {
   type CatalogCheckSummary,
   type CatalogCheckUnclosedTagFinding,
 } from "../core/CatalogCheck";
-import { DEFAULT_FILE_TEMPLATE, DEFAULT_TRANSLATIONS_PATH, isValidFileTemplate } from "../defaults";
+import { listSourceFiles } from "../core/SourceFiles";
+import { findKeyUsage, type KeyUsageReport } from "../core/KeyUsage";
+import {
+  DEFAULT_FILE_TEMPLATE,
+  DEFAULT_OUTPUT_PATH,
+  DEFAULT_TRANSLATIONS_PATH,
+  isValidFileTemplate,
+} from "../defaults";
 import type { ComviConfig } from "../types";
 import {
   ErrorCodes,
@@ -39,6 +47,10 @@ interface CheckCommandOptions {
   identical?: boolean;
   fail: boolean;
   strict?: boolean;
+  unused?: boolean;
+  src?: string;
+  exclude?: string;
+  keep?: string;
 }
 
 /** Input `check` refuses to act on: exit 4, like every command's invalid input. */
@@ -59,6 +71,10 @@ export function createCheckCommand(): Command {
       .option("-n, --ns <namespaces>", "Check only these namespaces (comma-separated)")
       .option("--format <format>", "Output format: text or json", "text")
       .option("--identical", "Warn when a translation equals its source")
+      .option("--unused", "List the keys the source code does not name, to check by hand")
+      .option("--src <paths>", "Source folders, files or globs for --unused (default: the project)")
+      .option("--exclude <patterns>", "Files --unused leaves out, as in .gitignore")
+      .option("--keep <patterns>", "Keys --unused does not list, e.g. errors.*,shop:*")
       .option("--no-fail", "Exit 0 even when there are findings")
       .option("--strict", "Fail on warnings too")
       .action(async (options: CheckCommandOptions) => {
@@ -160,11 +176,40 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
       targets: targets ? targets.flatMap(catalogsFor) : local.locales,
       namespaces: local.namespaces,
       identical: options.identical ?? config.check?.identical ?? false,
-      strict: options.strict ?? config.check?.strict ?? false,
+      strict: settings.strict,
     });
   } catch (error) {
     // A bug, not the user's input: the scheme's local failure (1).
     return fail(error, exitCodeFor(error));
+  }
+
+  let usage: KeyUsageReport | undefined;
+  if (settings.unused) {
+    const { src, exclude, keep, base } = settings.unused;
+    try {
+      const files = await listSourceFiles({
+        src,
+        exclude,
+        base,
+        skip: [config.outputPath ?? DEFAULT_OUTPUT_PATH],
+      });
+      usage = await findKeyUsage({
+        keys: Object.fromEntries(
+          local.namespaces.map((ns) => [ns, Object.keys(local.translations[source][ns] ?? {})]),
+        ),
+        files,
+        base,
+        keep,
+      });
+    } catch (error) {
+      // Never 1, which says "ran and found something".
+      return fail(error, EXIT_VALIDATION);
+    }
+    for (const pattern of usage.unmatchedKeep)
+      console.error(`ℹ  keep pattern "${pattern}" matches no key`);
+    // A listed key is no finding, also under --strict: the list is there to be checked by hand.
+    report.warnings += usage.unread.length;
+    if (usage.unread.length > 0 && settings.strict) report.ok = false;
   }
 
   // Findings are the scheme's "ran and found a problem" (1), as for
@@ -187,15 +232,28 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             fileTemplate,
             keys: report.keys,
             locales: report.locales,
-            summary: report.summary,
+            // With --unused only, as `usage` below.
+            summary: usage ? { ...report.summary, unread: usage.unread.length } : report.summary,
             errors: report.errors,
             warnings: report.warnings,
             ok: report.ok,
+            ...(usage && settings.unused
+              ? {
+                  usage: {
+                    src: settings.unused.src,
+                    files: usage.files,
+                    notInCode: usage.notInCode,
+                    openReads: usage.openReads,
+                    possiblyUsed: usage.possiblyUsed,
+                    unread: usage.unread,
+                  },
+                }
+              : {}),
           },
           null,
           2,
         )
-      : formatText(report, translationsPath, code, options.fail),
+      : formatText(report, translationsPath, code, options.fail, usage, settings.unused?.src),
   );
   return code;
 }
@@ -224,6 +282,48 @@ function resolveSettings(options: CheckCommandOptions, config: ComviConfig) {
     // The source may be listed too; it is read, and never reported on.
     targets: resolveFilter(parseListFlag(options.locale, "--locale"), config.locales).value,
     namespaces: resolveFilter(parseListFlag(options.ns, "--ns"), config.namespaces).value,
+    strict: options.strict ?? config.check?.strict ?? false,
+    unused: resolveUnused(options, config),
+  };
+}
+
+/** At its commas, but not at one inside a glob's braces: `src/*.{ts,tsx}` is one item. */
+function splitGlobs(list: string): string[] {
+  const items = [""];
+  let depth = 0;
+  for (const c of list) {
+    if (c === "{") depth++;
+    else if (c === "}" && depth > 0) depth--;
+    if (c === "," && depth === 0) items.push("");
+    else items[items.length - 1] += c;
+  }
+  return items;
+}
+
+/** What `--unused` reads; `undefined` when it is off. */
+function resolveUnused(options: CheckCommandOptions, config: ComviConfig) {
+  const flags = {
+    src: parseListFlag(options.src, "--src", splitGlobs),
+    exclude: parseListFlag(options.exclude, "--exclude", splitGlobs),
+    keep: parseListFlag(options.keep, "--keep"),
+  };
+  if (!(options.unused ?? config.check?.unused)) {
+    const alone = (["src", "exclude", "keep"] as const).find((flag) => flags[flag] !== undefined);
+    if (alone) throw inputError(`--${alone} is an option of --unused: add --unused`);
+    return undefined;
+  }
+  // A path in the config is relative to it, a path in a flag to the shell's directory.
+  const base = ConfigLoader.dirOf(config);
+  const fromShell = (paths: string[] | undefined) =>
+    paths?.map((path) => {
+      const from = relative(base, resolve(process.cwd(), path)).split(sep).join("/");
+      return from || ".";
+    });
+  return {
+    base,
+    src: fromShell(flags.src) ?? config.check?.src ?? ["."],
+    exclude: flags.exclude ?? config.check?.exclude ?? [],
+    keep: flags.keep ?? config.check?.keep ?? [],
   };
 }
 
@@ -301,11 +401,48 @@ function nameLines(
   ];
 }
 
+const unreadCount = ({ unread }: KeyUsageReport) =>
+  unread.length > 0 && counted(unread.length, "unread file");
+
+/** How many keys of one place, and how many places, are named: `--format json` has them all. */
+const NAMED = 20;
+const more = (count: number) =>
+  count > NAMED ? `, and ${count - NAMED} more (--format json lists them)` : "";
+
+/** The lines of `--unused`: a possible use is printed once per place, not once per key. */
+function usageLines({ notInCode, openReads, possiblyUsed, unread }: KeyUsageReport): string[] {
+  const lines = notInCode.map((key) => `not in the code  ${key}`);
+  if (notInCode.length > 0)
+    lines.push("check these keys by hand before you delete one: the code may put a key together");
+  const reads = openReads.slice(0, NAMED).map(({ file, line }) => `${file}:${line}`);
+  if (reads.length > 0)
+    lines.push(
+      `${counted(openReads.length, "place")} ${openReads.length === 1 ? "reads" : "read"} a key known only at run time: ${reads.join(", ")}${more(openReads.length)}`,
+    );
+  const places = new Map<string, string[]>();
+  for (const { key, file, line, pattern } of possiblyUsed) {
+    const place = `${file}:${line}  ${pattern}`;
+    const keys = places.get(place);
+    if (keys) keys.push(key);
+    else places.set(place, [key]);
+  }
+  for (const [place, keys] of places)
+    lines.push(`possibly used  ${place}  ${keys.slice(0, NAMED).join(", ")}${more(keys.length)}`);
+  for (const { file, message } of unread) lines.push(`unread  ${file}  ${message}`);
+  if (unread.length > 0)
+    lines.push(
+      "incomplete: an unread file may use any key. Fix it, or leave it out with --exclude",
+    );
+  return lines;
+}
+
 function formatText(
   report: CatalogCheckReport,
   translationsPath: string,
   code: number,
   failOnFindings: boolean,
+  usage?: KeyUsageReport,
+  src: string[] = [],
 ): string {
   const { source } = report;
   const targets = Object.keys(report.locales);
@@ -380,7 +517,23 @@ function formatText(
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
 
-  const total = counts((rule) => report.summary[rule]) || "no findings";
+  if (usage) {
+    const found = [
+      usage.notInCode.length > 0 && `${usage.notInCode.length} not in the code`,
+      usage.possiblyUsed.length > 0 && `${usage.possiblyUsed.length} possibly used`,
+      unreadCount(usage),
+    ];
+    lines.push(
+      `code  ${found.filter(Boolean).join(", ") || "every key is used"}` +
+        `  (${counted(usage.files, "file")} in ${src.join(", ")})`,
+    );
+    for (const line of usageLines(usage)) details.push(line);
+  }
+
+  const total =
+    [counts((rule) => report.summary[rule]), usage && unreadCount(usage)]
+      .filter(Boolean)
+      .join(", ") || "no findings";
   const suffix = !report.ok && !failOnFindings ? " (--no-fail)" : "";
   return [...lines, ...details, `${report.ok ? "✓" : "✗"} ${total} — exit ${code}${suffix}`].join(
     "\n",

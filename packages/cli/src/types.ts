@@ -167,7 +167,21 @@ export interface ComviConfig {
    * `comvi check` switches: `identical` also reports target values equal to
    * the source value; `strict` treats warnings as errors.
    */
-  check?: { identical?: boolean; strict?: boolean };
+  check?: {
+    identical?: boolean;
+    strict?: boolean;
+    /** List the keys of the source catalog that the source code does not name. */
+    unused?: boolean;
+    /**
+     * The folders, files or globs `unused` reads, relative to this file.
+     * @default ["."]
+     */
+    src?: string[];
+    /** Files `unused` leaves out: patterns written as in a `.gitignore`. */
+    exclude?: string[];
+    /** Keys `unused` does not list: `errors.*`, `shop:*` (`*` is any text). */
+    keep?: string[];
+  };
 }
 
 export interface TranslationSyncOptions {

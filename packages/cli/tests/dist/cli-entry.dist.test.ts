@@ -67,6 +67,18 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
     expect(runCli(args).status).toBe(4);
   });
 
+  it("check --unused lists the key the code does not name", async () => {
+    const dir = await makeTempDir("comvi-dist-unused");
+    await fs.mkdir(join(dir, "src/locales"), { recursive: true });
+    await fs.writeFile(join(dir, "src/locales/en.json"), `{ "title": "Title", "old": "Old" }`);
+    await fs.writeFile(join(dir, "src/app.tsx"), `export const App = () => <h1>{t("title")}</h1>;`);
+
+    const run = runCli(["check", "--unused", "--strict", "--format", "json"], { cwd: dir });
+
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout).usage.notInCode).toEqual(["old"]);
+  });
+
   it.each([["--source"], ["-s"]])("exits 4 for the removed check flag %s", (flag) => {
     const run = runCli(["check", flag, "en"]);
 
@@ -233,26 +245,30 @@ describe.skipIf(!existsSync(BUILT_CLI))("comvi entry point (built bin)", () => {
 
   // A CI step that reads its input late: the report waits in the pipe. Exiting before stdout
   // drained cut it short (macOS writes to a pipe asynchronously; Linux writes synchronously).
-  it.skipIf(POSIX_ONLY)("check --format json reaches a slow pipe reader whole", async () => {
-    const root = await makeTempDir("comvi-pipe");
-    await fs.mkdir(join(root, "locales"));
-    const keys = Object.fromEntries(
-      Array.from({ length: 9000 }, (_, i) => [`app.settings.translation${i}`, `Message ${i}`]),
-    );
-    await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify(keys));
-    await fs.writeFile(join(root, "locales", "de.json"), "{}");
+  it.skipIf(POSIX_ONLY)(
+    "check --format json reaches a slow pipe reader whole",
+    async () => {
+      const root = await makeTempDir("comvi-pipe");
+      await fs.mkdir(join(root, "locales"));
+      const keys = Object.fromEntries(
+        Array.from({ length: 9000 }, (_, i) => [`app.settings.translation${i}`, `Message ${i}`]),
+      );
+      await fs.writeFile(join(root, "locales", "en.json"), JSON.stringify(keys));
+      await fs.writeFile(join(root, "locales", "de.json"), "{}");
 
-    const piped = spawnSync(
-      "/bin/sh",
-      [
-        "-c",
-        '"$0" "$1" check --path locales --format json | (sleep 1 && cat)',
-        process.execPath,
-        BIN,
-      ],
-      { cwd: root, encoding: "utf8", maxBuffer: 16_000_000, timeout: 60_000 },
-    );
+      const piped = spawnSync(
+        "/bin/sh",
+        [
+          "-c",
+          '"$0" "$1" check --path locales --format json | (sleep 1 && cat)',
+          process.execPath,
+          BIN,
+        ],
+        { cwd: root, encoding: "utf8", maxBuffer: 16_000_000, timeout: 60_000 },
+      );
 
-    expect(JSON.parse(piped.stdout).summary.missing).toBe(9000);
-  }, 60_000);
+      expect(JSON.parse(piped.stdout).summary.missing).toBe(9000);
+    },
+    60_000,
+  );
 });

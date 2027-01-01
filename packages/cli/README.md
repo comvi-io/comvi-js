@@ -114,6 +114,72 @@ plural  uk:cart  {count} missing-category many
 
 It exits with code `1`, so a script that runs it stops there.
 
+## Find the keys the code no longer uses
+
+`comvi check --unused` also searches your source code for the keys of the source catalog, and lists
+the ones it does not find. The list is for you to check by hand. The command never deletes a key or
+edits a file, and a listed key does not fail the run, not even with `--strict`.
+
+```bash title="Terminal"
+npx comvi check --unused
+```
+
+```text
+Reading ./src/locales…
+comvi check  ./src/locales  source=en  2 locales  5 keys
+en  source: ok
+uk  ok
+code  2 not in the code, 2 possibly used  (2 files in .)
+not in the code  legacy.banner
+not in the code  shop:old_title
+check these keys by hand before you delete one: the code may put a key together
+1 place reads a key known only at run time: src/Nav.tsx:2
+possibly used  src/Order.tsx:2  status.*  status.paid, status.sent
+✓ no findings — exit 0
+```
+
+A key in quotes right after `t(` or `i18nKey=` is in use and is not printed. The others are in one of
+two lists:
+
+- **`not in the code`**: the command found neither the key nor a part of it. Before you delete such a key, check whether it comes from a server, a database or a JSON file, or whether another project
+  uses it.
+- **`possibly used`**: the key is in quotes somewhere else, or the code writes a part of it.
+  ``t(`status.${code}`)`` can be any key that starts with `status.`. The line names the place and what
+  is written there. A part shorter than three characters, as in ``t(`E${code}`)``, does not count.
+
+The places that read a key known only at run time, such as `t(item.labelKey)`, are printed too. They
+are the first places to look at. A `t` under another name is not among them.
+
+The command searches text and does not run or parse your code, so it can be wrong both ways. A key
+you do use is listed when the code only reads the catalog as data (`Object.values(messages.steps)`)
+or puts the whole key together (`["status", code].join(".")`). A key nothing uses is missing from
+the list when the same text is in quotes elsewhere: a plain word such as `"title"`, a commented-out
+`t("old.key")`, or a key of the same name in another namespace.
+
+- **Files.** It reads the JavaScript, TypeScript, `.vue`, `.svelte`, `.astro`, `.mdx` and `.html`
+  files of the project. It skips `node_modules`, build output, type declarations and everything
+  `.gitignore` names. `--src src,../shared` names other folders, files or globs, and
+  `--exclude "*.test.ts"` leaves files out.
+- **Keys to leave out.** `--keep "errors.*,shop:*"` does not list these keys. `*` is any text.
+- **A file that cannot be opened** is printed as `unread`. It may use any key, so this is a warning,
+  and it fails the run with `--strict`. When no file can be read at all, the run ends with exit code 4.
+
+The same settings in `.comvirc.json`:
+
+```json title=".comvirc.json"
+{
+  "check": {
+    "unused": true,
+    "src": ["src", "../shared"],
+    "exclude": ["*.test.ts"],
+    "keep": ["errors.*"]
+  }
+}
+```
+
+With `--format json`, the report has a `usage` object with the full lists: `notInCode`, `openReads`
+(the places), `possiblyUsed` and `unread`. `summary.unread` is the number of unread files.
+
 ## With a Comvi project
 
 Create an API key in your Comvi project. The CLI finds the project from that key:
@@ -133,7 +199,7 @@ npx comvi pull   # the project's translations come back into src/locales
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `comvi typegen --from <path>` | Writes the types of `t()` from a folder of JSON catalogs, offline.                                                               |
 | `comvi typegen`               | Writes the same types from the Comvi project.                                                                                    |
-| `comvi check`                 | Compares local catalogs with the source language, offline.                                                                       |
+| `comvi check`                 | Compares local catalogs with the source language, offline. With `--unused`, also lists keys it does not find in the code.        |
 | `comvi init`                  | Writes `.comvirc.json`, the settings the commands read.                                                                          |
 | `comvi pull`                  | Downloads the project's translations into local JSON files, keeping their key order and nesting.                                 |
 | `comvi push`                  | Uploads local JSON files to the project.                                                                                         |

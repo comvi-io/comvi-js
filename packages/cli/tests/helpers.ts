@@ -217,3 +217,12 @@ export async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
+
+/** The dotted keys of a nested catalog. */
+export function flattenKeys(catalog: object, prefix = ""): string[] {
+  return Object.entries(catalog).flatMap(([key, value]) =>
+    typeof value === "object" && value !== null
+      ? flattenKeys(value, `${prefix}${key}.`)
+      : [prefix + key],
+  );
+}
