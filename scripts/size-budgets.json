@@ -402,7 +402,7 @@
       "external": ["vue"],
       "gzipBudgetBytes": 6536,
       "baseline": {
-        "minBytes": 13456,
+        "minBytes": 13457,
         "gzipBytes": 6532,
         "measuredAt": "2027-01-01"
       },

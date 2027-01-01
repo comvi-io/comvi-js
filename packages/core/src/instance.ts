@@ -1023,7 +1023,8 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
    */
   const use = (n: string, x?: unknown, y = 0, l = S.locale): Promise<Error | undefined> => {
     const g = !(n in cnt) || (y && hy && fl.size);
-    if ((cnt[n] = (cnt[n] | 0) + y)) hy = 0;
+    cnt[n] = (cnt[n] | 0) + y;
+    if (y) hy = 0;
     return dead
       ? R
       : Promise.all(ensure(l, [n], g)).then(() => (x && lost(n, l) ? fv(l, n) : undefined));

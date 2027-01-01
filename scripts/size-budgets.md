@@ -3971,8 +3971,8 @@ other budget, ceiling or cap changed.
 A page hydrated while `detect()` already loaded another language read "loading" where the server had
 rendered its text or "unavailable". The core now shows the server's flags until the first `useI18n()`
 mounts, about 10 B min+gz. The owner approved raising the six limits it put over, by 1 to 9 B. The
-baseline of `fw-vue-default` moves to the measured size, because a budget is at most the baseline
-+ 5 %: 6,212 → 6,532 B (13,456 B min). No other budget, ceiling or cap changed.
+baseline of `fw-vue-default` moves to the measured size, because a budget is at most 105 % of the
+baseline: 6,212 → 6,532 B (13,457 B min). No other budget, ceiling or cap changed.
 
 | Row                            | Limit                 | Before | Measured |  After |
 | ------------------------------ | --------------------- | -----: | -------: | -----: |
@@ -3981,4 +3981,4 @@ baseline of `fw-vue-default` moves to the measured size, because a budget is at 
 | `vue-icu-cdn`                  | cap over core-icu-cdn |   +925 |     +927 |   +930 |
 | `fw-vue-default`               | budget                |  6,523 |    6,532 |  6,536 |
 | `fw-next-client-domains`       | budget = ceiling      | 12,875 |   12,881 | 12,885 |
-| `fw-nuxt-client-domains-nomap` | budget = ceiling      | 16,835 |   16,836 | 16,840 |
+| `fw-nuxt-client-domains-nomap` | budget = ceiling      | 16,835 |   16,838 | 16,840 |
