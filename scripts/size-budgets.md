@@ -3965,3 +3965,15 @@ other budget, ceiling or cap changed.
 | `fw-next-client-domains`       | budget = ceiling | 12,808 |   12,871 | 12,875 |
 | `fw-nuxt-client`               | budget = ceiling | 15,720 |   15,827 | 15,830 |
 | `fw-nuxt-client-domains-nomap` | budget = ceiling | 16,768 |   16,831 | 16,835 |
+
+## 2027-01-01: catalog edits in place on `nuxt dev`, the `fw-nuxt-module` ceiling raised (owner), Node v24.22.1
+
+On `nuxt dev` a saved catalog of `comvi.catalogs` is put in place in the open page. The module carries
+the server's side of it and the script for the page, about 2,250 B min+gz. It is Node tooling, never
+shipped to a visitor's browser. The owner approved ceil(41,767 × 1.02) = 42,603 B. The baseline moves
+to the measured size (110,110 B min), because a budget is at most the baseline + 5 %. No other budget,
+ceiling or cap changed.
+
+| Row              | Baseline | Measured | Budget before | Budget |
+| ---------------- | -------: | -------: | ------------: | -----: |
+| `fw-nuxt-module` |   39,817 |   41,767 |        41,656 | 42,603 |
