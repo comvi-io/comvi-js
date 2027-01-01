@@ -31,7 +31,8 @@ a missing key for text that is still on its way.
 - A remount after a failed load asks for nothing: the failed pair stays failed until `load(ns)` or
   a switch to its locale.
 - **Active set** = the `namespaces` option (for the instance's life) + every namespace with at least
-  one consumer. A hold counts a consumer and loads what the displayed locale's chain lacks; its
+  one consumer. A hold counts a consumer and loads what the displayed locale's chain lacks (during the
+  switch `detect()` starts, the detected locale's chain, see `setLocale(l)`); its
   release uncounts it, aborts nothing and evicts nothing. Several consumers share one catalog and
   one request per (locale, namespace). React holds in an effect and releases in its cleanup; Vue,
   Svelte and Solid hold at mount and release at unmount; Vue's `KeepAlive` deactivation releases
@@ -117,7 +118,11 @@ failed or aborted ones too, and says nothing about a namespace's catalog.
   `l`'s own chain in place (`de-AT` or `de`); otherwise it switches. It never rejects for a failed
   load.
 - After the switch applies, what the new active set lacks for `l` loads (not awaited): a consumer
-  that mounted while the switch was pending ends with `l`'s catalog. A switch that fails loads
+  that mounted while the switch was pending ends with `l`'s catalog. During
+  the switch a plugin's `setup` started (`detect()`), a hold loads for the locale the instance is
+  going to, not for the `locale` option it is leaving. Known limit: once the loads in flight at
+  creation settle with no switch decided (a `setLocale()` overtook it, or a `load(ns)` retried a
+  failed catalog of it), a hold loads for the locale on screen again. A switch that fails loads
   again what the active set lacks for the locale kept on screen.
 
 ### Development diagnostics

@@ -3924,3 +3924,16 @@ navigation give 48 B more. No other budget, ceiling or cap changed.
 | Row                     | Min / min+gz    | Budget = ceiling |
 | ----------------------- | --------------- | ---------------- |
 | `fw-nuxt-client-params` | 38,321 / 16,252 | 17,015           |
+
+## 2026-12-31: `detect()` hold fix, one ceiling and one increment cap raised (owner), Node v24.22.1
+
+An app that rendered before `i18n.ready` with `detect()` and a loader downloaded the `locale`
+option's catalog as well as the detected one. A hold now loads for the locale the instance is going
+to, and a failed switch aborts what holds started for its target. That is about 20 B min+gz in the
+core, and `fw-nuxt-client` had 2 B left. The owner approved raising the two rows it put over their
+limits, at 15,717 B and +921 B; the table has the figures after the review fixes. No other budget, ceiling or cap changed.
+
+| Row              | Limit                 | Before | Measured |  After |
+| ---------------- | --------------------- | -----: | -------: | -----: |
+| `fw-nuxt-client` | budget = ceiling      | 15,700 |   15,719 | 15,720 |
+| `vue-icu-cdn`    | cap over core-icu-cdn |   +920 |     +918 |   +925 |
