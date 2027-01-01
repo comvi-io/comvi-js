@@ -1036,7 +1036,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
       return Promise.resolve(RangeError(__DEV__ ? `[${reporter()}] invalid locale "${l}"` : l));
     // The last call is decided here, whenever its body runs.
     const my = ++seq;
-    const was = to != S.locale;
+    // The state this call's new target was not told in yet: where no abort, load or landing
+    // publishes before the switch waits or ends, a publish of its own does (`Core.t`, `near`
+    // changed). Not for the same target again: a subscriber may ask for it every time.
+    const was = to != l && S;
     to = l;
     const ch = chain(l);
     // The active set at the call: what this switch waits for (never rebuilt meanwhile).
@@ -1059,7 +1062,10 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
         // Also what a load(ns) started while this switch was pending needs (re-checked
         // until nothing is left to load).
         const ps = ensure(l, ns);
-        if (ps.length) return Promise.all(ps).then(go);
+        if (ps.length) {
+          if (was == S) pub();
+          return Promise.all(ps).then(go);
+        }
         // Decided, landed or failed: a hold loads for the locale on screen again (`Core.g`).
         c.g &= 1;
         // Partial failure switches: a namespace is missing only when the target
@@ -1073,20 +1079,19 @@ export const createI18n = <const NS extends readonly string[] = readonly string[
           // Published though nothing starts: a namespace that was `near` is not any more, and a
           // server render that waits for the switch may have no other news (`fl`: a load that
           // never answers holds `ready`).
+          // The error is read first: a subscriber's `load()` forgets the failure.
+          const e = fv(l, ns[0]);
           const z = fl.size || act().some((n) => near(S, n));
           ensure((to = S.locale), act(), z);
           // A hold may have started loads for `l` that this switch did not wait for (`Core.h`).
           prune();
-          return my == seq ? fv(l, ns[0]) : undefined;
+          return my == seq ? e : undefined;
         }
         // Loads of the old locale a load(ns) started meanwhile are obsolete now.
         prune();
         // A subscriber told of that cleanup, or of this publish, may have switched again:
         // the newer call wins, and a stale call starts nothing.
-        // `was`: back to the locale on screen ends the switch that was pending, which a server
-        // render waiting for it may learn from nothing else while a load that never answers
-        // holds `ready`. Only then: a subscriber may ask for the locale on screen every time.
-        if (my == seq && ((was && fl.size) || l != S.locale)) pub(l);
+        if (my == seq && (was == S || l != S.locale)) pub(l);
         // The active set NOW reacts to the new locale: a consumer that appeared while this
         // switch was pending (it loaded for the locale on screen) gets `l`'s catalog.
         if (my == seq) ensure(l, act());

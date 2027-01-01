@@ -139,16 +139,71 @@ describe("the end of a pending switch is published", () => {
   });
 });
 
-describe("a subscriber that always asks for the locale on screen", () => {
+describe("a change of the target is published", () => {
+  it("to a locale whose loads all run already → loading, not unavailable", async () => {
+    const { l, i18n, seen, hold } = starting({
+      plugins: [],
+      catalogs: { default: { fr: {} }, shop: { fr: {} } },
+    });
+    hold();
+    await l.fail("en:shop");
+    expect(seen.at(-1)).toBe("unavailable");
+
+    // `fr` waits for its fallback's `en:default`, requested at creation.
+    void i18n.setLocale("fr");
+
+    expect(seen.at(-1)).toBe("loading");
+    expect(l.requested).toEqual(["en:default", "en:shop"]);
+  });
+
+  it("back to the locale on screen once everything landed, its failure the server's → not loading any more", async () => {
+    const { l, i18n, seen, hold } = starting({
+      plugins: [],
+      catalogs: { default: { en: {} } },
+    });
+    hold();
+    await l.fail("en:shop");
+    void i18n.setLocale("fr");
+    await l.answer("fr:shop");
+    let back = 0;
+    i18n.on(() => {
+      if (!core(i18n).s().ld.length && !back++)
+        void core(i18n).L("en", { shop: { en: null }, default: { en: {} } });
+    });
+
+    await l.answer("fr:default");
+
+    expect(back).toBeGreaterThan(0);
+    expect(i18n.locale).toBe("en");
+    expect(flag(i18n)).toBe("unavailable");
+    expect(seen.at(-1)).toBe("unavailable");
+  });
+});
+
+it("a failed switch resolves with the loader's own error, though a subscriber told of the failure retries", async () => {
+  const { l, i18n } = starting({ plugins: [prefetch], catalogs: { default: { en: {} } } });
+  const down = new Error("down");
+  const done = i18n.setLocale("fr");
+  i18n.on(() => {
+    if (!l.pending.has("fr:default") && !core(i18n).t()) void i18n.load("default");
+  });
+
+  await l.fail("fr:default", down);
+
+  expect(await done).toBe(down);
+});
+
+describe("a subscriber that always asks for the same locale", () => {
   it.each([
-    ["with a load in flight", [prefetch]],
-    ["during a plugin's switch", [prefetch, switchTo("fr")]],
-  ])("%s → ends, with no endless publishing", (_n, plugins) => {
+    ["the one on screen, a load in flight", "en", [prefetch]],
+    ["the one on screen, during a plugin's switch", "en", [prefetch, switchTo("fr")]],
+    ["the target of a pending switch", "fr", [prefetch, switchTo("fr")]],
+  ])("%s → ends, with no endless publishing", (_n, to, plugins) => {
     const { i18n } = starting({ plugins });
     let calls = 0;
     i18n.on(() => {
       if (++calls > 50) throw new Error("endless");
-      void i18n.setLocale("en");
+      void i18n.setLocale(to);
     });
 
     i18n.add("en", { a: "b" });
