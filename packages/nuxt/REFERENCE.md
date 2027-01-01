@@ -475,7 +475,8 @@ In a client navigation a language switch comes first. `/en/about`, where English
 locale and `/about` is its page, is the link of a switch to English, so the module goes to `/about`
 in English whatever a rule such as `/en/**` says. The same holds for a domain's default locale and,
 under `never`, for every locale. An old address with no such page (`/en/old-pricing`) follows its
-rule. With a catch-all page every address has a page, so add a rule for `/old-pricing` too. Under
+rule. With a catch-all page every address has a page, and an app without pages has none to compare
+with, so there add a rule for `/old-pricing` too. Under
 `prefix-and-default`, where `/en/about` is a page, your middleware sees `/en/about`, then the rule
 is followed. The cookie records the switch when that navigation completes.
 

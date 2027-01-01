@@ -1,4 +1,5 @@
 import { useNuxtApp, useRouter } from "#app";
+import { pageOf } from "#build/comvi.pathnames";
 import { prefixAt, splitLocalePrefix } from "./_vendor/locale-routing";
 import { useRouting } from "./utils/routing";
 import { endedBy, isOver, switchTo } from "./utils/target";
@@ -10,9 +11,10 @@ type Middleware = (to: never, from: never) => unknown;
  * module's own: a client navigation to a rule's path goes to the rule's target. A switch link of a
  * locale with URLs without a prefix (the default locale's `/en/about` under `as-needed`, every
  * locale's under `never`) is left to the module's middleware, which reads the choice there and
- * records it; an address with no page behind it is no such link, nor one where only another rule
- * answers (Nuxt's record for it, marked `comviStub` by the module). On a server Nitro has answered
- * the rule.
+ * records it. No such link is an address with no page of that locale behind it, one where only
+ * another rule answers (Nuxt's record for it, marked `comviStub` by the module), one whose rest
+ * names a locale again, and one of a locale whose URLs are on another domain. On a server Nitro
+ * has answered the rule.
  */
 export const rulesFirst =
   (rules: Middleware) =>
@@ -21,9 +23,14 @@ export const rulesFirst =
     const { routing } = useRouting();
     const { locale, rest } = splitLocalePrefix(to.path, routing.locales, routing.localePrefixes);
     const router = useRouter();
+    const dest = locale && routing.destOf ? routing.destOf(locale, 0) : undefined;
     if (
       locale &&
-      prefixAt(routing, locale, routing.destOf && routing.destOf(locale, 0)) !== 1 &&
+      !(dest && dest.o) &&
+      prefixAt(routing, locale, dest) !== 1 &&
+      !splitLocalePrefix(rest, routing.locales, routing.localePrefixes).locale &&
+      // (`t`: outside i18n, or switched off in the locale)
+      !pageOf(rest, locale, locale)?.t &&
       // Nuxt's router of an app without pages has no records at all.
       (!router.getRoutes().length ||
         router.resolve(rest).matched.some(({ meta }) => !meta.comviStub))

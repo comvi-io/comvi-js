@@ -37,6 +37,7 @@ import {
 } from "./mocks/nuxt-app";
 import { useCookie, useNuxtApp } from "#app";
 import { setHosts } from "./mocks/comvi-hosts";
+import { setPathnames } from "./mocks/comvi-pathnames";
 
 type Mw = (to: RouteLocationNormalized, from: RouteLocationNormalized) => unknown;
 const Stub = { render: () => h("div") };
@@ -1523,6 +1524,78 @@ describe.each(LIBS)("a `routeRules` redirect in the browser, vue-router %s", (_,
     await idle();
 
     expect(at(s)).toEqual(["/about", "/about", "en"]);
+  });
+
+  it.each(["/en/uk/home", "/en/en/old"])(
+    "on %s, which is no switch link: the path without the prefix names a locale too → the rule's own target",
+    async (old) => {
+      const s = await stand("/home", {
+        lib,
+        prefix: "as-needed",
+        before: [rulesFirst(rules({ [old]: "/about" })) as unknown as Mw],
+      });
+      // as the module adds it for the default locale's switch links
+      s.router.addRoute({ path: "/en/:comvi(.*)*", component: Stub });
+
+      await s.router.push(old);
+      await idle();
+
+      expect(at(s)).toEqual(["/about", "/about", "en"]);
+    },
+  );
+
+  it.each([
+    ["outside i18n", false],
+    ["the locale does not have", { en: false }],
+  ] as const)("on the path of a page %s → the rule's own target", async (_name, admin) => {
+    setPathnames({ "/admin": admin });
+    const s = await stand("/home", {
+      lib,
+      prefix: "as-needed",
+      before: [rulesFirst(rules({ "/en/admin": "/about" })) as unknown as Mw],
+    });
+
+    await s.router.push("/en/admin");
+    await idle();
+
+    expect(at(s)).toEqual(["/about", "/about", "en"]);
+  });
+
+  it("on a path of the default locale of another domain → the rule's own target", async () => {
+    const domain = (name: string, locale: string) => ({
+      domain: name,
+      defaultLocale: locale,
+      locales: [locale],
+    });
+    const domains = [domain(window.location.host, "en"), domain("de.test", "de")];
+    setHosts({ domains } as never, false);
+    const s = await stand("/home", {
+      lib,
+      prefix: "as-needed",
+      before: [rulesFirst(rules({ "/de/about": "/plurals" })) as unknown as Mw],
+    });
+
+    await s.router.push("/de/about");
+    await idle();
+
+    expect(at(s)).toEqual(["/plurals", "/plurals", "en"]);
+  });
+
+  it("prefix-and-default, a page with a rule → the module records the switch, then Nuxt's own middleware follows the rule", async () => {
+    const nuxt = rules({ "/en/home": "/en/about" });
+    const s = await stand("/uk/home", {
+      lib,
+      prefix: "prefix-and-default",
+      before: [rulesFirst(nuxt) as unknown as Mw],
+      page: () => [nuxt as unknown as Mw],
+    });
+    await s.i18n.setLocale("uk");
+    setMockCookie("comvi_locale", "uk");
+
+    await s.router.push("/en/home");
+    await idle();
+
+    expect([...at(s), cookie()]).toEqual(["/en/about", "/en/about", "en", "en"]);
   });
 
   it("then a newer navigation while the app's middleware holds the redirected one → the newer one stays", async () => {
