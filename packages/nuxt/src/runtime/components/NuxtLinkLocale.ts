@@ -1,5 +1,6 @@
 import { defineComponent, h, computed, type PropType } from "vue";
 import type { RouteLocationRaw } from "vue-router";
+import { useRouter } from "#app";
 import { NuxtLink } from "#components";
 import { useLocaleUrl } from "../composables/useLocalePath";
 import { allowedUrl, isExternalTarget } from "../utils/locale-path";
@@ -17,6 +18,9 @@ import { routing as baked } from "#build/comvi.routing";
  * <NuxtLinkLocale to="/about" locale="de">Über uns</NuxtLinkLocale>
  * ```
  */
+/** `Record`: a query of numbers and booleans, which the router takes and its type does not. */
+type Target = RouteLocationRaw | Record<string, unknown>;
+
 /** What never lands on the inert `<a>`: handlers, link targets and NuxtLink's own props. */
 const NOT_ON_A =
   /^(on[A-Z].*|target|download|custom|replace|(no-?)?[rR]el|(exact-?)?[aA]ctive-?[cC]lass|(no-?)?[pP]refetch(-?[oO]n|ed-?[cC]lass)?)$/;
@@ -29,10 +33,10 @@ export default defineComponent({
 
   props: {
     /** Locale-prefixed before it reaches NuxtLink. */
-    to: [String, Object] as PropType<RouteLocationRaw>,
+    to: [String, Object] as PropType<Target>,
 
-    /** NuxtLink's alias of `to`, which wins. */
-    href: [String, Object] as PropType<RouteLocationRaw>,
+    /** NuxtLink's alias of `to`, which wins unless it is empty. */
+    href: [String, Object] as PropType<Target>,
 
     /** No page of the app (a file, another app on this host): the target is not localized. */
     external: Boolean,
@@ -43,6 +47,7 @@ export default defineComponent({
 
   setup(props, { slots, attrs }) {
     const localeUrl = useLocaleUrl();
+    const router = useRouter();
     const { locales, defaultLocale } = baked;
     const current = useLocale();
 
@@ -55,14 +60,24 @@ export default defineComponent({
       const locale = props.locale && !locales.includes(props.locale) ? defaultLocale : props.locale;
       // "" is no URL (a helper's answer for a locale the page has none in): the inert link,
       // never the current page or the locale's home. No target at all is none either.
-      const to = props.to ?? props.href;
-      if (import.meta.dev && to == null)
-        console.warn("[@comvi/nuxt] <NuxtLinkLocale> needs a `to` (or `href`): the link is inert.");
+      const to = props.to || props.href;
+      if (import.meta.dev) {
+        const warn = (text: string) => console.warn(`[@comvi/nuxt] <NuxtLinkLocale> ${text}`);
+        if (props.to == null && props.href == null)
+          warn("needs a `to` (or `href`): the link is inert.");
+        if (props.to && props.href) warn("has both `to` and `href`: `href` is ignored.");
+        if (props.external && props.locale)
+          warn("with `external` goes to its target as written: `locale` is ignored.");
+      }
       // a string, the path of a route object, or a named route
       const path = to && (((to as { path?: string }).path ?? to) as string);
       if (!path) return "";
-      // (a named route reads as a relative URL: allowed)
-      if (props.external) return allowedUrl(path) ? to : "";
+      // NuxtLink resolves a route object: its parameters can make another origin (`//host`).
+      if (props.external)
+        return allowedUrl(path) &&
+          (typeof to === "string" || allowedUrl(router.resolve(to as RouteLocationRaw).href))
+          ? to
+          : "";
       return localeUrl(to, props.locale, !!locale && locale !== current.value);
     });
 
@@ -94,7 +109,7 @@ export default defineComponent({
           isExactActive: false,
           prefetch: () => {},
           prefetched: false,
-          shouldPrefetch: false,
+          shouldPrefetch: () => false,
         });
       return h(
         "a",

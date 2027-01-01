@@ -407,10 +407,10 @@ language?, dir? }` and no other field, read-only) for a language switcher
 language: "en-US" }`) sets `<html lang>` and `og:locale`; hreflang, in the head and in the `Link`
 header, is the locale's code.
 
-`<NuxtLinkLocale>` takes every `<NuxtLink>` prop, `href` as another name of `to` included. With
+`<NuxtLinkLocale>` passes every `<NuxtLink>` prop on, and `href` is another name of `to`. With
 `external` it does not add the locale: use it for a file or another app on the same host
-(`<NuxtLinkLocale to="/file.pdf" external>`). As with `<NuxtLink>`, `app.baseURL` is not added
-either. A URL that is refused without `external` ("Untrusted paths") is refused with it too.
+(`<NuxtLinkLocale to="/file.pdf" external>`). As with `<NuxtLink>`, `app.baseURL` is not added to a
+path either; a named route has it. A URL that is refused without `external` ("Untrusted paths") is refused with it too.
 
 Every `comvi` option is fixed at build time: the route table is built from them, and the module
 bakes them into the app. Nothing of the module is in `runtimeConfig`, so a `NUXT_PUBLIC_*`

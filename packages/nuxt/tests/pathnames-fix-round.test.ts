@@ -1056,6 +1056,7 @@ describe("fix round 2, S-3: the inert <NuxtLinkLocale>", () => {
       ...props,
       navigate: typeof props!.navigate,
       prefetch: typeof props!.prefetch,
+      shouldPrefetch: (props!.shouldPrefetch as (on: string) => boolean)("interaction"),
     }).toEqual({
       href: undefined,
       navigate: "function",
