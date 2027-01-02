@@ -72,16 +72,33 @@ export function translationParams(source: ReadMessage, target: ReadMessage): Rea
   });
 }
 
-/** Folds one more locale's `p` into `existing`, a param of the same name and kind. */
-function mergeOptions(existing: ReadParam, p: ReadParam): void {
-  if (existing.kind !== "select" || p.kind !== "select") return;
-  existing.options ??= [];
-  for (const o of p.options ?? []) if (!existing.options.includes(o)) existing.options.push(o);
-  existing.other = existing.other === true && p.other === true;
+interface Taken {
+  param: ReadParam;
+  /** The locales that write it so, in code-point order. */
+  locales: string[];
 }
 
-const kindConflict = (p: ReadParam, kept: ReadParam, from: string | undefined) =>
-  `{${p.name}} is ${p.kind} here but ${kept.kind} in ${from}; kept ${kept.kind}`;
+/**
+ * Adds one locale's `p` to the params taken so far: a choice wins over a plain `{x}`, select
+ * options merge, and between two kinds the first locale's stays. Returns that conflict.
+ */
+function take(taken: Map<string, Taken>, p: ReadParam, locale: string): string | undefined {
+  const had = taken.get(p.name);
+  if (!had || (had.param.kind === "string" && p.kind !== "string")) {
+    taken.set(p.name, { param: clone(p), locales: [locale] });
+  } else if (had.param.kind === p.kind) {
+    had.locales.push(locale);
+    if (p.kind === "select") {
+      const options = (had.param.options ??= []);
+      for (const o of p.options ?? []) if (!options.includes(o)) options.push(o);
+      had.param.other = had.param.other === true && p.other === true;
+    }
+  } else if (p.kind !== "string") {
+    const kept = had.param.kind;
+    return `{${p.name}} is ${p.kind} here but ${kept} in ${had.locales[0]}; kept ${kept}`;
+  }
+  return undefined;
+}
 
 /** What differs from the source and is not in `accepted` ({@link translationParams}). */
 function compareWithSource(
@@ -149,56 +166,41 @@ export function buildWireKey(
     warnings.push(locale === undefined ? { ...where, message } : { ...where, locale, message });
   const codes = Object.keys(messages).sort(byCodeUnit);
   const source = Object.hasOwn(messages, sourceLocale) ? messages[sourceLocale] : undefined;
+  const taken = new Map<string, Taken>();
 
   if (!source) {
     if (codes.length === 0) return { entry: {}, warnings, fromTranslations: [] };
     warn(`no ${sourceLocale} (source) message; types come from the other locales`);
-    const params = new Map<string, ReadParam>();
-    const from = new Map<string, string>();
-    const tags: string[] = [];
-    for (const code of codes) {
-      for (const p of messages[code].params) {
-        const existing = params.get(p.name);
-        if (!existing || (existing.kind === "string" && p.kind !== "string")) {
-          params.set(p.name, clone(p));
-          from.set(p.name, code);
-        } else if (p.kind !== "string" && existing.kind !== p.kind) {
-          warn(kindConflict(p, existing, from.get(p.name)), code);
-        } else mergeOptions(existing, p);
-      }
-      for (const t of messages[code].tags) if (!tags.includes(t)) tags.push(t);
-    }
+    const tags = new Set<string>();
     // The platform reports each locale's own problems before the kind conflicts.
-    const conflicts = warnings.splice(1);
     for (const code of codes)
       for (const problem of ownProblems(messages[code])) warn(problem, code);
-    warnings.push(...conflicts);
-    return { entry: toWireKey([...params.values()], tags), warnings, fromTranslations: [] };
+    for (const code of codes) {
+      for (const p of messages[code].params) {
+        const conflict = take(taken, p, code);
+        if (conflict) warn(conflict, code);
+      }
+      for (const t of messages[code].tags) tags.add(t);
+    }
+    const params = [...taken.values()].map((t) => t.param);
+    return { entry: toWireKey(params, [...tags]), warnings, fromTranslations: [] };
   }
 
   for (const problem of ownProblems(source)) warn(problem, sourceLocale);
-  const added = new Map<string, { param: ReadParam; locales: string[] }>();
   for (const code of codes) {
     if (code === sourceLocale) continue;
     const accepted = translationParams(source, messages[code]);
     for (const problem of compareWithSource(source, messages[code], accepted)) warn(problem, code);
     for (const p of accepted) {
-      const existing = added.get(p.name);
-      if (!existing) {
-        added.set(p.name, { param: clone(p), locales: [code] });
-      } else if (existing.param.kind !== p.kind) {
-        warn(kindConflict(p, existing.param, existing.locales[0]), code);
-      } else {
-        mergeOptions(existing.param, p);
-        existing.locales.push(code);
-      }
+      const conflict = take(taken, p, code);
+      if (conflict) warn(conflict, code);
     }
   }
   const params = new Map(source.params.map((p) => [p.name, p]));
-  for (const [name, { param }] of added) params.set(name, param);
+  for (const [name, { param }] of taken) params.set(name, param);
   return {
     entry: toWireKey([...params.values()], source.tags),
     warnings,
-    fromTranslations: [...added].map(([param, { locales }]) => ({ ...where, param, locales })),
+    fromTranslations: [...taken].map(([param, { locales }]) => ({ ...where, param, locales })),
   };
 }
