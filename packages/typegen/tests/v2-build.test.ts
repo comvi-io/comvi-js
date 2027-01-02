@@ -139,7 +139,7 @@ describe("buildWireKey", () => {
       expect(build({ en: "Files", de: select, nl: "<link>x</link>" })).toEqual({
         params: undefined,
         warnings: [
-          "de {link} is not in the source message and not typed: a message of the key uses the name as a tag",
+          "de {link} is not in the source message and not typed from here: a message of the key uses the name as a tag",
           "nl tags not in the source: <link>",
         ],
         added: [],
@@ -171,7 +171,7 @@ describe("buildWireKey", () => {
       const built = build({ en, de });
       expect(built.params).toEqual(build({ en }).params);
       expect(built.warnings.join("\n")).toMatch(
-        /^de \{\w+\} is not in the source message and not typed: /m,
+        /^de \{\w+\} is not in the source message and not typed from here: /m,
       );
       expect(built.added).toEqual([]);
     });

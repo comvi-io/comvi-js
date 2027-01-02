@@ -137,6 +137,7 @@ describe("check rule: params", () => {
     );
     const report = check({}, {}, { translations, targets: ["de", "fr", "pl"] });
     expect([report.locales.pl.params, report.errors]).toEqual([[], 2]);
+    expect(report.translationParams).toEqual([]);
   });
 
   it.each([

@@ -472,6 +472,28 @@ describe("watch()", { timeout: 60_000 }, () => {
     ]);
   });
 
+  it("without onMessage, names a param again when a translation goes back to it", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const root = app({ "en.json": { a: "A" }, "de.json": { a: "{g}" } });
+      const { w } = start(root, { onMessage: undefined });
+      await w.ready;
+      for (const a of ["{h}", "{g}"]) {
+        const { runs } = w.stats;
+        fs.writeFileSync(path.join(root, "locales/de.json"), JSON.stringify({ a }));
+        await afterRuns(w, runs + 1);
+      }
+      const lines = log.mock.calls.map(([line]) => String(line));
+      expect(lines.filter((line) => line.includes("Params typed"))).toEqual(
+        ["g", "h", "g"].map(
+          (name) => `[comvi typegen] Params typed from translations: ${name} (a: de)`,
+        ),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("a directory with no catalog and no declaration yet: the error says nothing was written", async () => {
     const root = app({});
     fs.mkdirSync(path.join(root, "locales"));

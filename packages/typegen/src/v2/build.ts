@@ -134,7 +134,7 @@ function compareWithSource(
         : source.error !== undefined || target.error !== undefined
           ? "a message does not compile"
           : "a message of the key uses the name as a tag";
-      problems.push(`{${p.name}} is not in the source message and not typed: ${why}`);
+      problems.push(`{${p.name}} is not in the source message and not typed from here: ${why}`);
       continue;
     }
     if (expected.kind !== p.kind) {

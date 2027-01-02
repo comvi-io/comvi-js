@@ -124,12 +124,15 @@ function describeTranslationParams(found: readonly TranslationParam[]): string {
   return `Params typed from translations: ${parts.join(", ")}`;
 }
 
+/** To the console: a warning once, and an info line again only after a different one. */
 function defaultReporter(): (m: GenerateMessage) => void {
-  const seen = new Set<string>();
+  const warned = new Set<string>();
+  let lastInfo = "";
   return ({ level, text }) => {
     const line = `[comvi typegen] ${text}`;
-    if (level !== "error" && seen.has(line)) return;
-    seen.add(line);
+    if (level === "warn" ? warned.has(line) : level === "info" && line === lastInfo) return;
+    if (level === "warn") warned.add(line);
+    if (level === "info") lastInfo = line;
     (level === "info" ? console.log : level === "warn" ? console.warn : console.error)(line);
   };
 }

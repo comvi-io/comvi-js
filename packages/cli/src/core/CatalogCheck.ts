@@ -528,6 +528,8 @@ export class CatalogCheck {
               return !!used && (used.has("tag") || (kind !== "string" && used.size > 1));
             },
             typed: (name) => {
+              // Two other targets disagree on it: an error there, and not in typegen's list.
+              if ((uses.get(`${namespace}\u0000${key}\u0000${name}`)?.size ?? 0) > 1) return;
               const found = fromTranslations.get(name) ?? { locales: new Set(), keys: new Set() };
               fromTranslations.set(name, found);
               found.locales.add(target);
