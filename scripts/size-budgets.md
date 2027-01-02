@@ -3981,11 +3981,11 @@ ceiling or cap changed.
 ## 2027-01-02: params of translations in the types, the `fw-next-plugin-node` ceiling raised (owner), Node v24.22.1
 
 The generated types now require a param that only a translation chooses by, such as `formality` in
-German. The plugin of `next.config` inlines the type generation, so it grows by 412 B min+gz. It is
-Node tooling, never shipped to a visitor's browser. The owner approved ceil(18,740 × 1.02) = 19,115 B.
-The baseline moves to the measured size (47,291 B min), because a budget is at most the baseline + 5 %.
+German. The plugin of `next.config` inlines the type generation, so it grows by 521 B min+gz. It is
+Node tooling, never shipped to a visitor's browser. The owner approved 19,115 B, which was ceil(18,740 × 1.02) before the review fixes.
+The baseline moves to the measured size (47,565 B min), because a budget is at most the baseline + 5 %.
 No other budget, ceiling or cap changed.
 
 | Row                   | Baseline | Measured | Budget before | Budget |
 | --------------------- | -------: | -------: | ------------: | -----: |
-| `fw-next-plugin-node` |   17,647 |   18,740 |        18,530 | 19,115 |
+| `fw-next-plugin-node` |   17,647 |   18,849 |        18,530 | 19,115 |
