@@ -20,11 +20,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { resolveAugmentationTarget } from "../augment";
-import type { SchemaWarning } from "./build";
+import type { SchemaWarning, TranslationParam } from "./build";
 import { emitCatalogs, selectsWithoutOptions } from "./emit";
-import { CatalogFileError, LocalSource, stampOf } from "./local";
+import { CatalogFileError, DEFAULT_NAMESPACE, LocalSource, stampOf } from "./local";
 import { PlatformError, PlatformSource, type PlatformSourceOptions } from "./platform";
-import { parseWireSchema, type WireSchema } from "./wire";
+import { byCodeUnit, parseWireSchema, type WireSchema } from "./wire";
 
 export type From = string | { platform: PlatformSourceOptions };
 
@@ -99,12 +99,40 @@ export function writeIfChanged(file: string, content: string): boolean {
 const describeWarning = (w: SchemaWarning) =>
   `${w.namespace} ${JSON.stringify(w.key)}${w.locale ? ` (${w.locale})` : ""}: ${w.message}`;
 
+/**
+ * One line naming each param whose type comes from translations, most keys first: why `t()`
+ * asks for a param the source message does not show. A param of one key names that key — a
+ * misspelt `{formalty, select, …}` stands out there.
+ */
+function describeTranslationParams(found: readonly TranslationParam[]): string {
+  const byName = new Map<string, TranslationParam[]>();
+  for (const f of found) {
+    const uses = byName.get(f.param);
+    if (uses) uses.push(f);
+    else byName.set(f.param, [f]);
+  }
+  const parts = [...byName]
+    .sort(([a, x], [b, y]) => y.length - x.length || byCodeUnit(a, b))
+    .map(([name, uses]) => {
+      const locales = [...new Set(uses.flatMap((u) => u.locales))].sort(byCodeUnit).join(", ");
+      const where =
+        uses.length === 1
+          ? (uses[0].namespace === DEFAULT_NAMESPACE ? "" : `${uses[0].namespace}:`) + uses[0].key
+          : `${uses.length} keys`;
+      return `${name} (${where}: ${locales})`;
+    });
+  return `Params typed from translations: ${parts.join(", ")}`;
+}
+
+/** To the console: a warning once, and an info line again only after a different one. */
 function defaultReporter(): (m: GenerateMessage) => void {
-  const seen = new Set<string>();
+  const warned = new Set<string>();
+  let lastInfo = "";
   return ({ level, text }) => {
     const line = `[comvi typegen] ${text}`;
-    if (level !== "error" && seen.has(line)) return;
-    seen.add(line);
+    if (level === "warn" ? warned.has(line) : level === "info" && line === lastInfo) return;
+    if (level === "warn") warned.add(line);
+    if (level === "info") lastInfo = line;
     (level === "info" ? console.log : level === "warn" ? console.warn : console.error)(line);
   };
 }
@@ -115,6 +143,8 @@ interface Context {
   augment: string;
   options: GenerateOptions;
   report: (m: GenerateMessage) => void;
+  /** The params typed from translations as last reported. */
+  described?: string;
 }
 
 function context(options: GenerateOptions): Context {
@@ -138,6 +168,7 @@ function finish(
   ctx: Context,
   schema: WireSchema,
   read: SchemaWarning[],
+  fromTranslations: readonly TranslationParam[] = [],
   mayWrite: () => boolean = () => true,
 ): GenerateResult {
   const content = emitCatalogs(schema, { augment: ctx.augment });
@@ -150,6 +181,10 @@ function finish(
     })),
   ];
   for (const w of warnings) ctx.report({ level: "warn", text: describeWarning(w) });
+  const described = fromTranslations.length > 0 ? describeTranslationParams(fromTranslations) : "";
+  // A watcher says it again only when it changes.
+  if (described && described !== ctx.described) ctx.report({ level: "info", text: described });
+  ctx.described = described;
   let stale = false;
   let written = false;
   if (!mayWrite()) {
@@ -240,8 +275,8 @@ async function generateFrom(
   if (isSchemaFile(file)) return finish(ctx, readSchemaFile(file), []);
   const source = localSource(ctx, options.from);
   source.refresh();
-  const { schema, warnings } = source.schema();
-  return finish(ctx, schema, warnings);
+  const { schema, warnings, fromTranslations } = source.schema();
+  return finish(ctx, schema, warnings, fromTranslations);
 }
 
 export interface WatchOptions extends Omit<GenerateOptions, "check"> {
@@ -420,8 +455,8 @@ function watchFrom(options: WatchOptions, open?: OpenPlatform): Watcher {
       if (platform) {
         const schema = await platform.schema();
         if (!owns()) return;
-        result = finish(ctx, schema, [], owns);
-      } else if (schemaFile) result = finish(ctx, readSchemaFile(schemaFile), [], owns);
+        result = finish(ctx, schema, [], [], owns);
+      } else if (schemaFile) result = finish(ctx, readSchemaFile(schemaFile), [], [], owns);
       else {
         const todo = everything ? undefined : [...dirty];
         everything = false;
@@ -440,8 +475,8 @@ function watchFrom(options: WatchOptions, open?: OpenPlatform): Watcher {
           stats.readFiles = local!.readFiles;
           stats.parsedFiles = local!.parsedFiles;
         }
-        const { schema, warnings } = local!.schema();
-        result = finish(ctx, schema, warnings, owns);
+        const { schema, warnings, fromTranslations } = local!.schema();
+        result = finish(ctx, schema, warnings, fromTranslations, owns);
       }
       if (result.written) {
         stats.writes++;

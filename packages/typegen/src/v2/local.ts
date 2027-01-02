@@ -21,7 +21,7 @@ import { unsafePathSegmentReason } from "./segment";
 import fs from "node:fs";
 import path from "node:path";
 import { flat, type CatalogInput } from "./flat";
-import { buildWireKey, type SchemaWarning } from "./build";
+import { buildWireKey, type SchemaWarning, type TranslationParam } from "./build";
 import { readMessage, type ReadMessage } from "./read";
 import { byCodeUnit, record, WIRE_VERSION, type WireKey, type WireSchema } from "./wire";
 
@@ -301,11 +301,16 @@ export class LocalSource {
     );
   }
 
-  /** The schema of what was last read, and every warning about it. */
-  schema(): { schema: WireSchema; warnings: SchemaWarning[] } {
+  /** The schema of what was last read, every warning about it and the params translations add. */
+  schema(): {
+    schema: WireSchema;
+    warnings: SchemaWarning[];
+    fromTranslations: TranslationParam[];
+  } {
     const sourceLocale = this.sourceLocale();
     const namespaces = record<Record<string, WireKey>>();
     const warnings: SchemaWarning[] = [];
+    const fromTranslations: TranslationParam[] = [];
     for (const ns of [...this.read.keys()].sort(byCodeUnit)) {
       const byLocale = this.read.get(ns)!;
       const keys = new Set<string>();
@@ -317,10 +322,11 @@ export class LocalSource {
         const built = buildWireKey(messages, sourceLocale, { namespace: ns, key });
         out[key] = built.entry;
         warnings.push(...built.warnings);
+        fromTranslations.push(...built.fromTranslations);
       }
       namespaces[ns] = out;
       warnings.push(...(this.issues.get(ns) ?? []));
     }
-    return { schema: { v: WIRE_VERSION, sourceLocale, namespaces }, warnings };
+    return { schema: { v: WIRE_VERSION, sourceLocale, namespaces }, warnings, fromTranslations };
   }
 }

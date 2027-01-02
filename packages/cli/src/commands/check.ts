@@ -7,6 +7,7 @@ import {
   CatalogCheck,
   type CatalogCheckReport,
   type CatalogCheckSummary,
+  type CatalogCheckTranslationParam,
   type CatalogCheckUnclosedTagFinding,
 } from "../core/CatalogCheck";
 import { listSourceFiles } from "../core/SourceFiles";
@@ -224,7 +225,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             // `unclosedTag` (a warning: a tag opened and never closed) was added to version 2: core renders a
             // never-closed opening tag as text; and `source.reserved` (an error):
             // a param or tag name t() or <T> keeps for itself; `reserved` and `tagParam` (a
-            // name both a param and a tag) in the source and every locale report too.
+            // name both a param and a tag) in the source and every locale report too, and
+            // `addedTag` (a warning: a tag only the translation has) in every locale report.
             version: 2,
             source: report.source,
             // As the config writes it (or the flag gives it): the same from any directory.
@@ -232,6 +234,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             fileTemplate,
             keys: report.keys,
             locales: report.locales,
+            // Added to version 2: the params the types take from translations, not counted.
+            translationParams: report.translationParams,
             // With --unused only, as `usage` below.
             summary: usage ? { ...report.summary, unread: usage.unread.length } : report.summary,
             errors: report.errors,
@@ -355,6 +359,7 @@ const RULE_LABELS: Record<Rule, string> = {
   plural: "plural",
   select: "select",
   tags: "tags",
+  addedTag: "added tag",
   syntax: "syntax",
   unclosedTag: "unclosed tag",
   unsupportedIcu: "unsupported ICU",
@@ -400,6 +405,16 @@ function nameLines(
     ),
   ];
 }
+
+/** `formality (126 keys: de, fr), ownr (files: de)`, most keys first. */
+const translationParams = (found: CatalogCheckTranslationParam[]) =>
+  [...found]
+    .sort((a, b) => b.keys.length - a.keys.length)
+    .map(
+      ({ param, locales, keys }) =>
+        `${param} (${keys.length === 1 ? keys[0] : counted(keys.length, "key")}: ${locales.join(", ")})`,
+    )
+    .join(", ");
 
 const unreadCount = ({ unread }: KeyUsageReport) =>
   unread.length > 0 && counted(unread.length, "unread file");
@@ -490,7 +505,9 @@ function formatText(
     for (const key of entry.stale) details.push(`stale  ${locale}:${key}`);
     for (const f of entry.params) {
       details.push(
-        `params  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}`,
+        `params  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}${
+          f.conflicts ? `  another locale uses it differently: ${list(f.conflicts)}` : ""
+        }`,
       );
     }
     for (const f of entry.plural) {
@@ -506,6 +523,11 @@ function formatText(
     for (const f of entry.tags) {
       details.push(`tags  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}`);
     }
+    for (const f of entry.addedTag) {
+      details.push(
+        `added tag  ${locale}:${f.key}  ${f.tags.map((t) => `<${t}>`).join(", ")} not in the source: shown as plain text unless the code renders it`,
+      );
+    }
     for (const f of entry.syntax) {
       details.push(`syntax  ${locale}:${f.key}  ${f.message}`);
     }
@@ -516,6 +538,10 @@ function formatText(
     details.push(...nameLines(locale, entry));
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
+
+  // The words of `comvi typegen`: it is the same list.
+  if (report.translationParams.length > 0)
+    lines.push(`Params typed from translations: ${translationParams(report.translationParams)}`);
 
   if (usage) {
     const found = [

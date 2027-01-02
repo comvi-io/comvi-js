@@ -23,11 +23,18 @@ describe("check rule: select", () => {
     ]);
   });
 
-  it("reports a select only the target has", () => {
+  it("passes a select the source writes as a plain parameter: the types follow the select", () => {
     const report = check({ a: "{g}" }, { a: "{g, select, x {X} other {Y}}" });
 
+    expect(report.locales.de.select).toEqual([]);
+    expect(report.errors).toBe(0);
+  });
+
+  it("reports a select the source writes as a plural", () => {
+    const report = check({ a: "{g, plural, other {#}}" }, { a: "{g, select, other {Y}}" });
+
     expect(report.locales.de.select).toEqual([
-      { key: "a", argument: "g", source: [], target: ["other", "x"] },
+      { key: "a", argument: "g", source: [], target: ["other"] },
     ]);
   });
 

@@ -41,8 +41,8 @@ function app({ dev = false, root = "" } = {}) {
     roots.push(root);
     write(root, "package.json", { name: "app", dependencies: { "@comvi/nuxt": "^0.8.0" } });
     write(root, "i18n/locales/en.json", { hello: "Hello {name}", nav: { home: "Home" } });
-    // `de` names its param `wer`: which locale the types came from shows in the output.
-    write(root, "i18n/locales/de.json", { hello: "Hallo {wer}", nav: { home: "Start" } });
+    // Only `de` has a tag, and tags are typed from the source: which locale that is shows in the output.
+    write(root, "i18n/locales/de.json", { hello: "Hallo <b>{name}</b>", nav: { home: "Start" } });
   }
   const hooks = new Map<string, Hook[]>();
   const nuxt = {
@@ -112,7 +112,7 @@ describe("comvi.types", () => {
     const content = read(a.out);
     expect(content).toContain("declare module '@comvi/nuxt' {");
     expect(content).toContain('"nav.home": never;');
-    expect(content).toContain('"hello": { "wer": string | number };');
+    expect(content).toContain('"hello": { "b": Tag; "name": string | number };');
 
     // The Nitro project gets the same file.
     const references: Array<{ path: string }> = [];

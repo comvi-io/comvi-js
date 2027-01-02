@@ -66,6 +66,32 @@ describe("generate()", () => {
     expect(r.content).toContain('      "terms": { "link": Tag };');
   });
 
+  it("types a select only translations have, and says in one line where such params come from", async () => {
+    const select = "{formality, select, formal {a} other {b}}";
+    const root = app({
+      "en.json": { a: "A", b: "B", c: "C {count}" },
+      "de.json": { a: select, b: select, c: "{count, plural, other {#}}" },
+      "fr.json": { a: select, b: "B", c: "{count}" },
+    });
+    const m = messages();
+    const r = await generate({
+      from: "locales",
+      out: "comvi.d.ts",
+      root,
+      sourceLocale: "en",
+      onMessage: m.onMessage,
+    });
+    expect(r.warnings).toEqual([]);
+    expect(r.content).toContain('      "a": { "formality": "formal" | (string & {}) };');
+    expect(r.content).toContain('      "c": { "count": number };');
+    expect(m.list).toEqual([
+      {
+        level: "info",
+        text: "Params typed from translations: formality (2 keys: de, fr), count (c: de)",
+      },
+    ]);
+  });
+
   it("does not rewrite an unchanged file, and leaves no temporary file behind", async () => {
     const root = app(CATALOGS);
     await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });
@@ -428,6 +454,45 @@ describe("watch()", { timeout: 60_000 }, () => {
     });
     await w.idle();
   };
+
+  it("names the params typed from translations once, and again when they change", async () => {
+    const root = app({ "en.json": { a: "A" }, "de.json": { a: "{g, select, other {x}}" } });
+    const { w, m } = start(root);
+    await w.ready;
+    const save = async (a: string) => {
+      const { runs } = w.stats;
+      fs.writeFileSync(path.join(root, "locales/de.json"), JSON.stringify({ a }));
+      await afterRuns(w, runs + 1);
+    };
+    await save("{g, select, other {y}}");
+    await save("{h, select, other {y}}");
+    expect(m.list.map((x) => x.text).filter((text) => text.startsWith("Params typed"))).toEqual([
+      "Params typed from translations: g (a: de)",
+      "Params typed from translations: h (a: de)",
+    ]);
+  });
+
+  it("without onMessage, names a param again when a translation goes back to it", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const root = app({ "en.json": { a: "A" }, "de.json": { a: "{g}" } });
+      const { w } = start(root, { onMessage: undefined });
+      await w.ready;
+      for (const a of ["{h}", "{g}"]) {
+        const { runs } = w.stats;
+        fs.writeFileSync(path.join(root, "locales/de.json"), JSON.stringify({ a }));
+        await afterRuns(w, runs + 1);
+      }
+      const lines = log.mock.calls.map(([line]) => String(line));
+      expect(lines.filter((line) => line.includes("Params typed"))).toEqual(
+        ["g", "h", "g"].map(
+          (name) => `[comvi typegen] Params typed from translations: ${name} (a: de)`,
+        ),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
 
   it("a directory with no catalog and no declaration yet: the error says nothing was written", async () => {
     const root = app({});

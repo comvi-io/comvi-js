@@ -43,7 +43,7 @@ const result = await generate({ from: "./locales", out: "./comvi.d.ts", sourceLo
 | `from`         | A directory of JSON catalogs, a wire schema v2 file (`.comvi/schema.json`), or `{ platform: { apiKey?, apiBaseUrl?, fetch? } }` (key from `COMVI_API_KEY`). |
 | `out`          | The declaration file. Relative paths resolve against `root`.                                                                                                |
 | `root`         | The app's root (default `process.cwd()`); its `package.json` names the module to augment.                                                                   |
-| `sourceLocale` | Directory source: the locale the types come from. Required with more than one locale.                                                                       |
+| `sourceLocale` | Directory source: the locale the types come from, plus the params only a translation has. Required with more than one locale.                               |
 | `fileTemplate` | Directory source: default `{namespace}/{languageTag}.json`, where `<locale>.json` is `default`.                                                             |
 | `augment`      | The module to augment; by default the Comvi package `package.json` declares.                                                                                |
 | `check`        | Write nothing; `stale` says whether the file on disk differs (CI: fail on `stale`).                                                                         |
@@ -112,7 +112,7 @@ run is reported through `onMessage` once per broken state, and the file stays as
 namespaces }`), validated strictly and serialized canonically.
 - `readMessage`: a message's params, tags and choices, read by `@comvi/core`'s own scanner (its
   development-only shape observer), so the types follow the grammar that renders the message.
-- `buildWireKey`: one key from all locales, the platform's source-locale rule.
+- `buildWireKey`: one key from all locales, the platform's rule (the source locale decides, a param only a translation has is added).
 - `emitCatalogs(schema, { augment })`: the declaration, `interface Catalogs` of the
   augmented module, one member per namespace, params by key, nothing repeated per locale.
 - `LocalSource`, `PlatformSource`, `resolveAugmentationTarget`, `writeIfChanged`, `lockFileOf`.
