@@ -100,12 +100,16 @@ const runtime = (rel: string): string[] => {
   return [...names].sort();
 };
 
+/** One program for the three entries' declarations: each program parses React's and Next's types. */
+const program = ts.createProgram(
+  [".", "./navigation", "./navigation/extras"].map((e) => file(targets(pkg.exports[e]).types)),
+  { strict: true, noEmit: true, skipLibCheck: true },
+);
+const checker = program.getTypeChecker();
+
 /** What a declaration file exports: `{ all, values }`, by name. */
 const declared = (rel: string) => {
-  const f = file(rel);
-  const program = ts.createProgram([f], { strict: true, noEmit: true, skipLibCheck: true });
-  const checker = program.getTypeChecker();
-  const sym = checker.getSymbolAtLocation(program.getSourceFile(f)!)!;
+  const sym = checker.getSymbolAtLocation(program.getSourceFile(file(rel))!)!;
   const exports = checker.getExportsOfModule(sym);
   const isValue = (s: import("typescript").Symbol) => {
     const t = s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
