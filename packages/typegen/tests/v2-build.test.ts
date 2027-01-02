@@ -76,9 +76,46 @@ describe("buildWireKey", () => {
       });
     });
 
+    it("is a param also where the translation leaves out a param of the source", () => {
+      expect(
+        build({ en: "Files for {owner}", de: "{g, select, a {Ihre} other {Deine}} Dateien" }),
+      ).toEqual({
+        params: {
+          owner: { kind: "string" },
+          g: { kind: "select", options: ["a"], other: true },
+        },
+        warnings: ["de {owner} is missing here"],
+        added: ["g: de"],
+      });
+    });
+
+    it("takes every choice of a translation, a nested one included", () => {
+      expect(build({ en: "Files", de: "{n, plural, other {# {g, select, other {x}}}}" })).toEqual({
+        params: { n: { kind: "plural" }, g: { kind: "select", options: [], other: true } },
+        warnings: [],
+        added: ["n: de", "g: de"],
+      });
+    });
+
+    it("a plural and a selectordinal agree: both take a number", () => {
+      expect(
+        build({ fr: "{n, selectordinal, other {#}}", en: "Files", de: "{n, plural, other {#}}" }),
+      ).toEqual({ params: { n: { kind: "plural" } }, warnings: [], added: ["n: de fr"] });
+    });
+
+    it("is not one when a translation uses the name as a tag", () => {
+      const select = "{link, select, other {x}}";
+      expect(build({ en: "Files", de: select, nl: "<link>x</link>" })).toEqual({
+        params: undefined,
+        warnings: ["de {link} is not in the source message", "nl tags not in the source: <link>"],
+        added: [],
+      });
+      expect(build({ en: "Files", de: `<link>${select}</link>` }).params).toBeUndefined();
+    });
+
     it("keeps the first locale's kind when two translations differ", () => {
       expect(
-        build({ en: "Files", de: "{n, plural, other {#}}", fr: "{n, select, other {x}}" }),
+        build({ fr: "{n, select, other {x}}", en: "Files", de: "{n, plural, other {#}}" }),
       ).toEqual({
         params: { n: { kind: "plural" } },
         warnings: ["fr {n} is select here but plural in de; kept plural"],

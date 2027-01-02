@@ -26,6 +26,7 @@ describe("check rule: params", () => {
   it.each([
     ["select", "{formality, select, formal {Ihre} other {Deine}} {name}"],
     ["plural", "{n, plural, one {#} other {#}} {name}"],
+    ["selectordinal", "{n, selectordinal, one {#} other {#}} {name}"],
   ])("passes a %s only the target has: the types ask for it", (_, target) => {
     const report = check({ a: "Yours, {name}" }, { a: target });
 
@@ -33,23 +34,42 @@ describe("check rule: params", () => {
     expect(report.warnings).toBe(0);
   });
 
+  const run = (en: string, de: string, fr: string) =>
+    check(
+      {},
+      {},
+      {
+        translations: {
+          en: { default: { k: en } },
+          de: { default: { k: de } },
+          fr: { default: { k: fr } },
+        },
+        targets: ["de", "fr"],
+      },
+    );
+
+  it("reports only the missing param where the target adds a select and drops one", () => {
+    const report = check({ a: "For {owner}" }, { a: "{g, select, other {x}}" });
+    expect(report.locales.de.params).toEqual([{ key: "a", source: ["owner"], target: ["g"] }]);
+    expect(report.locales.de.select).toEqual([]);
+  });
+
+  it("reports a select whose name another target uses as a tag, whichever comes first", () => {
+    const select = "{link, select, other {x}}";
+    const tag = "<link>x</link>";
+    expect(run("Files", select, tag).locales.de.params).toHaveLength(1);
+    expect(run("Files", tag, select).locales.fr.params).toHaveLength(1);
+  });
+
+  it("passes a plural in one target and a selectordinal in another: both take a number", () => {
+    const plural = "{n, plural, one {#} other {#}}";
+    const report = run("Files", plural, "{n, selectordinal, one {#} other {#}}");
+    expect(report.summary.params).toBe(0);
+  });
+
   it("reports a choice the targets write as different kinds, in each of them", () => {
     const plural = "{n, plural, one {#} other {#}}";
     const select = "{n, select, a {x} other {y}}";
-    const run = (en: string, de: string, fr: string) =>
-      check(
-        {},
-        {},
-        {
-          translations: {
-            en: { default: { k: en } },
-            de: { default: { k: de } },
-            fr: { default: { k: fr } },
-          },
-          targets: ["de", "fr"],
-        },
-      );
-
     const added = run("Files", plural, select);
     expect(added.locales.de.params).toEqual([{ key: "k", source: [], target: ["n"] }]);
     expect(added.locales.fr.params).toEqual([{ key: "k", source: [], target: ["n"] }]);

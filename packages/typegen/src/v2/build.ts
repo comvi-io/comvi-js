@@ -10,7 +10,7 @@
  *   translations' choices of one name merge as below. Any other difference from the source
  *   is a warning;
  * - a key with no source message takes the union of the other locales, in code-point
- *   order: a choice kind wins over a plain `{x}`; between two different non-string kinds
+ *   order: a choice kind wins over a plain `{x}`; between a select and a number kind
  *   the first locale's wins (a warning); select options merge, `other` only if all have it;
  * - every locale's own syntax error and diagnostics are passed on as warnings.
  */
@@ -49,12 +49,15 @@ const ownProblems = (m: ReadMessage): string[] => [
 const isChoice = (p: ReadParam) =>
   p.kind === "select" || p.kind === "plural" || p.kind === "selectordinal";
 
+/** What a caller passes for a choice: `plural` and `selectordinal` both take a number. */
+export const choiceValue = (kind: string) => (kind === "select" ? "string" : "number");
+
 /**
  * The params of `target` that the key takes from it although the source message does not
  * decide them so: a choice the source does not have, or has as a plain `{x}`. Not when
  *
  * - either message does not compile: what it asks for is unknown;
- * - the target adds a name and lacks one of the source's: a rename or a typo, not an addition;
+ * - the target lacks a choice of the same kind that the source has: a renamed one, not one more;
  * - the name is reserved, or is a tag of the source: a translation must not stop generation.
  *
  * A plain `{x}` is never one of them: nothing tells it from a typo. `comvi check` accepts
@@ -64,11 +67,11 @@ export function translationParams(source: ReadMessage, target: ReadMessage): Rea
   if (source.error !== undefined || target.error !== undefined) return [];
   const sourceKinds = new Map(source.params.map((p) => [p.name, p.kind]));
   const targetNames = new Set(target.params.map((p) => p.name));
-  const complete = source.params.every((p) => targetNames.has(p.name));
+  const lost = new Set(source.params.filter((p) => !targetNames.has(p.name)).map((p) => p.kind));
   return target.params.filter((p) => {
     if (!isChoice(p) || source.tags.includes(p.name) || reservedReason(p.name)) return false;
     const kind = sourceKinds.get(p.name);
-    return kind === undefined ? complete : kind === "string";
+    return kind === undefined ? !lost.has(p.kind) : kind === "string";
   });
 }
 
@@ -80,7 +83,8 @@ interface Taken {
 
 /**
  * Adds one locale's `p` to the params taken so far: a choice wins over a plain `{x}`, select
- * options merge, and between two kinds the first locale's stays. Returns that conflict.
+ * options merge, and between two kinds the first locale's stays. Returns a conflict: a select
+ * and a number kind, which no one value fits.
  */
 function take(taken: Map<string, Taken>, p: ReadParam, locale: string): string | undefined {
   const had = taken.get(p.name);
@@ -93,6 +97,8 @@ function take(taken: Map<string, Taken>, p: ReadParam, locale: string): string |
       for (const o of p.options ?? []) if (!options.includes(o)) options.push(o);
       had.param.other = had.param.other === true && p.other === true;
     }
+  } else if (p.kind !== "string" && choiceValue(p.kind) === choiceValue(had.param.kind)) {
+    had.locales.push(locale);
   } else if (p.kind !== "string") {
     const kept = had.param.kind;
     return `{${p.name}} is ${p.kind} here but ${kept} in ${had.locales[0]}; kept ${kept}`;
@@ -187,9 +193,11 @@ export function buildWireKey(
   }
 
   for (const problem of ownProblems(source)) warn(problem, sourceLocale);
+  // `<T>` takes one value per name: a string for a choice would replace another locale's tag.
+  const tags = new Set(codes.flatMap((c) => (messages[c].error ? [] : messages[c].tags)));
   for (const code of codes) {
     if (code === sourceLocale) continue;
-    const accepted = translationParams(source, messages[code]);
+    const accepted = translationParams(source, messages[code]).filter((p) => !tags.has(p.name));
     for (const problem of compareWithSource(source, messages[code], accepted)) warn(problem, code);
     for (const p of accepted) {
       const conflict = take(taken, p, code);

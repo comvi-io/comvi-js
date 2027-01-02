@@ -1,4 +1,10 @@
-import { readMessage, reservedReason, translationParams, type ReadMessage } from "@comvi/typegen";
+import {
+  choiceValue,
+  readMessage,
+  reservedReason,
+  translationParams,
+  type ReadMessage,
+} from "@comvi/typegen";
 import { DEFAULT_NAMESPACE } from "../defaults";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
 import type { TranslationData } from "../types";
@@ -125,9 +131,9 @@ export interface CatalogCheckLocaleReport {
   stale: string[];
   /**
    * Error: the parameter names differ. A choice (`select`, `plural`, `selectordinal`) only the
-   * target writes is no difference when it has every param of the source: the generated types
-   * ask the caller for it (`translationParams` of `@comvi/typegen`). It is one when the checked
-   * targets write it as different kinds.
+   * target writes is no difference: the generated types ask the caller for it
+   * (`translationParams` of `@comvi/typegen`). It is one when no one value fits every checked
+   * target: a select in one and a plural or a tag in another.
    */
   params: CatalogCheckParamsFinding[];
   plural: CatalogCheckPluralFinding[];
@@ -409,8 +415,11 @@ export class CatalogCheck {
     // Each target message is scanned once, here, before any is compared: whether a choice
     // only translations write is accepted depends on every target that writes it.
     const shapes = new Map<string, Map<string, Shape>>();
-    /** Such a param → its kind, or `"mixed"` when the targets disagree: one value cannot fit both. */
-    const addedKinds = new Map<string, string>();
+    /**
+     * Such a param → what it takes, or `"mixed"` when one value cannot fit every target: they
+     * disagree on it, or one of them uses the name as a tag.
+     */
+    const addedValues = new Map<string, string>();
     for (const target of targets)
       for (const namespace of namespaces) {
         const messages = translations[target]?.[namespace] ?? {};
@@ -422,9 +431,13 @@ export class CatalogCheck {
           read.set(key, shape);
           const sourceShape = sourceShapes.get(`${namespace}\u0000${key}`);
           if (!sourceShape) continue;
+          if (!shape.broken)
+            for (const tag of shape.tags)
+              addedValues.set(`${namespace}\u0000${key}\u0000${tag}`, "mixed");
           for (const { name, kind } of translationParams(sourceShape.read, shape.read)) {
             const id = `${namespace}\u0000${key}\u0000${name}`;
-            addedKinds.set(id, (addedKinds.get(id) ?? kind) === kind ? kind : "mixed");
+            const value = choiceValue(kind);
+            addedValues.set(id, (addedValues.get(id) ?? value) === value ? value : "mixed");
           }
         }
       }
@@ -476,7 +489,7 @@ export class CatalogCheck {
           compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
             only,
-            mixed: (name) => addedKinds.get(`${namespace}\u0000${key}\u0000${name}`) === "mixed",
+            mixed: (name) => addedValues.get(`${namespace}\u0000${key}\u0000${name}`) === "mixed",
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -572,7 +585,7 @@ function compareMessages(
   context: {
     pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
     only: typeof selectsOnly;
-    /** The targets write this param as different kinds. */
+    /** One value of this param cannot fit every target. */
     mixed: (name: string) => boolean;
   },
 ): void {

@@ -56,7 +56,9 @@ loop in a dev server, one message for a broken catalog.
   required in `t()`, a `select`, `plural` or `selectordinal` only a translation writes included
   (`translationParams` in `build.ts`: `{formality, select, …}` in German asks the caller for
   `formality`, and the run names such params in one line). A translator who adds one makes the
-  calls that lack it compile errors at the next generation: that locale needs the value. A plain
+  calls that lack it compile errors at the next generation: that locale needs the value. It is
+  not taken, and is a warning, where the translation lacks a choice of the same kind the source
+  has (a renamed one), or where a message of the key uses the name as a tag. A plain
   `{x}` only a translation has stays a warning, since nothing tells it from a typo.
   `defaultParams` (and the generator option that made its names optional) was removed from 0.8.
 

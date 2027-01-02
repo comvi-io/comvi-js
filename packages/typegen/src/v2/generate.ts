@@ -140,6 +140,8 @@ interface Context {
   augment: string;
   options: GenerateOptions;
   report: (m: GenerateMessage) => void;
+  /** The params typed from translations as last reported. */
+  described?: string;
 }
 
 function context(options: GenerateOptions): Context {
@@ -176,8 +178,10 @@ function finish(
     })),
   ];
   for (const w of warnings) ctx.report({ level: "warn", text: describeWarning(w) });
-  if (fromTranslations.length > 0)
-    ctx.report({ level: "info", text: describeTranslationParams(fromTranslations) });
+  const described = fromTranslations.length > 0 ? describeTranslationParams(fromTranslations) : "";
+  // A watcher says it again only when it changes.
+  if (described && described !== ctx.described) ctx.report({ level: "info", text: described });
+  ctx.described = described;
   let stale = false;
   let written = false;
   if (!mayWrite()) {

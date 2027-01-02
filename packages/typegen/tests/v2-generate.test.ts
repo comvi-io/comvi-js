@@ -455,6 +455,23 @@ describe("watch()", { timeout: 60_000 }, () => {
     await w.idle();
   };
 
+  it("names the params typed from translations once, and again when they change", async () => {
+    const root = app({ "en.json": { a: "A" }, "de.json": { a: "{g, select, other {x}}" } });
+    const { w, m } = start(root);
+    await w.ready;
+    const save = async (a: string) => {
+      const { runs } = w.stats;
+      fs.writeFileSync(path.join(root, "locales/de.json"), JSON.stringify({ a }));
+      await afterRuns(w, runs + 1);
+    };
+    await save("{g, select, other {y}}");
+    await save("{h, select, other {y}}");
+    expect(m.list.map((x) => x.text).filter((text) => text.startsWith("Params typed"))).toEqual([
+      'Params typed from translations: g (default "a": de)',
+      'Params typed from translations: h (default "a": de)',
+    ]);
+  });
+
   it("a directory with no catalog and no declaration yet: the error says nothing was written", async () => {
     const root = app({});
     fs.mkdirSync(path.join(root, "locales"));

@@ -26,7 +26,7 @@ export { readMessage } from "./v2/read";
 export { flat } from "./v2/flat";
 export type { CatalogInput, FlatReport } from "./v2/flat";
 export type { ReadMessage, ReadParam } from "./v2/read";
-export { buildWireKey, translationParams } from "./v2/build";
+export { buildWireKey, choiceValue, translationParams } from "./v2/build";
 export type { SchemaWarning, TranslationParam } from "./v2/build";
 export { CatalogFileError, LocalSource, DEFAULT_FILE_TEMPLATE, localeKey } from "./v2/local";
 export type { LocalSourceOptions } from "./v2/local";
