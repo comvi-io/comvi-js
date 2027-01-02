@@ -65,6 +65,12 @@ export interface CatalogCheckTagsFinding {
   target: string[];
 }
 
+export interface CatalogCheckAddedTagFinding {
+  key: string;
+  /** Each tag name of the target, once, sorted. */
+  tags: string[];
+}
+
 export interface CatalogCheckSyntaxFinding {
   key: string;
   /** Why `@comvi/core` cannot compile the message (it renders the key instead). */
@@ -141,6 +147,11 @@ export interface CatalogCheckLocaleReport {
   select: CatalogCheckSelectFinding[];
   /** Error: the source uses tags and the target's tag names differ. */
   tags: CatalogCheckTagsFinding[];
+  /**
+   * Warning: the source has no tags and the target has. The code was written for the source, so
+   * most likely nothing renders the tag and the app shows its text without it.
+   */
+  addedTag: CatalogCheckAddedTagFinding[];
   /** Error: a message `@comvi/core` cannot compile, so it renders the key. */
   syntax: CatalogCheckSyntaxFinding[];
   /** Warning: an opening tag that is never closed; core renders it as text. */
@@ -173,6 +184,7 @@ export interface CatalogCheckSummary {
   plural: number;
   select: number;
   tags: number;
+  addedTag: number;
   syntax: number;
   unclosedTag: number;
   unsupportedIcu: number;
@@ -393,6 +405,7 @@ export class CatalogCheck {
       plural: sourceReport.plural.length,
       select: 0,
       tags: 0,
+      addedTag: 0,
       syntax: sourceReport.syntax.length,
       unclosedTag: sourceReport.unclosedTag.length,
       unsupportedIcu: sourceReport.unsupportedIcu.length,
@@ -452,6 +465,7 @@ export class CatalogCheck {
         plural: [],
         select: [],
         tags: [],
+        addedTag: [],
         syntax: [],
         unclosedTag: [],
         unsupportedIcu: [],
@@ -509,7 +523,11 @@ export class CatalogCheck {
         report.unsupportedIcu.length +
         report.reserved.length +
         report.tagParam.length;
-      warnings += report.stale.length + report.unclosedTag.length + report.identical.length;
+      warnings +=
+        report.stale.length +
+        report.addedTag.length +
+        report.unclosedTag.length +
+        report.identical.length;
 
       summary.missing += report.missing.length;
       summary.stale += report.stale.length;
@@ -517,6 +535,7 @@ export class CatalogCheck {
       summary.plural += report.plural.length;
       summary.select += report.select.length;
       summary.tags += report.tags.length;
+      summary.addedTag += report.addedTag.length;
       summary.syntax += report.syntax.length;
       summary.unclosedTag += report.unclosedTag.length;
       summary.unsupportedIcu += report.unsupportedIcu.length;
@@ -597,6 +616,10 @@ function compareMessages(
   // there: only a target read to the end is compared (a broken source still is).
   if (source.tags.length > 0 && !target.broken && !sameSet(source.tags, target.tags)) {
     report.tags.push({ key, source: source.tags, target: target.tags });
+  }
+  // A broken source may have a tag after the point where core stopped reading it.
+  if (source.tags.length === 0 && !source.broken && !target.broken && target.tags.length > 0) {
+    report.addedTag.push({ key, tags: target.tags });
   }
   if (target.syntax !== undefined) {
     report.syntax.push({ key, message: target.syntax });

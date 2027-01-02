@@ -28,11 +28,28 @@ describe("check rule: tags", () => {
     expect(report.ok).toBe(true);
   });
 
-  it("ignores target tags when the source has none", () => {
-    const report = check({ a: "Read the terms" }, { a: "Lies <b>die</b> Bedingungen" });
+  it("reports target tags as an added-tag warning when the source has none", () => {
+    const target = { a: "Lies <link>die <b>Bedingungen</b></link><br/>, <b>bitte</b>" };
+    const report = check({ a: "Read the terms" }, target);
 
+    expect(report.locales.de.addedTag).toEqual([{ key: "a", tags: ["b", "br", "link"] }]);
     expect(report.locales.de.tags).toEqual([]);
-    expect(report.errors).toBe(0);
+    expect([report.summary.addedTag, report.warnings, report.errors]).toEqual([1, 1, 0]);
+    expect(report.ok).toBe(true);
+    expect(check({ a: "Read the terms" }, target, { strict: true }).ok).toBe(false);
+  });
+
+  it("a tag next to the source's own tags is a tags error, not an added tag too", () => {
+    const report = check({ a: "<b>x</b>" }, { a: "<b>x</b> <i>y</i>" });
+
+    expect(report.locales.de.tags).toEqual([{ key: "a", source: ["b"], target: ["b", "i"] }]);
+    expect(report.locales.de.addedTag).toEqual([]);
+  });
+
+  it("reports no added tag where core stopped reading the source or the target", () => {
+    const report = check({ a: "{n, plural", b: "x" }, { a: "<b>x</b>", b: "<b>x</b> {n, plural" });
+
+    expect(report.locales.de.addedTag).toEqual([]);
   });
 
   // B12: core renders a never-closed opening tag as its own text, so the message is valid

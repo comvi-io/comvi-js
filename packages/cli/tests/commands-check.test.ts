@@ -686,6 +686,7 @@ describe("comvi check", () => {
         plural: [],
         select: [],
         tags: [],
+        addedTag: [],
         syntax: [],
         unclosedTag: [],
         unsupportedIcu: [],
@@ -726,6 +727,7 @@ describe("comvi check", () => {
           plural: 0,
           select: 0,
           tags: 0,
+          addedTag: 0,
           syntax: 0,
           unclosedTag: 0,
           unsupportedIcu: 0,
@@ -777,6 +779,7 @@ describe("comvi check", () => {
         y: "{p}",
         z: "{ns} <key>x</key>",
         d: "{default}",
+        r: "x",
         q: "{n} <n>x</n>",
       });
       await write("src/locales/de.json", {
@@ -787,6 +790,7 @@ describe("comvi check", () => {
         t: "x",
         u: "<i>x</i>",
         w: "<b>a<br>b",
+        r: "<i>x</i> <b>y</b>",
         x: "{p}",
       });
 
@@ -797,6 +801,7 @@ describe("comvi check", () => {
         "plural  de:p  {n} invalid-selector few",
         "select  de:s  {g}  source {a, other}  target {other}",
         "tags  de:t  source {b}  target {}",
+        "added tag  de:r  <b>, <i> not in the source: shown as plain text unless the code renders it",
         "syntax  en:u  `</b>` closes no open tag",
         "unclosed tag  en:w  <br> never closed: rendered as text",
         "unclosed tag  de:w  <b>, <br> never closed: rendered as text",
