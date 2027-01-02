@@ -136,10 +136,10 @@ export interface CatalogCheckLocaleReport {
   /** Warning: a target key the source does not have. */
   stale: string[];
   /**
-   * Error: the parameter names differ. A choice (`select`, `plural`, `selectordinal`) only the
-   * target writes is no difference: the generated types ask the caller for it
-   * (`translationParams` of `@comvi/typegen`). It is one when no one value fits every checked
-   * target: a select in one and a plural or a tag in another.
+   * Error: the parameter names differ. A param only the target has is no difference: the
+   * generated types ask the caller for it (`translationParams` of `@comvi/typegen`). It is one
+   * when the target lacks a param of the source instead (a renamed one), or when no one value
+   * fits every checked target: a select in one and a plural or a tag in another.
    */
   params: CatalogCheckParamsFinding[];
   plural: CatalogCheckPluralFinding[];
@@ -425,8 +425,8 @@ export class CatalogCheck {
       else errors++;
     }
 
-    // Each target message is scanned once, here, before any is compared: whether a choice
-    // only translations write is accepted depends on every target that writes it.
+    // Each target message is scanned once, here, before any is compared: whether a param
+    // only translations have is accepted depends on every target that has it.
     const shapes = new Map<string, Map<string, Shape>>();
     /**
      * Such a param → what it takes, or `"mixed"` when one value cannot fit every target: they
@@ -448,6 +448,8 @@ export class CatalogCheck {
             for (const tag of shape.tags)
               addedValues.set(`${namespace}\u0000${key}\u0000${tag}`, "mixed");
           for (const { name, kind } of translationParams(sourceShape.read, shape.read)) {
+            // Any value fits a plain `{x}`.
+            if (kind === "string") continue;
             const id = `${namespace}\u0000${key}\u0000${name}`;
             const value = choiceValue(kind);
             addedValues.set(id, (addedValues.get(id) ?? value) === value ? value : "mixed");

@@ -17,10 +17,10 @@ describe("check rule: params", () => {
     expect(report.locales.de.params).toEqual([{ key: "a", source: ["name"], target: ["nom"] }]);
   });
 
-  it("reports a parameter only the target uses", () => {
-    const report = check({ a: "Hi" }, { a: "Hallo {name}" });
+  it("passes a plain parameter only the target has: the types ask for it", () => {
+    const report = check({ a: "Hi", b: "{x}" }, { a: "Hallo {name}", b: "{x} {name}" });
 
-    expect(report.locales.de.params).toEqual([{ key: "a", source: [], target: ["name"] }]);
+    expect([report.errors, report.warnings]).toEqual([0, 0]);
   });
 
   it.each([
@@ -61,6 +61,16 @@ describe("check rule: params", () => {
     expect(run("Files", tag, select).locales.fr.params).toHaveLength(1);
   });
 
+  it("passes a plain param in one target and a choice in another: one value fits both", () => {
+    const select = "{n, select, a {x} other {y}}";
+    expect(run("Files", "{n}", select).errors).toBe(0);
+    expect(run("Files", select, "{n}").errors).toBe(0);
+  });
+
+  it("reports a plain param whose name another target uses as a tag", () => {
+    expect(run("Files", "{link}", "<link>x</link>").locales.de.params).toHaveLength(1);
+  });
+
   it("passes a plural in one target and a selectordinal in another: both take a number", () => {
     const plural = "{n, plural, one {#} other {#}}";
     const report = run("Files", plural, "{n, selectordinal, one {#} other {#}}");
@@ -87,9 +97,11 @@ describe("check rule: params", () => {
     expect(check({ a: "{n}" }, { a: target }).summary.select).toBe(1);
   });
 
-  it("reports a plain param beside an accepted select, and a renamed select", () => {
-    const beside = check({ a: "Hi" }, { a: "{g, select, other {x}} {nmae}" });
-    expect(beside.locales.de.params).toEqual([{ key: "a", source: [], target: ["g", "nmae"] }]);
+  it("reports a misspelt param beside an accepted select, and a renamed select", () => {
+    const beside = check({ a: "Hi {name}" }, { a: "{g, select, other {x}} {nmae}" });
+    expect(beside.locales.de.params).toEqual([
+      { key: "a", source: ["name"], target: ["g", "nmae"] },
+    ]);
     expect(beside.locales.de.select).toEqual([]);
 
     const renamed = check({ a: "{g, select, other {x}}" }, { a: "{h, select, other {x}}" });

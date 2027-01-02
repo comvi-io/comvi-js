@@ -7,7 +7,7 @@ const read = (messages: Record<string, string>) =>
   Object.fromEntries(Object.entries(messages).map(([l, m]) => [l, readMessage(m)]));
 
 describe("buildWireKey", () => {
-  it("follows the source and reports every difference of the others", () => {
+  it("follows the source, adds a param of another, reports every other difference", () => {
     const { entry, warnings } = buildWireKey(
       read({
         en: "{n, plural, other {#}} {g, select, a {} other {}} <b>x</b>",
@@ -19,20 +19,23 @@ describe("buildWireKey", () => {
       where,
     );
     expect(entry).toEqual({
-      params: { n: { kind: "plural" }, g: { kind: "select", options: ["a"], other: true } },
+      params: {
+        n: { kind: "plural" },
+        g: { kind: "select", options: ["a"], other: true },
+        extra: { kind: "string" },
+      },
       tags: ["b"],
     });
     expect(warnings.map((w) => `${w.locale} ${w.message}`)).toEqual([
       "de {n} is select here but plural in the source",
       "de {g} has options not in the source: z",
-      "de {extra} is not in the source message",
       "de tags not in the source: <i>",
       "fr {n} is missing here",
       expect.stringMatching(/^pl syntax error: /),
     ]);
   });
 
-  describe("a choice only a translation writes", () => {
+  describe("a param only a translation has", () => {
     const build = (messages: Record<string, string>) => {
       const { entry, warnings, fromTranslations } = buildWireKey(read(messages), "en", where);
       return {
@@ -58,6 +61,18 @@ describe("buildWireKey", () => {
         warnings: [],
         added: ["formality: de fr"],
       });
+    });
+
+    it("a plain {x} counts too, and takes the kind of a translation that chooses by it", () => {
+      expect(build({ en: "Files", de: "Dateien von {owner}", fr: "{owner}" })).toEqual({
+        params: { owner: { kind: "string" } },
+        warnings: [],
+        added: ["owner: de fr"],
+      });
+      const plural = "{n, plural, other {#}}";
+      const typed = { params: { n: { kind: "plural" } }, warnings: [] };
+      expect(build({ en: "Files", de: "{n}", fr: plural })).toEqual({ ...typed, added: ["n: fr"] });
+      expect(build({ en: "Files", de: plural, fr: "{n}" })).toEqual({ ...typed, added: ["n: de"] });
     });
 
     it.each(["plural", "selectordinal"])("%s counts as one too", (kind) => {
@@ -124,7 +139,10 @@ describe("buildWireKey", () => {
     });
 
     it.each([
-      ["a plain param", "Hi", "{nmae}"],
+      ["a misspelt param", "Hi {name}", "Hallo {nmae}"],
+      ["a misspelt plural written plain", "{count, plural, other {#}}", "{cuont}"],
+      ["a reserved plain name", "Hi", "{locale}"],
+      ["a plain name of a source tag", "<link>x</link>", "{link}"],
       ["a rename", "{g, select, other {x}}", "{gendr, select, other {x}}"],
       ["a reserved name", "Hi", "{locale, select, other {x}}"],
       ["the name of a source tag", "<link>x</link>", "{link, select, other {x}}"],

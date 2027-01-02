@@ -4,11 +4,11 @@
  * so a local directory and the platform route agree byte for byte:
  *
  * - the source locale's message decides params, kinds, select options, `other` and tags,
- *   except that a choice (`select`, `plural`, `selectordinal`) only a translation writes is a
- *   param of the key too ({@link translationParams}): the caller has to pass the value that
- *   locale chooses by (`formality` in German, which English does not have). Several
- *   translations' choices of one name merge as below. Any other difference from the source
- *   is a warning;
+ *   except that a param only a translation has is a param of the key too, and a choice
+ *   (`select`, `plural`, `selectordinal`) wins over the source's plain `{x}`
+ *   ({@link translationParams}): the caller has to pass the value that locale renders
+ *   (`formality` in German, which English does not have). Several translations' params of one
+ *   name merge as below. Any other difference from the source is a warning;
  * - a key with no source message takes the union of the other locales, in code-point
  *   order: a choice kind wins over a plain `{x}`; between a select and a number kind
  *   the first locale's wins (a warning); select options merge, `other` only if all have it;
@@ -30,7 +30,7 @@ export interface TranslationParam {
   namespace: string;
   key: string;
   param: string;
-  /** The locales that write it as a choice, in code-point order. */
+  /** The locales the type comes from, in code-point order. */
   locales: string[];
 }
 
@@ -46,22 +46,20 @@ const ownProblems = (m: ReadMessage): string[] => [
   ...m.diagnostics,
 ];
 
-const isChoice = (p: ReadParam) =>
-  p.kind === "select" || p.kind === "plural" || p.kind === "selectordinal";
-
 /** What a caller passes for a choice: `plural` and `selectordinal` both take a number. */
 export const choiceValue = (kind: string) => (kind === "select" ? "string" : "number");
 
 /**
  * The params of `target` that the key takes from it although the source message does not
- * decide them so: a choice the source does not have, or has as a plain `{x}`. Not when
+ * decide them so: one the source does not have, or a choice it has as a plain `{x}`. Not when
  *
  * - either message does not compile: what it asks for is unknown;
- * - the target lacks a choice of the same kind that the source has: a renamed one, not one more;
+ * - the target lacks a param of the same kind that the source has, or any param where its own
+ *   is a plain `{x}`: a renamed or misspelt one (`{nmae}` for `{name}`), not one more;
  * - the name is reserved, or is a tag of the source: a translation must not stop generation.
  *
- * A plain `{x}` is never one of them: nothing tells it from a typo. `comvi check` accepts
- * these differences, unless the translations disagree on the kind (a warning here).
+ * `comvi check` accepts these differences, unless the translations disagree on the kind (a
+ * warning here).
  */
 export function translationParams(source: ReadMessage, target: ReadMessage): ReadParam[] {
   if (source.error !== undefined || target.error !== undefined) return [];
@@ -69,9 +67,10 @@ export function translationParams(source: ReadMessage, target: ReadMessage): Rea
   const targetNames = new Set(target.params.map((p) => p.name));
   const lost = new Set(source.params.filter((p) => !targetNames.has(p.name)).map((p) => p.kind));
   return target.params.filter((p) => {
-    if (!isChoice(p) || source.tags.includes(p.name) || reservedReason(p.name)) return false;
+    if (source.tags.includes(p.name) || reservedReason(p.name)) return false;
     const kind = sourceKinds.get(p.name);
-    return kind === undefined ? !lost.has(p.kind) : kind === "string";
+    if (kind !== undefined) return kind === "string" && p.kind !== "string";
+    return p.kind === "string" ? lost.size === 0 : !lost.has(p.kind);
   });
 }
 
