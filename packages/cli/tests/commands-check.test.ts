@@ -719,6 +719,7 @@ describe("comvi check", () => {
             params: [{ key: "hello", source: ["name"], target: [] }],
           },
         },
+        translationParams: [],
         summary: {
           missing: 1,
           stale: 1,
@@ -746,6 +747,7 @@ describe("comvi check", () => {
         "fileTemplate",
         "keys",
         "locales",
+        "translationParams",
         "summary",
         "errors",
         "warnings",
@@ -863,6 +865,30 @@ describe("comvi check", () => {
           "plural  de:bye  {n} invalid-selector few, many",
           "✗ 1 stale, 1 params, 2 plural — exit 0 (--no-fail)",
         ].join("\n"),
+      );
+    });
+
+    it("lists the params typed from translations on one line, most keys first, and passes", async () => {
+      const g = "{g, select, other {x}}";
+      await write("src/locales/en.json", { a: "A", b: "B" });
+      await write("src/locales/de.json", { a: `${g} {attr}`, b: g });
+      await write("src/locales/fr.json", { a: "A", b: g });
+
+      expect(await run("--strict")).toBe(0);
+      expect(output.stdout.split("\n").slice(-2)).toEqual([
+        "Params typed from translations: g (2 keys: de, fr), attr (a: de)",
+        "✓ no findings — exit 0",
+      ]);
+    });
+
+    it("says why a param no one value fits is refused", async () => {
+      await write("src/locales/en.json", { a: "A" });
+      await write("src/locales/de.json", { a: "{n, select, other {x}}" });
+      await write("src/locales/fr.json", { a: "<n>x</n>" });
+
+      expect(await run()).toBe(1);
+      expect(output.stdout).toContain(
+        "params  de:a  source {}  target {n}  another locale uses it differently: {n}\n",
       );
     });
 

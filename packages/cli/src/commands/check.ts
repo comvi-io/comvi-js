@@ -7,6 +7,7 @@ import {
   CatalogCheck,
   type CatalogCheckReport,
   type CatalogCheckSummary,
+  type CatalogCheckTranslationParam,
   type CatalogCheckUnclosedTagFinding,
 } from "../core/CatalogCheck";
 import { listSourceFiles } from "../core/SourceFiles";
@@ -233,6 +234,8 @@ async function runCheck(options: CheckCommandOptions): Promise<number> {
             fileTemplate,
             keys: report.keys,
             locales: report.locales,
+            // Added to version 2: the params the types take from translations, not counted.
+            translationParams: report.translationParams,
             // With --unused only, as `usage` below.
             summary: usage ? { ...report.summary, unread: usage.unread.length } : report.summary,
             errors: report.errors,
@@ -403,6 +406,16 @@ function nameLines(
   ];
 }
 
+/** `formality (126 keys: de, fr), ownr (files: de)`, most keys first. */
+const translationParams = (found: CatalogCheckTranslationParam[]) =>
+  [...found]
+    .sort((a, b) => b.keys.length - a.keys.length)
+    .map(
+      ({ param, locales, keys }) =>
+        `${param} (${keys.length === 1 ? keys[0] : counted(keys.length, "key")}: ${locales.join(", ")})`,
+    )
+    .join(", ");
+
 const unreadCount = ({ unread }: KeyUsageReport) =>
   unread.length > 0 && counted(unread.length, "unread file");
 
@@ -492,7 +505,9 @@ function formatText(
     for (const key of entry.stale) details.push(`stale  ${locale}:${key}`);
     for (const f of entry.params) {
       details.push(
-        `params  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}`,
+        `params  ${locale}:${f.key}  source ${list(f.source)}  target ${list(f.target)}${
+          f.conflicts ? `  another locale uses it differently: ${list(f.conflicts)}` : ""
+        }`,
       );
     }
     for (const f of entry.plural) {
@@ -523,6 +538,10 @@ function formatText(
     details.push(...nameLines(locale, entry));
     for (const key of entry.identical) details.push(`identical  ${locale}:${key}`);
   }
+
+  // The words of `comvi typegen`: it is the same list.
+  if (report.translationParams.length > 0)
+    lines.push(`Params typed from translations: ${translationParams(report.translationParams)}`);
 
   if (usage) {
     const found = [

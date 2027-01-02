@@ -5,8 +5,11 @@
 "@comvi/nuxt": patch
 ---
 
-A param that only a translation has, a plain `{x}` or a `select`, `plural` or `selectordinal`, is now a required param of the key. With `Your files` in English and `{formality, select, formal {Ihre} other {Deine}} Dateien` in German, the generated types ask `t()` for `formality`; before, they refused it and typegen printed a warning for each key. The same goes for a plain `{count}` in the source that a translation writes as a plural: it is typed as a number; written as a select, it takes a string. A param no language has is a type error, as before. When the types come from local catalogs, one line names these params and their locales. `comvi check` no longer reports them as `params` or `select` errors, unless no one value fits every language: a select in one and a plural or a tag in another.
+Every param that any language uses is now required in the generated types. With `Your files` in English and `{formality, select, formal {Ihre} other {Deine}} Dateien` in German, `t()` asks for `formality`; before, the types refused it. **After you regenerate the types, a `t()` call that leaves such a param out is a type error: pass the value.**
 
-After you regenerate, a `t()` call that leaves such a param out is a type error: pass the value. A translation that has `{nmae}` where the source has `{name}` is still a warning, and an error in `comvi check`: `{nmae}` does not reach the types. A misspelt param the source does not have at all is typed, and shows in the line that names these params.
+- A plain `{count}` in the source that a translation writes as a plural takes a number; written as a select, a string.
+- A misspelt param counts too: with `{nmae}` in German where the source has `{name}`, `t()` asks for both until the translation is fixed. `comvi check` fails on the missing `{name}`, so run it before the type check.
+- `comvi typegen` from local catalogs and `comvi check` list these params on one line: `Params typed from translations: formality (126 keys: de, fr)`. The JSON report of `comvi check` has them under `translationParams`. They are not findings and do not change the exit code.
+- A name that is a select in one language and a plural in another, or a param in one and a tag in another, is an error in `comvi check`: no one value fits both.
 
-`comvi check` also warns about a tag that only a translation has (`addedTag`): with `Or` in English and `Oder <link>weiter</link>` in German, the app shows `Oder weiter` without the link unless the code renders it. Before, the check passed without a word. `--strict` fails on it, as on every warning.
+`comvi check` also warns about a tag that only a translation has (`addedTag`). With `Or` in English and `Oder <link>weiter</link>` in German, the app shows `Oder weiter` without the link unless the code renders it.

@@ -10,8 +10,9 @@
  *   (`formality` in German, which English does not have). Several translations' params of one
  *   name merge as below. Any other difference from the source is a warning;
  * - a key with no source message takes the union of the other locales, in code-point
- *   order: a choice kind wins over a plain `{x}`; between a select and a number kind
- *   the first locale's wins (a warning); select options merge, `other` only if all have it;
+ *   order: a choice kind wins over a plain `{x}`; a select in one and a number kind in
+ *   another is typed as a plain `{x}` (a warning: no one value fits both); select options
+ *   merge, `other` only if all have it;
  * - every locale's own syntax error and diagnostics are passed on as warnings.
  */
 import { reservedReason } from "./emit";
@@ -30,7 +31,7 @@ export interface TranslationParam {
   namespace: string;
   key: string;
   param: string;
-  /** The locales the type comes from, in code-point order. */
+  /** The locales that ask for it, in code-point order. */
   locales: string[];
 }
 
@@ -46,61 +47,67 @@ const ownProblems = (m: ReadMessage): string[] => [
   ...m.diagnostics,
 ];
 
-/** What a caller passes for a choice: `plural` and `selectordinal` both take a number. */
-export const choiceValue = (kind: string) => (kind === "select" ? "string" : "number");
+/** What decides the value a caller passes: `plural` and `selectordinal` both take a number. */
+export const choiceValue = (kind: string) =>
+  kind === "plural" || kind === "selectordinal" ? "number" : kind;
 
 /**
  * The params of `target` that the key takes from it although the source message does not
  * decide them so: one the source does not have, or a choice it has as a plain `{x}`. Not when
  *
  * - either message does not compile: what it asks for is unknown;
- * - the target lacks a param of the same kind that the source has, or any param where its own
- *   is a plain `{x}`: a renamed or misspelt one (`{nmae}` for `{name}`), not one more;
- * - the name is reserved, or is a tag of the source: a translation must not stop generation.
+ * - the name is reserved, or is a tag of either: a translation must not stop generation.
  *
- * `comvi check` accepts these differences, unless the translations disagree on the kind (a
- * warning here).
+ * No guess is made about what a translator meant: a misspelt `{nmae}` is a param too, since the
+ * message asks for it until it is fixed. `comvi check` reports the `{name}` it replaced, and a
+ * kind the translations disagree on (a warning here).
  */
 export function translationParams(source: ReadMessage, target: ReadMessage): ReadParam[] {
   if (source.error !== undefined || target.error !== undefined) return [];
   const sourceKinds = new Map(source.params.map((p) => [p.name, p.kind]));
-  const targetNames = new Set(target.params.map((p) => p.name));
-  const lost = new Set(source.params.filter((p) => !targetNames.has(p.name)).map((p) => p.kind));
   return target.params.filter((p) => {
-    if (source.tags.includes(p.name) || reservedReason(p.name)) return false;
+    if (source.tags.includes(p.name) || target.tags.includes(p.name)) return false;
+    if (reservedReason(p.name)) return false;
     const kind = sourceKinds.get(p.name);
-    if (kind !== undefined) return kind === "string" && p.kind !== "string";
-    return p.kind === "string" ? lost.size === 0 : !lost.has(p.kind);
+    return kind === undefined || (kind === "string" && p.kind !== "string");
   });
 }
 
 interface Taken {
   param: ReadParam;
-  /** The locales that write it so, in code-point order. */
+  /** The locales that ask for it, in code-point order. */
   locales: string[];
+  /** The locale the kind comes from. */
+  from: string;
+  /** Two locales ask for values no one value can be. */
+  conflict?: boolean;
 }
 
 /**
- * Adds one locale's `p` to the params taken so far: a choice wins over a plain `{x}`, select
- * options merge, and between two kinds the first locale's stays. Returns a conflict: a select
- * and a number kind, which no one value fits.
+ * Adds one locale's `p` to the params taken so far: a choice wins over a plain `{x}` and select
+ * options merge. A select and a number kind are a conflict, returned once: the param is then
+ * typed as a plain `{x}`, whichever locale comes first.
  */
 function take(taken: Map<string, Taken>, p: ReadParam, locale: string): string | undefined {
   const had = taken.get(p.name);
-  if (!had || (had.param.kind === "string" && p.kind !== "string")) {
-    taken.set(p.name, { param: clone(p), locales: [locale] });
-  } else if (had.param.kind === p.kind) {
-    had.locales.push(locale);
-    if (p.kind === "select") {
-      const options = (had.param.options ??= []);
-      for (const o of p.options ?? []) if (!options.includes(o)) options.push(o);
-      had.param.other = had.param.other === true && p.other === true;
-    }
-  } else if (p.kind !== "string" && choiceValue(p.kind) === choiceValue(had.param.kind)) {
-    had.locales.push(locale);
-  } else if (p.kind !== "string") {
-    const kept = had.param.kind;
-    return `{${p.name}} is ${p.kind} here but ${kept} in ${had.locales[0]}; kept ${kept}`;
+  if (!had) {
+    taken.set(p.name, { param: clone(p), locales: [locale], from: locale });
+    return undefined;
+  }
+  had.locales.push(locale);
+  if (had.conflict || p.kind === "string") return undefined;
+  const { kind } = had.param;
+  if (kind === "string") {
+    had.param = clone(p);
+    had.from = locale;
+  } else if (choiceValue(kind) !== choiceValue(p.kind)) {
+    had.param = { name: p.name, kind: "string" };
+    had.conflict = true;
+    return `{${p.name}} is ${p.kind} here but ${kind} in ${had.from}: no one value fits both`;
+  } else if (p.kind === "select") {
+    const options = (had.param.options ??= []);
+    for (const o of p.options ?? []) if (!options.includes(o)) options.push(o);
+    had.param.other = had.param.other === true && p.other === true;
   }
   return undefined;
 }
@@ -122,7 +129,12 @@ function compareWithSource(
     if (accepted.includes(p)) continue;
     const expected = sourceParams.get(p.name);
     if (!expected) {
-      problems.push(`{${p.name}} is not in the source message`);
+      const why = reservedReason(p.name)
+        ? "the name is reserved"
+        : source.error !== undefined || target.error !== undefined
+          ? "a message does not compile"
+          : "a message of the key uses the name as a tag";
+      problems.push(`{${p.name}} is not in the source message and not typed: ${why}`);
       continue;
     }
     if (expected.kind !== p.kind) {
@@ -208,6 +220,8 @@ export function buildWireKey(
   return {
     entry: toWireKey([...params.values()], source.tags),
     warnings,
-    fromTranslations: [...taken].map(([param, { locales }]) => ({ ...where, param, locales })),
+    fromTranslations: [...taken]
+      .filter(([, { conflict }]) => !conflict)
+      .map(([param, { locales }]) => ({ ...where, param, locales })),
   };
 }

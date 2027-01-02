@@ -110,6 +110,7 @@ describe("comvi check --unused", () => {
         "fileTemplate",
         "keys",
         "locales",
+        "translationParams",
         "summary",
         "errors",
         "warnings",

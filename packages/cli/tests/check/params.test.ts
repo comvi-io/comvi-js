@@ -21,6 +21,35 @@ describe("check rule: params", () => {
     const report = check({ a: "Hi", b: "{x}" }, { a: "Hallo {name}", b: "{x} {name}" });
 
     expect([report.errors, report.warnings]).toEqual([0, 0]);
+    expect(check({ a: "Hi" }, { a: "{name}" }, { strict: true }).ok).toBe(true);
+  });
+
+  it("lists every param the types take from a target, by name and not as a finding", () => {
+    const report = run(
+      "Hi {name} {count}",
+      "{g, select, other {x}} {nmae} {count, plural, other {#}}",
+      "{g, select, other {x}} {name} {count}",
+    );
+    expect(report.translationParams).toEqual([
+      { param: "count", locales: ["de"], keys: ["k"] },
+      { param: "g", locales: ["de", "fr"], keys: ["k"] },
+      { param: "nmae", locales: ["de"], keys: ["k"] },
+    ]);
+    expect(report.errors).toBe(1);
+    expect(run("{x}", "{x}", "{x}").translationParams).toEqual([]);
+  });
+
+  it("reports a select with a name the types cannot take once, as a params finding", () => {
+    const report = check(
+      { a: "<link>x</link>" },
+      { a: "<link>x</link> {link, select, other {y}}" },
+    );
+    expect([report.summary.params, report.summary.select]).toEqual([1, 0]);
+  });
+
+  it("does not list a param the types cannot take: it is a finding", () => {
+    expect(run("Files", "{link}", "<link>x</link>").translationParams).toEqual([]);
+    expect(run("Files", "{locale}", "x").translationParams).toEqual([]);
   });
 
   it.each([
@@ -69,6 +98,8 @@ describe("check rule: params", () => {
 
   it("reports a plain param whose name another target uses as a tag", () => {
     expect(run("Files", "{link}", "<link>x</link>").locales.de.params).toHaveLength(1);
+    const overPlain = run("{link}", "{link, plural, one {#} other {#}}", "{link} <link>x</link>");
+    expect(overPlain.locales.de.params).toHaveLength(1);
   });
 
   it("passes a plural in one target and a selectordinal in another: both take a number", () => {
@@ -81,12 +112,31 @@ describe("check rule: params", () => {
     const plural = "{n, plural, one {#} other {#}}";
     const select = "{n, select, a {x} other {y}}";
     const added = run("Files", plural, select);
-    expect(added.locales.de.params).toEqual([{ key: "k", source: [], target: ["n"] }]);
-    expect(added.locales.fr.params).toEqual([{ key: "k", source: [], target: ["n"] }]);
-    // Over a plain {n} the select is the difference, whichever locale comes first.
-    expect(run("{n}", plural, select).locales.fr.select).toHaveLength(1);
-    expect(run("{n}", select, plural).locales.de.select).toHaveLength(1);
+    const finding = { key: "k", source: [] as string[], target: ["n"], conflicts: ["n"] };
+    expect(added.locales.de.params).toEqual([finding]);
+    expect(added.locales.fr.params).toEqual([finding]);
+    expect([added.errors, added.translationParams]).toEqual([2, []]);
+    // Over a plain {n} too, whichever locale comes first.
+    for (const report of [run("{n}", plural, select), run("{n}", select, plural)]) {
+      expect(report.locales.de.params).toEqual([{ ...finding, source: ["n"] }]);
+      expect(report.locales.fr.params).toEqual([{ ...finding, source: ["n"] }]);
+      expect(report.errors).toBe(2);
+    }
     expect(run("Files", select, select).errors).toBe(0);
+  });
+
+  it("passes the plain param of a target where two others disagree: either value fits it", () => {
+    const messages = {
+      en: "Files",
+      de: "{n, select, other {y}}",
+      fr: "{n, plural, one {#} other {#}}",
+      pl: "{n}",
+    };
+    const translations = Object.fromEntries(
+      Object.entries(messages).map(([locale, k]) => [locale, { default: { k } }]),
+    );
+    const report = check({}, {}, { translations, targets: ["de", "fr", "pl"] });
+    expect([report.locales.pl.params, report.errors]).toEqual([[], 2]);
   });
 
   it.each([
@@ -95,6 +145,7 @@ describe("check rule: params", () => {
   ])("reports one target using a name as both kinds: %s", (target) => {
     expect(check({ a: "Hi" }, { a: target }).summary.select).toBe(1);
     expect(check({ a: "{n}" }, { a: target }).summary.select).toBe(1);
+    expect(check({ a: "Hi" }, { a: target }).translationParams).toEqual([]);
   });
 
   it("reports a misspelt param beside an accepted select, and a renamed select", () => {

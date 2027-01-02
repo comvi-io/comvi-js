@@ -22,7 +22,7 @@ import path from "node:path";
 import { resolveAugmentationTarget } from "../augment";
 import type { SchemaWarning, TranslationParam } from "./build";
 import { emitCatalogs, selectsWithoutOptions } from "./emit";
-import { CatalogFileError, LocalSource, stampOf } from "./local";
+import { CatalogFileError, DEFAULT_NAMESPACE, LocalSource, stampOf } from "./local";
 import { PlatformError, PlatformSource, type PlatformSourceOptions } from "./platform";
 import { byCodeUnit, parseWireSchema, type WireSchema } from "./wire";
 
@@ -117,7 +117,7 @@ function describeTranslationParams(found: readonly TranslationParam[]): string {
       const locales = [...new Set(uses.flatMap((u) => u.locales))].sort(byCodeUnit).join(", ");
       const where =
         uses.length === 1
-          ? `${uses[0].namespace} ${JSON.stringify(uses[0].key)}`
+          ? (uses[0].namespace === DEFAULT_NAMESPACE ? "" : `${uses[0].namespace}:`) + uses[0].key
           : `${uses.length} keys`;
       return `${name} (${where}: ${locales})`;
     });

@@ -87,7 +87,7 @@ describe("generate()", () => {
     expect(m.list).toEqual([
       {
         level: "info",
-        text: 'Params typed from translations: formality (2 keys: de, fr), count (default "c": de)',
+        text: "Params typed from translations: formality (2 keys: de, fr), count (c: de)",
       },
     ]);
   });
@@ -467,8 +467,8 @@ describe("watch()", { timeout: 60_000 }, () => {
     await save("{g, select, other {y}}");
     await save("{h, select, other {y}}");
     expect(m.list.map((x) => x.text).filter((text) => text.startsWith("Params typed"))).toEqual([
-      'Params typed from translations: g (default "a": de)',
-      'Params typed from translations: h (default "a": de)',
+      "Params typed from translations: g (a: de)",
+      "Params typed from translations: h (a: de)",
     ]);
   });
 

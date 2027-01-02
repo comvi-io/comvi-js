@@ -71,8 +71,14 @@ describe("buildWireKey", () => {
       });
       const plural = "{n, plural, other {#}}";
       const typed = { params: { n: { kind: "plural" } }, warnings: [] };
-      expect(build({ en: "Files", de: "{n}", fr: plural })).toEqual({ ...typed, added: ["n: fr"] });
-      expect(build({ en: "Files", de: plural, fr: "{n}" })).toEqual({ ...typed, added: ["n: de"] });
+      expect(build({ en: "Files", de: "{n}", fr: plural })).toEqual({
+        ...typed,
+        added: ["n: de fr"],
+      });
+      expect(build({ en: "Files", de: plural, fr: "{n}" })).toEqual({
+        ...typed,
+        added: ["n: de fr"],
+      });
     });
 
     it.each(["plural", "selectordinal"])("%s counts as one too", (kind) => {
@@ -104,6 +110,16 @@ describe("buildWireKey", () => {
       });
     });
 
+    it.each([
+      ["{name}", "{nmae}", "name", "nmae"],
+      ["{count}", "{cuont, plural, other {#}}", "count", "cuont"],
+      ["{g, select, other {x}}", "{gendr, select, other {x}}", "g", "gendr"],
+    ])("is one whatever the translation leaves out: %s, %s", (en, de, source, added) => {
+      const built = build({ en, de });
+      expect(Object.keys(built.params!)).toEqual([source, added]);
+      expect(built.warnings).toEqual([`de {${source}} is missing here`]);
+    });
+
     it("takes every choice of a translation, a nested one included", () => {
       expect(build({ en: "Files", de: "{n, plural, other {# {g, select, other {x}}}}" })).toEqual({
         params: { n: { kind: "plural" }, g: { kind: "select", options: [], other: true } },
@@ -122,28 +138,31 @@ describe("buildWireKey", () => {
       const select = "{link, select, other {x}}";
       expect(build({ en: "Files", de: select, nl: "<link>x</link>" })).toEqual({
         params: undefined,
-        warnings: ["de {link} is not in the source message", "nl tags not in the source: <link>"],
+        warnings: [
+          "de {link} is not in the source message and not typed: a message of the key uses the name as a tag",
+          "nl tags not in the source: <link>",
+        ],
         added: [],
       });
       expect(build({ en: "Files", de: `<link>${select}</link>` }).params).toBeUndefined();
     });
 
-    it("keeps the first locale's kind when two translations differ", () => {
-      expect(
-        build({ fr: "{n, select, other {x}}", en: "Files", de: "{n, plural, other {#}}" }),
-      ).toEqual({
-        params: { n: { kind: "plural" } },
-        warnings: ["fr {n} is select here but plural in de; kept plural"],
-        added: ["n: de"],
+    it("takes no side when two translations differ: the types are the same in either order", () => {
+      const plural = "{n, plural, other {#}}";
+      const select = "{n, select, other {x}}";
+      const params = { n: { kind: "string" } };
+      expect(build({ en: "Files", de: plural, fr: select, pl: plural })).toEqual({
+        params,
+        warnings: ["fr {n} is select here but plural in de: no one value fits both"],
+        added: [],
       });
+      expect(build({ en: "Files", de: select, fr: plural }).params).toEqual(params);
+      expect(build({ de: select, fr: plural }).params).toEqual(params);
     });
 
     it.each([
-      ["a misspelt param", "Hi {name}", "Hallo {nmae}"],
-      ["a misspelt plural written plain", "{count, plural, other {#}}", "{cuont}"],
       ["a reserved plain name", "Hi", "{locale}"],
       ["a plain name of a source tag", "<link>x</link>", "{link}"],
-      ["a rename", "{g, select, other {x}}", "{gendr, select, other {x}}"],
       ["a reserved name", "Hi", "{locale, select, other {x}}"],
       ["the name of a source tag", "<link>x</link>", "{link, select, other {x}}"],
       ["a translation that does not compile", "Hi", "{g, select, other {x}} {"],
@@ -151,7 +170,9 @@ describe("buildWireKey", () => {
     ])("stays a warning, untyped: %s", (_, en, de) => {
       const built = build({ en, de });
       expect(built.params).toEqual(build({ en }).params);
-      expect(built.warnings.join("\n")).toMatch(/^de \{\w+\} is not in the source message$/m);
+      expect(built.warnings.join("\n")).toMatch(
+        /^de \{\w+\} is not in the source message and not typed: /m,
+      );
       expect(built.added).toEqual([]);
     });
   });
@@ -168,7 +189,7 @@ describe("buildWireKey", () => {
     expect(entry).toEqual({
       params: {
         x: { kind: "select", options: ["q"], other: true },
-        n: { kind: "plural" },
+        n: { kind: "string" },
         g: { kind: "select", options: ["a", "b", "c"], other: false },
       },
       tags: ["b", "i"],
@@ -177,7 +198,7 @@ describe("buildWireKey", () => {
       "- no en (source) message; types come from the other locales",
       "fr syntax error: `{g, select, …}` needs an `other` branch",
       'fr {g, select} has no "other" branch',
-      "fr {n} is select here but plural in de; kept plural",
+      "fr {n} is select here but plural in de: no one value fits both",
     ]);
   });
 

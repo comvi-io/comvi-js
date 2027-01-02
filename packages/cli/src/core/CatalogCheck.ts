@@ -36,6 +36,11 @@ export interface CatalogCheckParamsFinding {
   key: string;
   source: string[];
   target: string[];
+  /**
+   * The target's params another checked locale uses differently, so no one value is typed for
+   * both: a select here and a plural there, or a tag there. Left out when there are none.
+   */
+  conflicts?: string[];
 }
 
 export interface CatalogCheckPluralFinding {
@@ -136,10 +141,10 @@ export interface CatalogCheckLocaleReport {
   /** Warning: a target key the source does not have. */
   stale: string[];
   /**
-   * Error: the parameter names differ. A param only the target has is no difference: the
-   * generated types ask the caller for it (`translationParams` of `@comvi/typegen`). It is one
-   * when the target lacks a param of the source instead (a renamed one), or when no one value
-   * fits every checked target: a select in one and a plural or a tag in another.
+   * Error: the target lacks a param of the source, or has one the types cannot take. A param
+   * only the target has is no error: the generated types ask the caller for it
+   * (`translationParams` of `@comvi/typegen`) and `report.translationParams` lists it. It is one when
+   * another checked target uses the name differently ({@link CatalogCheckParamsFinding.conflicts}).
    */
   params: CatalogCheckParamsFinding[];
   plural: CatalogCheckPluralFinding[];
@@ -193,11 +198,27 @@ export interface CatalogCheckSummary {
   identical: number;
 }
 
+/** A param the generated types take from translations: a fact to read, not a finding. */
+export interface CatalogCheckTranslationParam {
+  param: string;
+  /** The locales that ask for it, sorted. */
+  locales: string[];
+  /** The keys, sorted. */
+  keys: string[];
+}
+
 export interface CatalogCheckReport {
   source: CatalogCheckSourceReport;
   /** Source keys across the compared namespaces. */
   keys: number;
   locales: Record<string, CatalogCheckLocaleReport>;
+  /**
+   * Every param the types take from translations, by name: one the source does not have, or a
+   * select or plural the source writes as a plain `{x}`. Not counted and never fails the run: it
+   * may be meant (`formality`) or a typo, and only a person can tell. One that cannot be typed
+   * is a finding instead.
+   */
+  translationParams: CatalogCheckTranslationParam[];
   summary: CatalogCheckSummary;
   errors: number;
   warnings: number;
@@ -429,10 +450,10 @@ export class CatalogCheck {
     // only translations have is accepted depends on every target that has it.
     const shapes = new Map<string, Map<string, Shape>>();
     /**
-     * Such a param → what it takes, or `"mixed"` when one value cannot fit every target: they
-     * disagree on it, or one of them uses the name as a tag.
+     * Such a param → how the targets use the name: as what kinds of choice, or as a tag.
      */
-    const addedValues = new Map<string, string>();
+    const uses = new Map<string, Set<string>>();
+    const addUse = (id: string, use: string) => uses.set(id, (uses.get(id) ?? new Set()).add(use));
     for (const target of targets)
       for (const namespace of namespaces) {
         const messages = translations[target]?.[namespace] ?? {};
@@ -445,18 +466,15 @@ export class CatalogCheck {
           const sourceShape = sourceShapes.get(`${namespace}\u0000${key}`);
           if (!sourceShape) continue;
           if (!shape.broken)
-            for (const tag of shape.tags)
-              addedValues.set(`${namespace}\u0000${key}\u0000${tag}`, "mixed");
-          for (const { name, kind } of translationParams(sourceShape.read, shape.read)) {
-            // Any value fits a plain `{x}`.
-            if (kind === "string") continue;
-            const id = `${namespace}\u0000${key}\u0000${name}`;
-            const value = choiceValue(kind);
-            addedValues.set(id, (addedValues.get(id) ?? value) === value ? value : "mixed");
-          }
+            for (const tag of shape.tags) addUse(`${namespace}\u0000${key}\u0000${tag}`, "tag");
+          // Any value fits a plain `{x}`.
+          for (const { name, kind } of translationParams(sourceShape.read, shape.read))
+            if (kind !== "string")
+              addUse(`${namespace}\u0000${key}\u0000${name}`, choiceValue(kind));
         }
       }
 
+    const fromTranslations = new Map<string, { locales: Set<string>; keys: Set<string> }>();
     // Null prototype: a locale file named `__proto__.json` is an entry.
     const locales = emptyDictionary<CatalogCheckLocaleReport>();
     for (const target of targets) {
@@ -505,7 +523,16 @@ export class CatalogCheck {
           compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
             only,
-            mixed: (name) => addedValues.get(`${namespace}\u0000${key}\u0000${name}`) === "mixed",
+            conflict: ({ name, kind }) => {
+              const used = uses.get(`${namespace}\u0000${key}\u0000${name}`);
+              return !!used && (used.has("tag") || (kind !== "string" && used.size > 1));
+            },
+            typed: (name) => {
+              const found = fromTranslations.get(name) ?? { locales: new Set(), keys: new Set() };
+              fromTranslations.set(name, found);
+              found.locales.add(target);
+              found.keys.add(id);
+            },
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -551,6 +578,11 @@ export class CatalogCheck {
       source: sourceReport,
       keys,
       locales,
+      translationParams: sorted(fromTranslations.keys()).map((param) => ({
+        param,
+        locales: sorted(fromTranslations.get(param)!.locales),
+        keys: sorted(fromTranslations.get(param)!.keys),
+      })),
       summary,
       errors,
       warnings,
@@ -606,8 +638,10 @@ function compareMessages(
   context: {
     pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
     only: typeof selectsOnly;
-    /** One value of this param cannot fit every target. */
-    mixed: (name: string) => boolean;
+    /** Another target uses the name differently ({@link CatalogCheckParamsFinding.conflicts}). */
+    conflict: (param: ReadMessage["params"][number]) => boolean;
+    /** Called with each param the types take from this target. */
+    typed: (name: string) => void;
   },
 ): void {
   if (target.unsupported !== undefined) {
@@ -651,23 +685,32 @@ function compareMessages(
 
   const sourceParams = sorted(source.params);
   const targetParams = sorted(target.params);
-  const accepted = new Set(
-    translationParams(source.read, target.read)
-      .map((p) => p.name)
-      .filter((name) => !context.mixed(name)),
+  const typed = translationParams(source.read, target.read);
+  const fromTarget = typed.map((p) => p.name);
+  const conflicts = sorted(typed.filter(context.conflict).map((p) => p.name));
+  const missing = sourceParams.some((name) => !targetParams.includes(name));
+  const refused = targetParams.some(
+    (name) => !sourceParams.includes(name) && !fromTarget.includes(name),
   );
-  if (
-    !sameSet(
-      sourceParams,
-      targetParams.filter((name) => source.params.includes(name) || !accepted.has(name)),
-    )
-  ) {
-    report.params.push({ key, source: sourceParams, target: targetParams });
+  if (missing || refused || conflicts.length > 0) {
+    report.params.push({
+      key,
+      source: sourceParams,
+      target: targetParams,
+      ...(conflicts.length > 0 ? { conflicts } : {}),
+    });
   }
 
+  // A name the target itself uses as a select and as a plural is no one value either.
+  const both = (name: string) =>
+    name in target.selects && target.plurals.some((p) => p.argument === name);
+  for (const name of fromTarget) if (!conflicts.includes(name) && !both(name)) context.typed(name);
+
   for (const argument of sorted([...Object.keys(source.selects), ...Object.keys(target.selects)])) {
-    // Not a name the target itself uses as a select and as a plural.
-    if (accepted.has(argument) && !target.plurals.some((p) => p.argument === argument)) continue;
+    // The source has no such select to compare with: the types take the target's, or the
+    // params rule has refused the name.
+    const added = fromTarget.includes(argument) || !source.params.includes(argument);
+    if (added && !both(argument)) continue;
     const sourceSelectors = sorted(source.selects[argument] ?? []);
     const targetSelectors = sorted(target.selects[argument] ?? []);
     if (!sameSet(sourceSelectors, targetSelectors)) {
