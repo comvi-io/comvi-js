@@ -32,6 +32,75 @@ describe("buildWireKey", () => {
     ]);
   });
 
+  describe("a choice only a translation writes", () => {
+    const build = (messages: Record<string, string>) => {
+      const { entry, warnings, fromTranslations } = buildWireKey(read(messages), "en", where);
+      return {
+        params: entry.params,
+        warnings: warnings.map((w) => `${w.locale} ${w.message}`),
+        added: fromTranslations.map((f) => `${f.param}: ${f.locales.join(" ")}`),
+      };
+    };
+
+    it("is a param of the key, its options merged over the translations, with no warning", () => {
+      expect(
+        build({
+          en: "Your files, {name}",
+          de: "{formality, select, formal {Ihre} other {Deine}} Dateien, {name}",
+          fr: "{formality, select, formal {Vos} informal {Tes} other {Vos}} fichiers, {name}",
+          pl: "Pliki, {name}",
+        }),
+      ).toEqual({
+        params: {
+          name: { kind: "string" },
+          formality: { kind: "select", options: ["formal", "informal"], other: true },
+        },
+        warnings: [],
+        added: ["formality: de fr"],
+      });
+    });
+
+    it.each(["plural", "selectordinal"])("%s counts as one too", (kind) => {
+      expect(build({ en: "Files", de: `{n, ${kind}, other {#}}` })).toEqual({
+        params: { n: { kind } },
+        warnings: [],
+        added: ["n: de"],
+      });
+    });
+
+    it("replaces the source's plain {x}, also where another param is missing", () => {
+      expect(build({ en: "{n} {x}", de: "{n, plural, other {#}}", fr: "{n} {x}" })).toEqual({
+        params: { n: { kind: "plural" }, x: { kind: "string" } },
+        warnings: ["de {x} is missing here"],
+        added: ["n: de"],
+      });
+    });
+
+    it("keeps the first locale's kind when two translations differ", () => {
+      expect(
+        build({ en: "Files", de: "{n, plural, other {#}}", fr: "{n, select, other {x}}" }),
+      ).toEqual({
+        params: { n: { kind: "plural" } },
+        warnings: ["fr {n} is select here but plural in de; kept plural"],
+        added: ["n: de"],
+      });
+    });
+
+    it.each([
+      ["a plain param", "Hi", "{nmae}"],
+      ["a rename", "{g, select, other {x}}", "{gendr, select, other {x}}"],
+      ["a reserved name", "Hi", "{locale, select, other {x}}"],
+      ["the name of a source tag", "<link>x</link>", "{link, select, other {x}}"],
+      ["a translation that does not compile", "Hi", "{g, select, other {x}} {"],
+      ["a source that does not compile", "Hi {", "{g, select, other {x}}"],
+    ])("stays a warning, untyped: %s", (_, en, de) => {
+      const built = build({ en, de });
+      expect(built.params).toEqual(build({ en }).params);
+      expect(built.warnings.join("\n")).toMatch(/^de \{\w+\} is not in the source message$/m);
+      expect(built.added).toEqual([]);
+    });
+  });
+
   it("without a source message: the union of the others, choice kinds win, conflicts noted", () => {
     const { entry, warnings } = buildWireKey(
       read({
@@ -58,6 +127,10 @@ describe("buildWireKey", () => {
   });
 
   it("a key with no message in any locale has an empty entry", () => {
-    expect(buildWireKey({}, "en", where)).toEqual({ entry: {}, warnings: [] });
+    expect(buildWireKey({}, "en", where)).toEqual({
+      entry: {},
+      warnings: [],
+      fromTranslations: [],
+    });
   });
 });

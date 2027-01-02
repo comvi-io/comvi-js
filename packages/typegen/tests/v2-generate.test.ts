@@ -66,6 +66,32 @@ describe("generate()", () => {
     expect(r.content).toContain('      "terms": { "link": Tag };');
   });
 
+  it("types a select only translations have, and says in one line where such params come from", async () => {
+    const select = "{formality, select, formal {a} other {b}}";
+    const root = app({
+      "en.json": { a: "A", b: "B", c: "C {count}" },
+      "de.json": { a: select, b: select, c: "{count, plural, other {#}}" },
+      "fr.json": { a: select, b: "B", c: "{count}" },
+    });
+    const m = messages();
+    const r = await generate({
+      from: "locales",
+      out: "comvi.d.ts",
+      root,
+      sourceLocale: "en",
+      onMessage: m.onMessage,
+    });
+    expect(r.warnings).toEqual([]);
+    expect(r.content).toContain('      "a": { "formality": "formal" | (string & {}) };');
+    expect(r.content).toContain('      "c": { "count": number };');
+    expect(m.list).toEqual([
+      {
+        level: "info",
+        text: 'Params typed from translations: formality (2 keys: de, fr), count (default "c": de)',
+      },
+    ]);
+  });
+
   it("does not rewrite an unchanged file, and leaves no temporary file behind", async () => {
     const root = app(CATALOGS);
     await generate({ from: "locales", out: "comvi.d.ts", root, sourceLocale: "en" });

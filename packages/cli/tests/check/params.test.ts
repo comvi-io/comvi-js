@@ -23,6 +23,59 @@ describe("check rule: params", () => {
     expect(report.locales.de.params).toEqual([{ key: "a", source: [], target: ["name"] }]);
   });
 
+  it.each([
+    ["select", "{formality, select, formal {Ihre} other {Deine}} {name}"],
+    ["plural", "{n, plural, one {#} other {#}} {name}"],
+  ])("passes a %s only the target has: the types ask for it", (_, target) => {
+    const report = check({ a: "Yours, {name}" }, { a: target });
+
+    expect(report.errors).toBe(0);
+    expect(report.warnings).toBe(0);
+  });
+
+  it("reports a choice the targets write as different kinds, in each of them", () => {
+    const plural = "{n, plural, one {#} other {#}}";
+    const select = "{n, select, a {x} other {y}}";
+    const run = (en: string, de: string, fr: string) =>
+      check(
+        {},
+        {},
+        {
+          translations: {
+            en: { default: { k: en } },
+            de: { default: { k: de } },
+            fr: { default: { k: fr } },
+          },
+          targets: ["de", "fr"],
+        },
+      );
+
+    const added = run("Files", plural, select);
+    expect(added.locales.de.params).toEqual([{ key: "k", source: [], target: ["n"] }]);
+    expect(added.locales.fr.params).toEqual([{ key: "k", source: [], target: ["n"] }]);
+    // Over a plain {n} the select is the difference, whichever locale comes first.
+    expect(run("{n}", plural, select).locales.fr.select).toHaveLength(1);
+    expect(run("{n}", select, plural).locales.de.select).toHaveLength(1);
+    expect(run("Files", select, select).errors).toBe(0);
+  });
+
+  it.each([
+    "{n, plural, one {#} other {#}} {n, select, a {x} other {y}}",
+    "{n, select, a {x} other {y}} {n, plural, one {#} other {#}}",
+  ])("reports one target using a name as both kinds: %s", (target) => {
+    expect(check({ a: "Hi" }, { a: target }).summary.select).toBe(1);
+    expect(check({ a: "{n}" }, { a: target }).summary.select).toBe(1);
+  });
+
+  it("reports a plain param beside an accepted select, and a renamed select", () => {
+    const beside = check({ a: "Hi" }, { a: "{g, select, other {x}} {nmae}" });
+    expect(beside.locales.de.params).toEqual([{ key: "a", source: [], target: ["g", "nmae"] }]);
+    expect(beside.locales.de.select).toEqual([]);
+
+    const renamed = check({ a: "{g, select, other {x}}" }, { a: "{h, select, other {x}}" });
+    expect(renamed.locales.de.params).toEqual([{ key: "a", source: ["g"], target: ["h"] }]);
+  });
+
   it("passes the same names in another order and repeated", () => {
     const report = check(
       { a: "{x} {y}", b: "{n, plural, one {#} other {#}} {who}" },

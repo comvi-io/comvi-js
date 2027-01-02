@@ -3,13 +3,18 @@
  * (`buildWireKeyV2`, `platform/apps/api/src/modules/translations/typegen/schema-v2.ts`),
  * so a local directory and the platform route agree byte for byte:
  *
- * - the source locale's message is authoritative for params, kinds, select options,
- *   `other` and tags; every other locale is only compared with it (warnings);
+ * - the source locale's message decides params, kinds, select options, `other` and tags,
+ *   except that a choice (`select`, `plural`, `selectordinal`) only a translation writes is a
+ *   param of the key too ({@link translationParams}): the caller has to pass the value that
+ *   locale chooses by (`formality` in German, which English does not have). Several
+ *   translations' choices of one name merge as below. Any other difference from the source
+ *   is a warning;
  * - a key with no source message takes the union of the other locales, in code-point
  *   order: a choice kind wins over a plain `{x}`; between two different non-string kinds
  *   the first locale's wins (a warning); select options merge, `other` only if all have it;
  * - every locale's own syntax error and diagnostics are passed on as warnings.
  */
+import { reservedReason } from "./emit";
 import type { ReadMessage, ReadParam } from "./read";
 import { byCodeUnit, record, type WireKey, type WireParam } from "./wire";
 
@@ -18,6 +23,15 @@ export interface SchemaWarning {
   key: string;
   locale?: string;
   message: string;
+}
+
+/** A param whose type comes from translations, not from the source message. */
+export interface TranslationParam {
+  namespace: string;
+  key: string;
+  param: string;
+  /** The locales that write it as a choice, in code-point order. */
+  locales: string[];
 }
 
 const clone = (p: ReadParam): ReadParam => {
@@ -32,7 +46,49 @@ const ownProblems = (m: ReadMessage): string[] => [
   ...m.diagnostics,
 ];
 
-function compareWithSource(source: ReadMessage, target: ReadMessage): string[] {
+const isChoice = (p: ReadParam) =>
+  p.kind === "select" || p.kind === "plural" || p.kind === "selectordinal";
+
+/**
+ * The params of `target` that the key takes from it although the source message does not
+ * decide them so: a choice the source does not have, or has as a plain `{x}`. Not when
+ *
+ * - either message does not compile: what it asks for is unknown;
+ * - the target adds a name and lacks one of the source's: a rename or a typo, not an addition;
+ * - the name is reserved, or is a tag of the source: a translation must not stop generation.
+ *
+ * A plain `{x}` is never one of them: nothing tells it from a typo. `comvi check` accepts
+ * these differences, unless the translations disagree on the kind (a warning here).
+ */
+export function translationParams(source: ReadMessage, target: ReadMessage): ReadParam[] {
+  if (source.error !== undefined || target.error !== undefined) return [];
+  const sourceKinds = new Map(source.params.map((p) => [p.name, p.kind]));
+  const targetNames = new Set(target.params.map((p) => p.name));
+  const complete = source.params.every((p) => targetNames.has(p.name));
+  return target.params.filter((p) => {
+    if (!isChoice(p) || source.tags.includes(p.name) || reservedReason(p.name)) return false;
+    const kind = sourceKinds.get(p.name);
+    return kind === undefined ? complete : kind === "string";
+  });
+}
+
+/** Folds one more locale's `p` into `existing`, a param of the same name and kind. */
+function mergeOptions(existing: ReadParam, p: ReadParam): void {
+  if (existing.kind !== "select" || p.kind !== "select") return;
+  existing.options ??= [];
+  for (const o of p.options ?? []) if (!existing.options.includes(o)) existing.options.push(o);
+  existing.other = existing.other === true && p.other === true;
+}
+
+const kindConflict = (p: ReadParam, kept: ReadParam, from: string | undefined) =>
+  `{${p.name}} is ${p.kind} here but ${kept.kind} in ${from}; kept ${kept.kind}`;
+
+/** What differs from the source and is not in `accepted` ({@link translationParams}). */
+function compareWithSource(
+  source: ReadMessage,
+  target: ReadMessage,
+  accepted: readonly ReadParam[],
+): string[] {
   const problems: string[] = [];
   const sourceParams = new Map(source.params.map((p) => [p.name, p]));
   const targetNames = new Set(target.params.map((p) => p.name));
@@ -41,6 +97,7 @@ function compareWithSource(source: ReadMessage, target: ReadMessage): string[] {
     for (const name of sourceParams.keys())
       if (!targetNames.has(name)) problems.push(`{${name}} is missing here`);
   for (const p of target.params) {
+    if (accepted.includes(p)) continue;
     const expected = sourceParams.get(p.name);
     if (!expected) {
       problems.push(`{${p.name}} is not in the source message`);
@@ -86,7 +143,7 @@ export function buildWireKey(
   messages: Record<string, ReadMessage>,
   sourceLocale: string,
   where: { namespace: string; key: string },
-): { entry: WireKey; warnings: SchemaWarning[] } {
+): { entry: WireKey; warnings: SchemaWarning[]; fromTranslations: TranslationParam[] } {
   const warnings: SchemaWarning[] = [];
   const warn = (message: string, locale?: string) =>
     warnings.push(locale === undefined ? { ...where, message } : { ...where, locale, message });
@@ -94,7 +151,7 @@ export function buildWireKey(
   const source = Object.hasOwn(messages, sourceLocale) ? messages[sourceLocale] : undefined;
 
   if (!source) {
-    if (codes.length === 0) return { entry: {}, warnings };
+    if (codes.length === 0) return { entry: {}, warnings, fromTranslations: [] };
     warn(`no ${sourceLocale} (source) message; types come from the other locales`);
     const params = new Map<string, ReadParam>();
     const from = new Map<string, string>();
@@ -106,16 +163,8 @@ export function buildWireKey(
           params.set(p.name, clone(p));
           from.set(p.name, code);
         } else if (p.kind !== "string" && existing.kind !== p.kind) {
-          warn(
-            `{${p.name}} is ${p.kind} here but ${existing.kind} in ${from.get(p.name)}; kept ${existing.kind}`,
-            code,
-          );
-        } else if (existing.kind === "select" && p.kind === "select") {
-          existing.options ??= [];
-          for (const o of p.options ?? [])
-            if (!existing.options.includes(o)) existing.options.push(o);
-          existing.other = existing.other === true && p.other === true;
-        }
+          warn(kindConflict(p, existing, from.get(p.name)), code);
+        } else mergeOptions(existing, p);
       }
       for (const t of messages[code].tags) if (!tags.includes(t)) tags.push(t);
     }
@@ -124,13 +173,32 @@ export function buildWireKey(
     for (const code of codes)
       for (const problem of ownProblems(messages[code])) warn(problem, code);
     warnings.push(...conflicts);
-    return { entry: toWireKey([...params.values()], tags), warnings };
+    return { entry: toWireKey([...params.values()], tags), warnings, fromTranslations: [] };
   }
 
   for (const problem of ownProblems(source)) warn(problem, sourceLocale);
+  const added = new Map<string, { param: ReadParam; locales: string[] }>();
   for (const code of codes) {
     if (code === sourceLocale) continue;
-    for (const problem of compareWithSource(source, messages[code])) warn(problem, code);
+    const accepted = translationParams(source, messages[code]);
+    for (const problem of compareWithSource(source, messages[code], accepted)) warn(problem, code);
+    for (const p of accepted) {
+      const existing = added.get(p.name);
+      if (!existing) {
+        added.set(p.name, { param: clone(p), locales: [code] });
+      } else if (existing.param.kind !== p.kind) {
+        warn(kindConflict(p, existing.param, existing.locales[0]), code);
+      } else {
+        mergeOptions(existing.param, p);
+        existing.locales.push(code);
+      }
+    }
   }
-  return { entry: toWireKey(source.params, source.tags), warnings };
+  const params = new Map(source.params.map((p) => [p.name, p]));
+  for (const [name, { param }] of added) params.set(name, param);
+  return {
+    entry: toWireKey([...params.values()], source.tags),
+    warnings,
+    fromTranslations: [...added].map(([param, { locales }]) => ({ ...where, param, locales })),
+  };
 }

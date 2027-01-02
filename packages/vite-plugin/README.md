@@ -175,13 +175,13 @@ export default defineConfig({
 
 ## Options
 
-| Option         | Default                            | What it sets                                                                  |
-| -------------- | ---------------------------------- | ----------------------------------------------------------------------------- |
-| `from`         | required                           | The folder of catalogs, or a schema file such as `.comvi/schema.json`.        |
-| `sourceLocale` | the only language                  | The language the types come from. Required when the folder has more than one. |
-| `out`          | `'./src/types/i18n.d.ts'`          | Where the file is written.                                                    |
-| `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder. `en.json` at its top level is read as well.         |
-| `augment`      | from `package.json`                | The Comvi package your app imports `t()` from.                                |
+| Option         | Default                            | What it sets                                                                                                                               |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`         | required                           | The folder of catalogs, or a schema file such as `.comvi/schema.json`.                                                                     |
+| `sourceLocale` | the only language                  | The language the types come from. Required when the folder has more than one. A `select` or plural only a translation has is required too. |
+| `out`          | `'./src/types/i18n.d.ts'`          | Where the file is written.                                                                                                                 |
+| `fileTemplate` | `'{namespace}/{languageTag}.json'` | The layout of the folder. `en.json` at its top level is read as well.                                                                      |
+| `augment`      | from `package.json`                | The Comvi package your app imports `t()` from.                                                                                             |
 
 ## Read next
 

@@ -1,4 +1,4 @@
-import { readMessage, reservedReason } from "@comvi/typegen";
+import { readMessage, reservedReason, translationParams, type ReadMessage } from "@comvi/typegen";
 import { DEFAULT_NAMESPACE } from "../defaults";
 import { emptyDictionary, hasOwnKey } from "../utils/dictionary";
 import type { TranslationData } from "../types";
@@ -123,10 +123,15 @@ export interface CatalogCheckLocaleReport {
   missing: string[];
   /** Warning: a target key the source does not have. */
   stale: string[];
-  /** Error: the parameter names differ. */
+  /**
+   * Error: the parameter names differ. A choice (`select`, `plural`, `selectordinal`) only the
+   * target writes is no difference when it has every param of the source: the generated types
+   * ask the caller for it (`translationParams` of `@comvi/typegen`). It is one when the checked
+   * targets write it as different kinds.
+   */
   params: CatalogCheckParamsFinding[];
   plural: CatalogCheckPluralFinding[];
-  /** Error: the select selectors differ. */
+  /** Error: the select selectors differ; a select the types take from the target is accepted. */
   select: CatalogCheckSelectFinding[];
   /** Error: the source uses tags and the target's tag names differ. */
   tags: CatalogCheckTagsFinding[];
@@ -183,6 +188,8 @@ export interface CatalogCheckReport {
 
 /** One message as `@comvi/core` reads it, in the terms the rules compare. */
 interface Shape {
+  /** The message as the types read it. */
+  read: ReadMessage;
   params: string[];
   tags: string[];
   /** `select` argument → its selectors, merged over every use of the name. */
@@ -222,6 +229,7 @@ function shapeOf(text: string): Shape {
     }
   }
   const shape: Shape = {
+    read,
     params: read.params.map((param) => param.name),
     tags: [...read.tags].sort(),
     selects,
@@ -398,6 +406,29 @@ export class CatalogCheck {
       else errors++;
     }
 
+    // Each target message is scanned once, here, before any is compared: whether a choice
+    // only translations write is accepted depends on every target that writes it.
+    const shapes = new Map<string, Map<string, Shape>>();
+    /** Such a param → its kind, or `"mixed"` when the targets disagree: one value cannot fit both. */
+    const addedKinds = new Map<string, string>();
+    for (const target of targets)
+      for (const namespace of namespaces) {
+        const messages = translations[target]?.[namespace] ?? {};
+        const read = new Map<string, Shape>();
+        shapes.set(`${target}\u0000${namespace}`, read);
+        for (const key of Object.keys(messages).sort()) {
+          if (isBlank(messages[key])) continue;
+          const shape = shapeOf(messages[key]);
+          read.set(key, shape);
+          const sourceShape = sourceShapes.get(`${namespace}\u0000${key}`);
+          if (!sourceShape) continue;
+          for (const { name, kind } of translationParams(sourceShape.read, shape.read)) {
+            const id = `${namespace}\u0000${key}\u0000${name}`;
+            addedKinds.set(id, (addedKinds.get(id) ?? kind) === kind ? kind : "mixed");
+          }
+        }
+      }
+
     // Null prototype: a locale file named `__proto__.json` is an entry.
     const locales = emptyDictionary<CatalogCheckLocaleReport>();
     for (const target of targets) {
@@ -421,16 +452,13 @@ export class CatalogCheck {
         const sourceMessages = sourceCatalog(namespace);
         const targetMessages = translations[target]?.[namespace] ?? {};
 
-        // Each target message is scanned once, here.
-        const targetShapes = new Map<string, Shape>();
+        const targetShapes = shapes.get(`${target}\u0000${namespace}`)!;
         for (const key of Object.keys(targetMessages).sort()) {
           if (!hasOwnKey(sourceMessages, key)) report.stale.push(label(namespace, key));
           // Every message the locale has, a key the source lacks included: the names a
           // translator wrote are judged where they were written.
-          if (isBlank(targetMessages[key])) continue;
-          const shape = shapeOf(targetMessages[key]);
-          targetShapes.set(key, shape);
-          judgeNames(label(namespace, key), shape, report);
+          const shape = targetShapes.get(key);
+          if (shape) judgeNames(label(namespace, key), shape, report);
         }
 
         for (const key of Object.keys(sourceMessages).sort()) {
@@ -448,6 +476,7 @@ export class CatalogCheck {
           compareMessages(id, sourceShape, targetShapes.get(key)!, target, report, {
             pluralCategories,
             only,
+            mixed: (name) => addedKinds.get(`${namespace}\u0000${key}\u0000${name}`) === "mixed",
           });
 
           if (identical && targetValue === sourceMessages[key]) report.identical.push(id);
@@ -543,6 +572,8 @@ function compareMessages(
   context: {
     pluralCategories: NonNullable<CatalogCheckOptions["pluralCategories"]>;
     only: typeof selectsOnly;
+    /** The targets write this param as different kinds. */
+    mixed: (name: string) => boolean;
   },
 ): void {
   if (target.unsupported !== undefined) {
@@ -582,11 +613,23 @@ function compareMessages(
 
   const sourceParams = sorted(source.params);
   const targetParams = sorted(target.params);
-  if (!sameSet(sourceParams, targetParams)) {
+  const accepted = new Set(
+    translationParams(source.read, target.read)
+      .map((p) => p.name)
+      .filter((name) => !context.mixed(name)),
+  );
+  if (
+    !sameSet(
+      sourceParams,
+      targetParams.filter((name) => source.params.includes(name) || !accepted.has(name)),
+    )
+  ) {
     report.params.push({ key, source: sourceParams, target: targetParams });
   }
 
   for (const argument of sorted([...Object.keys(source.selects), ...Object.keys(target.selects)])) {
+    // Not a name the target itself uses as a select and as a plural.
+    if (accepted.has(argument) && !target.plurals.some((p) => p.argument === argument)) continue;
     const sourceSelectors = sorted(source.selects[argument] ?? []);
     const targetSelectors = sorted(target.selects[argument] ?? []);
     if (!sameSet(sourceSelectors, targetSelectors)) {

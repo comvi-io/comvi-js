@@ -53,8 +53,12 @@ loop in a dev server, one message for a broken catalog.
 - A nested group is flat keys (`packages/core/src/flat.ts`), as the runtime reads it; a
   collision's later leaf and an invalid leaf are warned about and left out, as the runtime leaves them out.
 - `"ns:key"` keys, `strictParams` and the 0.7 extractor are gone. Every param a message uses is
-  required in `t()`: `defaultParams` (and the generator option that made its names optional) was
-  removed from 0.8.
+  required in `t()`, a `select`, `plural` or `selectordinal` only a translation writes included
+  (`translationParams` in `build.ts`: `{formality, select, …}` in German asks the caller for
+  `formality`, and the run names such params in one line). A translator who adds one makes the
+  calls that lack it compile errors at the next generation: that locale needs the value. A plain
+  `{x}` only a translation has stays a warning, since nothing tells it from a typo.
+  `defaultParams` (and the generator option that made its names optional) was removed from 0.8.
 
 ## Alternatives rejected
 
